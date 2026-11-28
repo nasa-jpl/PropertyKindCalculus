@@ -528,17 +528,17 @@ def runPower (dir : System.FilePath) (cc : Bool) (julia : Option String) : IO Na
             | none => IO.eprintln s!"Julia power: unreadable result {words[base + p * k + j]!}"; bad := bad + 1
       IO.println s!"power Julia: {2 * k * n} outputs compared with the stated expectations."
   if (← TorchLean.LibTorch.Buffer.RuntimeStatus.query) matches .nativeAvailable then
-    let s : Shape := [n]
-    -- Two layouts, the second rotated by 16 lanes: ATen runs a batch's last lanes outside its
-    -- SIMD loop, so every probe meets the vector path in one layout at least.
-    for rot in [0, 16] do
-      let src (i : Nat) : Nat := (i + n - rot) % n
-      let a : CudaCarrier.CudaT s := .ofFloatArray ⟨Array.ofFn fun (i : Fin n) => (probes[src i]!).1⟩
-      let b : CudaCarrier.CudaT s := .ofFloatArray ⟨Array.ofFn fun (i : Fin n) => (probes[src i]!).2.1⟩
+    -- Once as is and once repeated four times: whatever ATen's vector width, a batch's scalar
+    -- remainder is in its last lanes, so the repeated batch's first copy lies outside it. Values
+    -- are compared; which ATen code path produced them is not observable from here.
+    for copies in [1, 4] do
+      let m := copies * n
+      let a : CudaCarrier.CudaT [m] := .ofFloatArray ⟨Array.ofFn fun (i : Fin m) => (probes[i.val % n]!).1⟩
+      let b : CudaCarrier.CudaT [m] := .ofFloatArray ⟨Array.ofFn fun (i : Fin m) => (probes[i.val % n]!).2.1⟩
       let got := (a ^ b).toFloatArray
-      for i in [0:n] do
-        bad := bad + (← report s!"CudaT rot {rot}" true (src i) 0 (got.get! i))
-    IO.println s!"power CudaT: {2 * n} outputs compared with the stated expectations, in two lane layouts."
+      for i in [0:m] do
+        bad := bad + (← report s!"CudaT x{copies} lane {i}" true (i % n) 0 (got.get! i))
+    IO.println s!"power CudaT: {5 * n} outputs compared with the stated expectations, in batches of {n} and {4 * n} lanes."
   else
     IO.println "No LibTorch bridge is linked: CudaT power was not run."
   return bad
