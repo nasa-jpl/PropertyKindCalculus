@@ -529,12 +529,16 @@ def runPower (dir : System.FilePath) (cc : Bool) (julia : Option String) : IO Na
       IO.println s!"power Julia: {2 * k * n} outputs compared with the stated expectations."
   if (← TorchLean.LibTorch.Buffer.RuntimeStatus.query) matches .nativeAvailable then
     let s : Shape := [n]
-    let a : CudaCarrier.CudaT s := .ofFloatArray ⟨probes.map (·.1)⟩
-    let b : CudaCarrier.CudaT s := .ofFloatArray ⟨probes.map (·.2.1)⟩
-    let got := (a ^ b).toFloatArray
-    for p in [0:n] do
-      bad := bad + (← report "CudaT " true p 0 (got.get! p))
-    IO.println s!"power CudaT: {n} outputs compared with the stated expectations."
+    -- Two layouts, the second rotated by 16 lanes: ATen runs a batch's last lanes outside its
+    -- SIMD loop, so every probe meets the vector path in one layout at least.
+    for rot in [0, 16] do
+      let src (i : Nat) : Nat := (i + n - rot) % n
+      let a : CudaCarrier.CudaT s := .ofFloatArray ⟨Array.ofFn fun (i : Fin n) => (probes[src i]!).1⟩
+      let b : CudaCarrier.CudaT s := .ofFloatArray ⟨Array.ofFn fun (i : Fin n) => (probes[src i]!).2.1⟩
+      let got := (a ^ b).toFloatArray
+      for i in [0:n] do
+        bad := bad + (← report s!"CudaT rot {rot}" true (src i) 0 (got.get! i))
+    IO.println s!"power CudaT: {2 * n} outputs compared with the stated expectations, in two lane layouts."
   else
     IO.println "No LibTorch bridge is linked: CudaT power was not run."
   return bad
