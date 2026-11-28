@@ -528,17 +528,21 @@ def runPower (dir : System.FilePath) (cc : Bool) (julia : Option String) : IO Na
             | none => IO.eprintln s!"Julia power: unreadable result {words[base + p * k + j]!}"; bad := bad + 1
       IO.println s!"power Julia: {2 * k * n} outputs compared with the stated expectations."
   if (← TorchLean.LibTorch.Buffer.RuntimeStatus.query) matches .nativeAvailable then
-    -- Once as is and once repeated four times: whatever ATen's vector width, a batch's scalar
-    -- remainder is in its last lanes, so the repeated batch's first copy lies outside it. Values
-    -- are compared; which ATen code path produced them is not observable from here.
-    for copies in [1, 4] do
-      let m := copies * n
-      let a : CudaCarrier.CudaT [m] := .ofFloatArray ⟨Array.ofFn fun (i : Fin m) => (probes[i.val % n]!).1⟩
-      let b : CudaCarrier.CudaT [m] := .ofFloatArray ⟨Array.ofFn fun (i : Fin m) => (probes[i.val % n]!).2.1⟩
-      let got := (a ^ b).toFloatArray
-      for i in [0:m] do
-        bad := bad + (← report s!"CudaT x{copies} lane {i}" true (i % n) 0 (got.get! i))
-    IO.println s!"power CudaT: {5 * n} outputs compared with the stated expectations, in batches of {n} and {4 * n} lanes."
+    -- Each probe alone, a batch shorter than any vector block, then all of them four times over
+    -- in one batch, whose first copy is clear of the scalar remainder at any vector width.
+    -- Values are compared; which ATen code path produced them is not observable from here.
+    for p in [0:n] do
+      let (x, y, _) := probes[p]!
+      let a : CudaCarrier.CudaT [1] := .ofFloatArray ⟨#[x]⟩
+      let b : CudaCarrier.CudaT [1] := .ofFloatArray ⟨#[y]⟩
+      bad := bad + (← report "CudaT one lane" true p 0 ((a ^ b).toFloatArray.get! 0))
+    let m := 4 * n
+    let a : CudaCarrier.CudaT [m] := .ofFloatArray ⟨Array.ofFn fun (i : Fin m) => (probes[i.val % n]!).1⟩
+    let b : CudaCarrier.CudaT [m] := .ofFloatArray ⟨Array.ofFn fun (i : Fin m) => (probes[i.val % n]!).2.1⟩
+    let got := (a ^ b).toFloatArray
+    for i in [0:m] do
+      bad := bad + (← report s!"CudaT lane {i} of {m}" true (i % n) 0 (got.get! i))
+    IO.println s!"power CudaT: {5 * n} outputs compared with the stated expectations, {n} one-lane batches and one of {m} lanes."
   else
     IO.println "No LibTorch bridge is linked: CudaT power was not run."
   return bad
