@@ -232,7 +232,15 @@ def Spec.graph (s : Spec) : Except String Graph := do
     let mut sources : List (Option (ModuleId × PlaneName) × PlaneName) := []
     for sl in (m.input.map (·.slots)).getD [] do
       match s.bindings.find? fun b => b.reader == m.id && b.plane.name == sl.name with
-      | none => sources := sources ++ [(producerOf earlier sl, ⟨sl.name⟩)]
+      | none =>
+        let found := producerOf earlier sl
+        if let some (p, n) := found then
+          let same := ((earlier.find? (·.id == p)).map (·.output.slots)).getD [] |>.filter
+            (·.kindId == sl.kindId)
+          unless n.name == sl.name || same.length == 1 do
+            throw s!"module {m.id.id} reads {sl.name}, which matches {same.map (·.name)} of \
+              {p.id} by kind alone, and no binding says which"
+        sources := sources ++ [(found, ⟨sl.name⟩)]
       | some b =>
         let some producer := earlier.find? (·.id == b.producer)
           | throw s!"binding of {m.id.id}.{sl.name}: no earlier module {b.producer.id}"
@@ -499,9 +507,10 @@ def Graph.layout (g : Graph) (pipelines : List Pipeline) : Layout :=
     let (nodes, edges) := g.lane p
     let pin : NodeId → Option Nat
       | .record id =>
-        if (p.origin pipelines id).isSome then
-          acc.findSome? fun (_, _, placed) => placed.lookup (.record id)
-        else none
+        -- The column of the original, when the lane that writes it is above.
+        (p.origin pipelines id).bind fun writer =>
+          acc.findSome? fun (q, _, placed) =>
+            if q == writer then placed.lookup (.record id) else none
       | _ => none
     let col := column edges pin nodes.length nodes.length
     let routed := edges.map (·.routed col)
@@ -536,9 +545,10 @@ def Graph.layout (g : Graph) (pipelines : List Pipeline) : Layout :=
   let pairs := lanes.zipIdx.flatMap fun (lane, i) => lane.nodes.filterMap fun n =>
     match n.node with
     | .record id =>
-      if (lane.pipeline.origin pipelines id).isNone then none
-      else ((lanes.take i).reverse.findSome? fun above =>
-        above.nodes.find? (·.node == n.node)).map fun original => (id, original, n)
+      -- From the nearest lane above that shows the record, no higher than the one writing it.
+      (lane.pipeline.origin pipelines id).bind fun writer =>
+        (((lanes.take i).dropWhile (·.pipeline != writer)).reverse.findSome? fun above =>
+          above.nodes.find? (·.node == n.node)).map fun original => (id, original, n)
     | _ => none
   -- The lines left of one column each get their own height in the gap.
   let same := pairs.map fun (id, original, copy) =>

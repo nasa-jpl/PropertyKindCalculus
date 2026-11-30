@@ -212,6 +212,25 @@ def binding : Binding := ⟨averageId, ⟨"signal"⟩, acquisitionId, ⟨"radian
 #guard refusal { renamed with bindings := [{ binding with source := ⟨"valid"⟩ }] } ==
   some "binding of avg.signal: acq writes no plane valid of its kind"
 
+-- Two planes of the kind in the record read, and no name to choose by: a binding is asked for.
+#guard refusal { renamed with modules := renamed.modules.map fun m =>
+    if m.id == averageId then m else { m with output := { m.output with slots := m.output.slots ++
+      [IngestContract.slot radiance "spare" "by construction" "W m-2 sr-1"] } } } ==
+  some "module avg reads signal, which matches [flat_radiance, spare] of flat by kind alone, \
+    and no binding says which"
+
+/-- The acquisition's record read from a lane above the one writing it and from one below. -/
+def around : List Pipeline :=
+  [⟨⟨"Flat field"⟩, ⟨"on request"⟩, [⟨"flat"⟩]⟩,
+   ⟨⟨"Measurement"⟩, ⟨"per sensor frame"⟩, [calibrationId, acquisitionId]⟩,
+   ⟨⟨"Average"⟩, ⟨"daily"⟩, [averageId]⟩]
+
+-- Only the copy below is joined to the original, and it takes the original's column.
+#guard (({ renamed with bindings := [binding], pipelines := around } : Spec).graph.map fun g =>
+    (g.layout around).same.map fun s =>
+      (recordName s.record, s.original.x == s.copy.x, decide (s.original.y < s.copy.y))).toOption ==
+  some [("acq", true, true)]
+
 /-! ## A long chain -/
 
 /-- Thirty modules, each reading the one before through its contract and through a lookup. -/
