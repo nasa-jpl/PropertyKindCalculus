@@ -54,7 +54,7 @@ import PropertyKindCalculus.Iso80000.References
 open Lean PropertyKindCalculus.Review
 
 /-! The peer-review summary of this repository against `reviews/**/*.provn`; usage in `REVIEW.md`.
-Run from the root: `lake env lean scripts/review-status.lean`, after `lake build Review Iso80000`. -/
+Run from the root: `lake env lean scripts/review-status.lean`, after `lake build Review Dimension Iso80000`. -/
 
 def config : Harvest.Config :=
   { base := "https://github.com/nasa-jpl/PropertyKindCalculus/review/"

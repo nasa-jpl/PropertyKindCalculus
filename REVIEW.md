@@ -17,7 +17,7 @@ a record is authenticated by the signed git commit that adds it.
 | Category | One item is | Its fields |
 |---|---|---|
 | `slot` | One `IngestSlot` of an `IngestContract` | `interface` of the contract, `name`, `kindId`, `admissibility`, `unitNote` |
-| `kind` | One declaration of a `KindOfProperty`, a `DimensionedKind` or a `CataloguedKind` | `id`, `scale`, `examPrinciple`, and what the richer declarations state: `dimension`, `standardRef`, `catalogueItem`, `symbol`, `coherentUnit` |
+| `kind` | One declaration of a `KindOfProperty`, a `DimensionedKind` or a `CataloguedKind` | `id`, `scale`, `examPrinciple`, and what the richer declarations state: `dimension`, `standardRef`, `standardTitle`, `catalogueItem`, `symbol`, `coherentUnit` |
 | `specialization` | One constructor `E a b` of an edge relation given to `Specializes` | the relation, the child kind, the parent kind |
 | `edge` | One authored witness of the kind algebra (`ProductKind`, `QuotientKind`, `ReciprocalKind`, `PowerKind`, `RealPowerKind`, `TranscendentalKind`, `ReferenceKind`, `DifferenceKind`) | the family, the operand kinds in order, the result kind, whether it is a table entry, a power's exponent |
 
@@ -65,7 +65,7 @@ an empty ledger every item is never reviewed.
 For this repository:
 
 ```sh
-lake build Review Iso80000
+lake build Review Dimension Iso80000
 lake env lean scripts/review-status.lean                       # the counts per category
 REVIEW_TABLE=pending lake env lean scripts/review-status.lean  # the table of what is left to review
 ```
