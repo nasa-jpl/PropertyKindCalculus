@@ -225,6 +225,8 @@ def Spec.graph (s : Spec) : Except String Graph := do
     unless s.modules.any fun m =>
         m.id == b.reader && ((m.input.map (·.names)).getD []).contains b.plane.name do
       throw s!"binding: {b.reader.id} has no input plane {b.plane.name}"
+    unless (s.bindings.filter fun c => c.reader == b.reader && c.plane == b.plane).length == 1 do
+      throw s!"binding: {b.reader.id}.{b.plane.name} is bound more than once"
   for (m, i) in s.modules.zipIdx do
     let earlier := s.modules.take i
     let mut sources : List (Option (ModuleId × PlaneName) × PlaneName) := []

@@ -202,9 +202,11 @@ def binding : Binding := ⟨averageId, ⟨"signal"⟩, acquisitionId, ⟨"radian
 
 #guard averageReads { renamed with bindings := [binding] } == some [("acq", ["radiance"])]
 
--- A binding names an input plane, an earlier module and a plane of the same kind it writes.
+-- A binding names an input plane once, an earlier module and a plane of the same kind it writes.
 #guard refusal { renamed with bindings := [{ binding with plane := ⟨"radiance"⟩ }] } ==
   some "binding: avg has no input plane radiance"
+#guard refusal { renamed with bindings := [binding, { binding with producer := ⟨"flat"⟩ }] } ==
+  some "binding: avg.signal is bound more than once"
 #guard refusal { renamed with bindings := [{ binding with producer := averageId }] } ==
   some "binding of avg.signal: no earlier module avg"
 #guard refusal { renamed with bindings := [{ binding with source := ⟨"valid"⟩ }] } ==
