@@ -35,6 +35,9 @@ public import PropertyKindCalculus.Examples.MiniWriteOnce
 public import PropertyKindCalculus.Examples.AvsForward
 public import PropertyKindCalculus.Examples.DocGenMathDemo
 
+-- The workflow diagram derived from three modules' ingest contracts, with its checks.
+public import PropertyKindCalculus.Examples.WorkflowDiagram
+
 @[expose] public section Blanket
 
 
