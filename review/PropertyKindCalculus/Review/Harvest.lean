@@ -91,8 +91,13 @@ def items (cfg : Config) (scope : Array Name) : MetaM (List Item × Array String
       unless Harvest.hasTypeHead env c ty do continue
       let (data?, _) ← (Harvest.evalKindData view c).run s
       let some data := data? | continue
+      -- the citation leaves the standard's title out, so it is read as a field of its own
+      let title? ← if view != ``Harvest.KindData.ofCatalogued then pure none else
+        Prod.fst <$> (Harvest.evalString c (mkApp (mkConst ``Iso80000.StandardRef.title)
+          (mkApp (mkConst ``Iso80000.CataloguedKind.ref) (mkConst c)))).run s
       match ← located c with
-      | some o => found := found.push (Item.ofKindFields o data.id (scaleText data.scale) data.principle (extraFields data))
+      | some o => found := found.push (Item.ofKindFields o data.id (scaleText data.scale) data.principle
+          (extraFields data ++ optional "standardTitle" title?))
       | none => warnings := warnings.push s!"{c}: kind skipped: its source file is not in the repository"
   for e in m.edges do
     let c := (e.source.getD e.name).toName
