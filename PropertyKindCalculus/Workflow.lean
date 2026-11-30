@@ -206,8 +206,8 @@ def collect {κ α : Type} [BEq κ] (pairs : List (κ × α)) : List (κ × List
       acc.map fun (k', as) => if k' == k then (k', as ++ [a]) else (k', as)
     else acc ++ [(k, [a])]) []
 
-/-- The module and plane an input slot is read from: in the latest earlier module that has
-one, the plane of the same name and kind, else the plane of the same (non-nominal) kind. -/
+/-- The module and plane an input slot is read from: the latest earlier writer of a plane of
+its name and kind, however early; only failing any, of a plane of its (non-nominal) kind. -/
 def producerOf (earlier : List ModuleSpec) (s : IngestSlot) : Option (ModuleId × PlaneName) :=
   let latest (p : IngestSlot → Bool) : Option (ModuleId × PlaneName) :=
     earlier.reverse.findSome? fun m => (m.output.slots.find? p).map fun o => (m.id, ⟨o.name⟩)

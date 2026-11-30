@@ -197,6 +197,11 @@ def averageReads (s : Spec) : Option (List (String × List String)) :=
 -- By kind alone the latest writer is taken, and the read names the record's plane.
 #guard averageReads renamed == some [("flat", ["flat_radiance"])]
 
+-- A plane of the input's own name is its source, even with a later writer of the kind.
+#guard averageReads { renamed with modules := renamed.modules.map fun m =>
+    if m.id == averageId then { m with input := some averageIn } else m } ==
+  some [("acq", ["radiance"])]
+
 /-- The average is meant to read the acquisition's radiance. -/
 def binding : Binding := ⟨averageId, ⟨"signal"⟩, acquisitionId, ⟨"radiance"⟩⟩
 
@@ -205,7 +210,8 @@ def binding : Binding := ⟨averageId, ⟨"signal"⟩, acquisitionId, ⟨"radian
 -- A binding names an input plane once, an earlier module and a plane of the same kind it writes.
 #guard refusal { renamed with bindings := [{ binding with plane := ⟨"radiance"⟩ }] } ==
   some "binding: avg has no input plane radiance"
-#guard refusal { renamed with bindings := [binding, { binding with producer := ⟨"flat"⟩ }] } ==
+#guard refusal { renamed with bindings :=
+    [binding, { binding with producer := ⟨"flat"⟩, source := ⟨"flat_radiance"⟩ }] } ==
   some "binding: avg.signal is bound more than once"
 #guard refusal { renamed with bindings := [{ binding with producer := averageId }] } ==
   some "binding of avg.signal: no earlier module avg"
