@@ -169,6 +169,61 @@ def refusal (s : Spec) : Option String :=
   some "pipeline Extra: no module none"
 #guard refusal { spec with pipelines := pipelines.drop 1 } ==
   some "pipeline Measurement: acq reads the record of cal, which no pipeline runs"
+#guard refusal { spec with lookups := [⟨⟨"none"⟩, acquisitionId, [⟨"valid"⟩]⟩] } ==
+  some "lookup of acq: no module none"
+
+/-! ## Planes read under another name -/
+
+/-- A second writer of the radiance kind, and an average that reads it as `signal`. -/
+def renamed : Spec :=
+  { spec with
+    modules := modules.take 2 ++
+      [{ id := ⟨"flat"⟩, label := ⟨"flat field"⟩, product := none, input := some averageIn,
+         output := { averageIn with slots :=
+           [IngestContract.slot radiance "flat_radiance" "by construction" "W m-2 sr-1"] } },
+       { id := averageId, label := ⟨"average"⟩, product := none, output := averageOut,
+         input := some { averageIn with slots :=
+           [IngestContract.slot radiance "signal" "checked at the gate" "W m-2 sr-1"] } }]
+    lookups := []
+    pipelines := [pipelines[0]!, ⟨⟨"Measurement"⟩, ⟨"per sensor frame"⟩, [acquisitionId, averageId]⟩,
+      ⟨⟨"Flat field"⟩, ⟨"on request"⟩, [⟨"flat"⟩]⟩] }
+
+/-- The reads of the average. -/
+def averageReads (s : Spec) : Option (List (String × List String)) :=
+  s.graph.toOption.map fun g =>
+    (readsOf g).filterMap fun (rec, reader, planes, _) =>
+      if reader == "avg" then some (rec, planes) else none
+
+-- By kind alone the latest writer is taken, and the read names the record's plane.
+#guard averageReads renamed == some [("flat", ["flat_radiance"])]
+
+/-- The average is meant to read the acquisition's radiance. -/
+def binding : Binding := ⟨averageId, ⟨"signal"⟩, acquisitionId, ⟨"radiance"⟩⟩
+
+#guard averageReads { renamed with bindings := [binding] } == some [("acq", ["radiance"])]
+
+-- A binding names an input plane, an earlier module and a plane of the same kind it writes.
+#guard refusal { renamed with bindings := [{ binding with plane := ⟨"radiance"⟩ }] } ==
+  some "binding: avg has no input plane radiance"
+#guard refusal { renamed with bindings := [{ binding with producer := averageId }] } ==
+  some "binding of avg.signal: no earlier module avg"
+#guard refusal { renamed with bindings := [{ binding with source := ⟨"valid"⟩ }] } ==
+  some "binding of avg.signal: acq writes no plane valid of its kind"
+
+/-! ## A long chain -/
+
+/-- Thirty modules, each reading the one before through its contract and through a lookup. -/
+def chain : Spec :=
+  let ids : List ModuleId := (List.range 30).map fun i => ⟨s!"m{i}"⟩
+  { modules := ids.zipIdx.map fun (id, i) =>
+      { id, label := ⟨"step"⟩, product := none, output := acquisitionOut,
+        input := if i == 0 then none else some averageIn }
+    lookups := (ids.zip (ids.drop 1)).map fun (a, b) => ⟨b, a, [⟨"valid"⟩]⟩
+    pipelines := [⟨⟨"Chain"⟩, ⟨"once"⟩, ids⟩] }
+
+-- Two arrows between the same pair do not double the layout work at each step.
+#guard (chain.graph.map fun g => (g.layout chain.pipelines).lanes.map (·.nodes.length)).toOption ==
+  some [60]
 
 /-! ## The drawing -/
 
@@ -184,6 +239,11 @@ def svgDocument : Except String String := layout.map (·.svg links |>.document)
 #guard (layout.map fun l => l.planes.map (·.key)).toOption == some [
   "cal-out-gain", "cal-out-dark", "cal-out-temperature", "cal-out-gain", "cal-out-dark",
   "acq-in-counts", "acq-out-radiance", "acq-out-valid", "avg-out-mean_radiance"]
+
+-- The contract read and the lookup of the same record are two arrows, not one over the other.
+#guard (layout.map fun l =>
+    let paths := (l.lanes.flatMap Svg.edges).map (·.render)
+    paths.length == 7 && paths.eraseDups.length == 7).toOption == some true
 
 -- The markup is one `svg` element of the neutral class, with text escaped.
 #guard (svgDocument.map fun s =>

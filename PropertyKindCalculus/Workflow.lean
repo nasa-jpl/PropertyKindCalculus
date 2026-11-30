@@ -114,6 +114,19 @@ structure Lookup where
   planes : List PlaneName
 deriving Repr, Inhabited, BEq
 
+/-- Where an input plane is read from, when the default is not it: `producerOf` takes the
+latest earlier writer, which is wrong when an earlier one of the same kind is meant. -/
+structure Binding where
+  /-- The module that reads. -/
+  reader : ModuleId
+  /-- The plane of its input contract. -/
+  plane : PlaneName
+  /-- The earlier module whose record it is read from. -/
+  producer : ModuleId
+  /-- The plane of that record, of the same kind. -/
+  source : PlaneName
+deriving Repr, Inhabited, BEq
+
 /-- One pipeline: the modules allocated to it, drawn as one lane. Allocation is the only
 thing declared: a record a member reads that a non-member writes is a dependency on the
 pipeline that runs its writer, derived from the reads. -/
@@ -134,6 +147,8 @@ structure Spec where
   lookups : List Lookup
   /-- The pipelines, in the order their lanes are stacked. -/
   pipelines : List Pipeline
+  /-- The input planes read from elsewhere than the default. -/
+  bindings : List Binding := []
 deriving Repr, Inhabited, BEq
 
 /-! ## The derived graph -/
@@ -168,7 +183,7 @@ structure Read where
   record : RecordId
   /-- The module that reads. -/
   reader : ModuleId
-  /-- The planes read, by the reader's names for a bound read. -/
+  /-- The planes read, by the record's names. -/
   planes : List PlaneName
   /-- Why the read is there. -/
   basis : ReadBasis
@@ -191,26 +206,40 @@ def collect {κ α : Type} [BEq κ] (pairs : List (κ × α)) : List (κ × List
       acc.map fun (k', as) => if k' == k then (k', as ++ [a]) else (k', as)
     else acc ++ [(k, [a])]) []
 
-/-- The module whose record an input slot is read from: the latest earlier module that
-writes a plane of the same name and kind, else of the same (non-nominal) kind. -/
-def producerOf (earlier : List ModuleSpec) (s : IngestSlot) : Option ModuleId :=
-  let latest (p : IngestSlot → Bool) :=
-    earlier.reverse.findSome? fun m => if m.output.slots.any p then some m.id else none
+/-- The module and plane an input slot is read from: in the latest earlier module that has
+one, the plane of the same name and kind, else the plane of the same (non-nominal) kind. -/
+def producerOf (earlier : List ModuleSpec) (s : IngestSlot) : Option (ModuleId × PlaneName) :=
+  let latest (p : IngestSlot → Bool) : Option (ModuleId × PlaneName) :=
+    earlier.reverse.findSome? fun m => (m.output.slots.find? p).map fun o => (m.id, ⟨o.name⟩)
   (latest fun o => o.name == s.name && o.kindId == s.kindId) <|>
     (if s.kindId == (IngestContract.nominalSlot "" "").kindId then none
      else latest fun o => o.kindId == s.kindId)
 
-/-- Derives the graph. An input plane no earlier module writes belongs to the module's
-external product; a module with such a plane and no product is an error, and so are a lookup
-of a plane its producer does not write, a pipeline member that is no module, and a pipeline
-module reading the record of a module no pipeline runs. -/
+/-- Derives the graph. An input plane read from no earlier module belongs to the module's
+external product. A specification that names a module or plane that is not there, or leaves
+such a plane without a product or a read record without a pipeline, is an error. -/
 def Spec.graph (s : Spec) : Except String Graph := do
   let mut reads : List Read := []
   let mut given : List (ProductName × PlaneRow) := []
+  for b in s.bindings do
+    unless s.modules.any fun m =>
+        m.id == b.reader && ((m.input.map (·.names)).getD []).contains b.plane.name do
+      throw s!"binding: {b.reader.id} has no input plane {b.plane.name}"
   for (m, i) in s.modules.zipIdx do
-    let slots := (m.input.map (·.slots)).getD []
-    let sources := slots.map fun sl => (producerOf (s.modules.take i) sl, (⟨sl.name⟩ : PlaneName))
-    let bound := collect (sources.filterMap fun (p, n) => p.map (·, n))
+    let earlier := s.modules.take i
+    let mut sources : List (Option (ModuleId × PlaneName) × PlaneName) := []
+    for sl in (m.input.map (·.slots)).getD [] do
+      match s.bindings.find? fun b => b.reader == m.id && b.plane.name == sl.name with
+      | none => sources := sources ++ [(producerOf earlier sl, ⟨sl.name⟩)]
+      | some b =>
+        let some producer := earlier.find? (·.id == b.producer)
+          | throw s!"binding of {m.id.id}.{sl.name}: no earlier module {b.producer.id}"
+        unless producer.output.slots.any fun o =>
+            o.name == b.source.name && o.kindId == sl.kindId do
+          throw s!"binding of {m.id.id}.{sl.name}: {b.producer.id} writes no plane \
+            {b.source.name} of its kind"
+        sources := sources ++ [(some (b.producer, b.source), ⟨sl.name⟩)]
+    let bound := collect (sources.filterMap (·.1))
     reads := reads ++ bound.map fun (p, ns) => ⟨.produced p, m.id, ns, .bound⟩
     let loose := sources.filterMap fun (p, n) => if p.isNone then some n else none
     unless loose.isEmpty do
@@ -220,6 +249,8 @@ def Spec.graph (s : Spec) : Except String Graph := do
       reads := reads ++ [⟨.ancillary product, m.id, loose, .bound⟩]
       given := given ++ loose.map fun n => (product, ⟨m.id, .input, n⟩)
   for l in s.lookups do
+    unless s.modules.any (·.id == l.reader) do
+      throw s!"lookup of {l.producer.id}: no module {l.reader.id}"
     let some producer := s.modules.find? (·.id == l.producer)
       | throw s!"lookup by {l.reader.id}: no module {l.producer.id}"
     unless l.planes.all fun n => producer.output.names.contains n.name do
@@ -415,14 +446,17 @@ def level (edges : List Edge) (pin : NodeId → Option Nat) : Nat → NodeId →
     match pin n with
     | some c => c
     | none =>
-      ((edges.filter (·.target == n)).map fun e => level edges pin fuel e.source + 1).foldl max 0
+      -- Each feeding node once, however many arrows come from it.
+      (((edges.filter (·.target == n)).map (·.source)).eraseDups.map fun s =>
+        level edges pin fuel s + 1).foldl max 0
 
 /-- A node's column: its level, moved right until it is next to the nearest node it feeds.
 A pinned node and a node that feeds nothing stay at their level. -/
 def column (edges : List Edge) (pin : NodeId → Option Nat) (size : Nat) : Nat → NodeId → Nat
   | 0, n => level edges pin size n
   | fuel + 1, n =>
-    match pin n, (edges.filter (·.source == n)).map fun e => column edges pin size fuel e.target with
+    match pin n, ((edges.filter (·.source == n)).map (·.target)).eraseDups.map fun t =>
+        column edges pin size fuel t with
     | some c, _ => c
     | none, [] => level edges pin size n
     | none, c :: cs => cs.foldl min c - 1
@@ -616,16 +650,17 @@ level across any column between the two.
 The ends on one side of a box are spread, so no two arrows share a point. -/
 def edges (lane : Lane) : List Svg :=
   let boxOf (n : NodeId) := ((lane.nodes.find? (·.node == n)).map (·.box)).getD default
-  let port (b : Box) (others : List NodeId) (other : NodeId) : Nat :=
-    let sorted := others.mergeSort fun a c => (boxOf a).cy ≤ (boxOf c).cy
+  -- Ranked by arrow and not by far end, so two arrows between the same boxes stay apart.
+  let port (b : Box) (others : List Edge) (far : Edge → NodeId) (e : Edge) : Nat :=
+    let sorted := others.mergeSort fun a c => (boxOf (far a)).cy ≤ (boxOf (far c)).cy
     let step := min 9 ((b.h - 12) / sorted.length)
-    (2 * b.cy + 2 * step * sorted.findIdx (· == other) - step * (sorted.length - 1)) / 2
+    (2 * b.cy + 2 * step * sorted.findIdx (· == e) - step * (sorted.length - 1)) / 2
   lane.edges.map fun e =>
     let (s, t) := (boxOf e.source, boxOf e.target)
     let next (o : Edge) := o.via.head?.getD o.target
     let prev (o : Edge) := o.via.getLast?.getD o.source
-    let ys := port s ((lane.edges.filter (·.source == e.source)).map next) (next e)
-    let yt := port t ((lane.edges.filter (·.target == e.target)).map prev) (prev e)
+    let ys := port s (lane.edges.filter (·.source == e.source)) next e
+    let yt := port t (lane.edges.filter (·.target == e.target)) prev e
     let across := String.join <| e.via.map fun w =>
       let b := boxOf w
       s!"L{b.x} {b.cy} L{b.x + b.w} {b.cy} "
