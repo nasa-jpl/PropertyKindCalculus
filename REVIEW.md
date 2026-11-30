@@ -17,7 +17,7 @@ a record is authenticated by the signed git commit that adds it.
 | Category | One item is | Its fields |
 |---|---|---|
 | `slot` | One `IngestSlot` of an `IngestContract` | `interface` of the contract, `name`, `kindId`, `admissibility`, `unitNote` |
-| `kind` | One declaration of a `KindOfProperty` | `id`, `scale`, `examPrinciple`, and what a richer declaration adds: `dimension`, `standardRef`, `catalogueItem`, `symbol`, `coherentUnit` |
+| `kind` | One declaration of a `KindOfProperty`, a `DimensionedKind` or a `CataloguedKind` | `id`, `scale`, `examPrinciple`, and what the richer declarations state: `dimension`, `standardRef`, `catalogueItem`, `symbol`, `coherentUnit` |
 | `specialization` | One constructor `E a b` of an edge relation given to `Specializes` | the relation, the child kind, the parent kind |
 | `edge` | One authored witness of the kind algebra (`ProductKind`, `QuotientKind`, `ReciprocalKind`, `PowerKind`, `RealPowerKind`, `TranscendentalKind`, `ReferenceKind`, `DifferenceKind`) | the family, the operand kinds in order, the result kind, whether it is a table entry, a power's exponent |
 
@@ -71,7 +71,8 @@ REVIEW_TABLE=pending lake env lean scripts/review-status.lean  # the table of wh
 ```
 
 The scope is every declaration under `PropertyKindCalculus` of the core library, the dimension
-layer and the ISO/IEC 80000 catalogue. Nothing has been reviewed yet: `reviews/pkc.provn` is empty.
+layer and the ISO/IEC 80000 catalogue, in the modules the script imports. A catalogue entry and
+the kind it cites are two items: each is read from its own declaration. Nothing has been reviewed yet: `reviews/pkc.provn` is empty.
 
 ## In a client package
 

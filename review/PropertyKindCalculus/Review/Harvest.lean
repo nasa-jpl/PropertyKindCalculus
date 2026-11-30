@@ -47,7 +47,7 @@ def originOf (cfg : Config) (c : Name) : MetaM (Option Origin) := do
                 declaration := some ⟨toString c⟩ }
 
 /-- What a kind states beside `KindOfProperty`, as fields. -/
-def extraFields (k : Kind) : List Field :=
+def extraFields (k : Harvest.KindData) : List Field :=
   k.dimension.map (fun d => ⟨"dimension", s!"{d.base}^{d.num}/{d.den}"⟩)
     ++ optional "standardRef" k.standardRef ++ optional "catalogueItem" k.catalogueItem
     ++ optional "symbol" k.symbol ++ optional "coherentUnit" k.coherentUnit
@@ -82,11 +82,18 @@ def items (cfg : Config) (scope : Array Name) : MetaM (List Item × Array String
   let mut found : Array Item := #[]
   let idOf (name : String) : String := ((m.kind? name).map (·.id)).getD name
   let located (c : Name) : MetaM (Option Origin) := originOf cfg c
-  for k in m.kinds do
-    let c := (k.source.getD k.name).toName
-    match ← located c with
-    | some o => found := found.push (Item.ofKindFields o k.id (scaleText k.scale) k.principle (extraFields k))
-    | none => warnings := warnings.push s!"{c}: kind skipped: its source file is not in the repository"
+  -- each kind constant is read on its own: the model above merges the kinds that share an `id`
+  let views := [(``KindOfProperty, ``Harvest.KindData.ofKind),
+    (``DimensionedKind, ``Harvest.KindData.ofDimensioned),
+    (``Iso80000.CataloguedKind, ``Harvest.KindData.ofCatalogued)]
+  for c in consts do
+    for (ty, view) in views do
+      unless Harvest.hasTypeHead env c ty do continue
+      let (data?, _) ← (Harvest.evalKindData view c).run s
+      let some data := data? | continue
+      match ← located c with
+      | some o => found := found.push (Item.ofKindFields o data.id (scaleText data.scale) data.principle (extraFields data))
+      | none => warnings := warnings.push s!"{c}: kind skipped: its source file is not in the repository"
   for e in m.edges do
     let c := (e.source.getD e.name).toName
     match ← located c with
