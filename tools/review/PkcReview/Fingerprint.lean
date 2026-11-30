@@ -225,11 +225,13 @@ def traceSays (olean source : System.FilePath) : IO TraceSays := do
   if (text.splitOn ("\"" ++ "".pushn '0' (16 - hex.length) ++ hex ++ "\"")).length > 1 then return .current
   return if (text.splitOn "\"synthetic\": true").length > 1 then .restored else .stale
 
-/-- Whether Lake holds every module of `mods` up to date, asked without building. -/
+/-- Whether Lake holds every module of `mods` up to date. It is asked without building and with
+its artifact cache off, so that the question restores nothing over the package's build. -/
 def lakeUpToDate (root : System.FilePath) (mods : Array Name) : IO Bool := do
   let lake := (← IO.getEnv "LAKE").getD "lake"
   let args := #["build", "--no-build"] ++ mods.map (s!"+{·}")
-  return (← IO.Process.output { cmd := lake, args, cwd := some root.toString }).exitCode == 0
+  let env := #[("LAKE_ARTIFACT_CACHE", some "false")]
+  return (← IO.Process.output { cmd := lake, args, cwd := some root.toString, env }).exitCode == 0
 
 /-- The environment of every module built from its current source, the file of each, and the files left out.
 A declaration's range is read from the build, so it locates nothing in a source edited since. -/

@@ -129,6 +129,12 @@ scripts/review.sh pkc-review fingerprint --module PropertyKindCalculus/Kind.lean
 The last prints the artifact IRI, the method and the fingerprint: the `-a`, `-m` and `-f` of
 `prov-review status`, which answers for one artifact and exits 0, 2 or 3.
 
+`--items` and the declaration commands leave out a file edited since it was built, and say so.
+For a build restored from Lake's artifact cache they ask Lake, with `lake build --no-build` and
+`LAKE_ARTIFACT_CACHE=false`, so the question restores nothing over this repository's build. A
+dependency that turns the cache on in its own lakefile (Physlib does) is outside that setting:
+Lake may still restore that dependency's modules if they are out of date.
+
 ## What checks it
 
 CI is the check that counts: the pre-push hook is local and can be skipped. On a pull request the
