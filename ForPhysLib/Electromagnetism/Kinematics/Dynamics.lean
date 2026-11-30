@@ -248,10 +248,10 @@ def canonicalMomentumQ (εq : Quantity electricConstant ℝ)
 theorem canonicalMomentumQ_eq_electricField (hA : ContDiff ℝ 2 A) :
     (canonicalMomentumQ (epsilonQ 𝓕) (muQ 𝓕) (potentialQ A) (currentFourQ J)
         𝓕.ε₀_pos 𝓕.μ₀_pos).magnitude
-      = fun x => fun μ =>
+      = fun x => ⟨fun μ =>
         match μ with
         | Sum.inl 0 => 0
-        | Sum.inr i => - (1/(𝓕.μ₀ * 𝓕.c)) * A.electricField 𝓕.c (x.time 𝓕.c) x.space i :=
+        | Sum.inr i => - (1/(𝓕.μ₀ * 𝓕.c)) * A.electricField 𝓕.c (x.time 𝓕.c) x.space i⟩ :=
   canonicalMomentum_eq_electricField A hA J
 
 /-- `H = π·∂₀A − L` — the Hamiltonian: the Legendre product rides the
