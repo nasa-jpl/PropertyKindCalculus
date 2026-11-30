@@ -195,6 +195,8 @@ def record (root : String) (o : RecordOpts) : IO UInt32 := do
   let commit ← match ← run "git" #["rev-parse", "--verify", o.commit ++ "^{commit}"] root with
     | .ok c => pure c
     | .error e => return ← fail 64 e
+  if let .error _ ← run "git" #["cat-file", "-e", s!"{commit}:{row.path}"] root then
+    return ← fail 1 s!"{row.path} is not in {commit}: commit it first"
   if let .error _ ← run "git" #["diff", "--quiet", commit, "--", row.path] root then
     return ← fail 1 s!"{row.path} is not as it is at {commit}: commit or stash the change, or name the commit with --commit"
   let now ← match ← run "date" #["-u", "+%Y-%m-%dT%H:%M:%SZ"] root with
