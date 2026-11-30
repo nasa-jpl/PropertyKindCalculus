@@ -47,9 +47,10 @@ def originOf (cfg : Config) (c : Name) : MetaM (Option Origin) := do
                 declaration := some ⟨toString c⟩ }
 
 /-- What a kind states beside `KindOfProperty`, as fields. -/
-def extraFields (k : Harvest.KindData) : List Field :=
+def extraFields (k : Harvest.KindData) (standardTitle : Option String := none) : List Field :=
   k.dimension.map (fun d => ⟨"dimension", s!"{d.base}^{d.num}/{d.den}"⟩)
-    ++ optional "standardRef" k.standardRef ++ optional "catalogueItem" k.catalogueItem
+    ++ optional "standardRef" k.standardRef ++ optional "standardTitle" standardTitle
+    ++ optional "catalogueItem" k.catalogueItem
     ++ optional "symbol" k.symbol ++ optional "coherentUnit" k.coherentUnit
 
 def scaleText : Scale → String
@@ -97,7 +98,7 @@ def items (cfg : Config) (scope : Array Name) : MetaM (List Item × Array String
           (mkApp (mkConst ``Iso80000.CataloguedKind.ref) (mkConst c)))).run s
       match ← located c with
       | some o => found := found.push (Item.ofKindFields o data.id (scaleText data.scale) data.principle
-          (extraFields data ++ optional "standardTitle" title?))
+          (extraFields data title?))
       | none => warnings := warnings.push s!"{c}: kind skipped: its source file is not in the repository"
   for e in m.edges do
     let c := (e.source.getD e.name).toName
