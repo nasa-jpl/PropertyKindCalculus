@@ -1,0 +1,4 @@
+# The reviewer list decides whose signature a peer review counts under (reviews/README.md), so a
+# change to it, or to this file, needs its owner's review once branch protection requires it.
+/reviews/REVIEWERS @NicolasRouquette
+/.github/CODEOWNERS @NicolasRouquette

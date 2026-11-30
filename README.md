@@ -130,6 +130,13 @@ Every checker, gate and generator of this package is to be a Lean program whose 
 theorems; the Python scripts still here are listed, with the property each Lean form proves and the
 order they are converted in, in [`TOOLS.md`](TOOLS.md).
 
+## Peer review
+
+Who reviewed which module, at which commit and with what verdict is recorded under
+[`reviews/`](reviews/README.md): ledgers in the `provr:` vocabulary of prov.lean, each committed
+under its reviewer's signature, with a status report over the modules and over the items of the
+four categories (kinds, attributes, substances, modes).
+
 ## Design blueprint
 
 A [Verso](https://github.com/leanprover/verso) /

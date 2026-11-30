@@ -1,0 +1,16 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"url": "https://github.com/Open-MBEE/prov.lean",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "69365d380ba246431c2f5e344c0c6aeca0821d5c",
+   "name": "prov",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "69365d380ba246431c2f5e344c0c6aeca0821d5c",
+   "inherited": false,
+   "configFile": "lakefile.lean"}],
+ "name": "«pkc-review-tools»",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

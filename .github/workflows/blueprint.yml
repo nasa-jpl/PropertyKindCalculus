@@ -104,6 +104,22 @@ jobs:
         # hard, what is reported, and why some claims may differ.
         run: lean --run tools/Tools/DocPins.lean
 
+      # The peer-review ledgers (reviews/README.md): `prov-review check`, then `verify` on the pull request's
+      # commits or the push's, read at the pull request's head, not at the merge commit GitHub generates.
+      - name: Check out the commit under review, with its history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          path: .review-head
+
+      - name: Check the review ledgers and who signed them
+        env:
+          REVIEW_RANGE: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || github.event_name == 'push' && format('{0}..HEAD', github.event.before) || '' }}
+        run: |
+          scripts/review-ci.sh .review-head "$REVIEW_RANGE"
+          rm -rf .review-head
+
       - name: Set up Python tooling via pixi
         env:
           # Pinned pixi release (`pixi.sh/install.sh` would install the latest binary). The
@@ -207,6 +223,11 @@ jobs:
           # pinned sources.)
           lake exe cache get
           bash scripts/build-all-libs-examples.sh
+
+      # Where every module and every item of the four categories (kinds, attributes, substances,
+      # modes) stands against the review ledgers, in the run's summary; it reads the build above.
+      - name: Report the peer-review status
+        run: scripts/review.sh pkc-review status --items >> "$GITHUB_STEP_SUMMARY"
 
       # -------------------------------------------------------
       # Phase 1c: Install Julia, which the table-fetch and Julia parity harnesses run

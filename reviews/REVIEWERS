@@ -1,0 +1,11 @@
+# The reviewer list: which key signs for which agent (reviews/README.md).
+#
+# One line per key: the reviewer's agent IRI, then `ssh` and an OpenSSH public key as in a `.pub`
+# file, or `openpgp` and a key fingerprint. An agent may have several keys.
+#
+#   <agent IRI> ssh ssh-ed25519 <key> <comment>
+#   <agent IRI> openpgp <40 hexadecimal digits>
+#
+# `prov-review verify` reads this file at the base of the range it verifies, never from the commits
+# being verified: a reviewer is listed by one pull request and signs reviews in a later one.
+# No reviewer is listed yet.
