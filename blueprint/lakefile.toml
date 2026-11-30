@@ -16,12 +16,12 @@ name = "verso"
 git = "https://github.com/leanprover/verso"
 rev = "6674cf83c82a2c260bf5827d44e58f26568f7cbe"
 
-# `74b2c9e6` ports `verso-blueprint` to Lean v4.36.0: the head of unmerged upstream PR #504,
-# which only this fork carries. Re-pin to `leanprover/verso-blueprint` once it has a 4.36 line.
+# `fe661625` heads the `v4.36.0` branch of `leanprover/verso-blueprint`, pinned by SHA because
+# the branch moves: it is the release line for Lean v4.36.0.
 [[require]]
 name = "VersoBlueprint"
-git = "https://github.com/Beneficial-AI-Foundation/verso-blueprint"
-rev = "74b2c9e6784b88778e3482bbd9d5c67bd26a5c0e"
+git = "https://github.com/leanprover/verso-blueprint"
+rev = "fe661625e3c6452519d849b7e9ff90a304ee6a8f"
 
 [[require]]
 name = "verso-slides"
