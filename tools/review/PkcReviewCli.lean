@@ -48,7 +48,7 @@ exit status: 0 done; 1 refused, the self-test failed, or a file is not built; 64
 /-- Where an artifact stands: its own status, or accepted with the file it is in. -/
 inductive Standing where
   | own (s : Status)
-  | throughModule (v : VerdictValue)
+  | throughModule (withChanges : Bool)
 deriving DecidableEq, Inhabited
 
 /-- The columns of the report, in order. -/
@@ -56,11 +56,40 @@ def standings : List (String × (Standing → Bool)) := [
   ("accepted", (· == .own (.reviewed .accepted))),
   ("accepted with changes", (· == .own (.reviewed .acceptedWithChanges))),
   ("rejected", (· == .own (.reviewed .rejected))),
-  ("through its module", (· matches .throughModule _)),
+  ("through its module", (· == .throughModule false)),
+  ("through its module, with changes", (· == .throughModule true)),
   ("changed since review", (· == .own .changedSinceReview)),
   ("never reviewed", (· == .own .neverReviewed))]
 
 def Standing.label (s : Standing) : String := ((standings.find? (·.2 s)).map (·.1)).getD ""
+
+/-- An item never reviewed itself stands with its file, when the file is accepted as it is now. -/
+def standing (own : Status) (file : Option Status) : Standing :=
+  match own, file with
+  | .neverReviewed, some (.reviewed .accepted) => .throughModule false
+  | .neverReviewed, some (.reviewed .acceptedWithChanges) => .throughModule true
+  | s, _ => .own s
+
+/-- An artifact with a review of its own, or with none of its file, stands by its own status. -/
+theorem standing_own (own : Status) (file : Option Status)
+    (h : own ≠ .neverReviewed ∨ file = none) : standing own file = .own own := by
+  rcases h with h | rfl
+  · cases own <;> first | rfl | exact absurd rfl h
+  · cases own <;> rfl
+
+/-- An item stands with its file exactly when it has no review and the file's current content
+has an accepting verdict; which of the two is kept, and a rejection is not passed on. -/
+theorem standing_throughModule_iff (own : Status) (file : Option Status) (withChanges : Bool) :
+    standing own file = .throughModule withChanges ↔
+      own = .neverReviewed ∧
+        file = some (.reviewed (if withChanges then .acceptedWithChanges else .accepted)) := by
+  cases own <;> cases withChanges <;> rcases file with _ | (w | _ | _) <;> try cases w
+  all_goals simp [standing]
+
+/-- Every standing an artifact can have is counted in exactly one column of the report. -/
+theorem standings_partition (s : Standing) : (standings.filter (·.2 s)).length = 1 := by
+  rcases s with (v | _ | _) | b <;> first | cases v | cases b | skip
+  all_goals decide
 
 /-- Every `.provn` file under `reviews/`, as paths from `root`. -/
 partial def ledgerFiles (root : System.FilePath) (rel : String := "reviews") : IO (Array String) := do
@@ -89,12 +118,31 @@ def readLedgers (root : System.FilePath) : IO (Array String × List Statement ×
 
 def statusOf (rs : List Review) (r : Row) : Status := statusIn rs r.artifact ⟨⟨r.method⟩, ⟨r.fingerprint⟩⟩
 
+/-- *Reviewed* is only said of content a review names: some finding of the ledgers is on this
+artifact with this fingerprint, method and digest both. Any other content is at best *changed*. -/
+theorem statusOf_reviewed {rs : List Review} {r : Row} {v : VerdictValue}
+    (h : statusOf rs r = .reviewed v) :
+    ∃ rev ∈ rs, ∃ f ∈ rev.findings, f.version.artifact.id = r.artifact ∧
+      f.version.fingerprint = ⟨⟨r.method⟩, ⟨r.fingerprint⟩⟩ := by
+  unfold statusOf statusIn at h
+  simp only at h
+  split at h
+  · rename_i d ds hd
+    have hm : d ∈ List.map (fun x : Time × Finding => (x.1, x.2.value))
+        (List.filter (fun x => x.2.version.fingerprint == (⟨⟨r.method⟩, ⟨r.fingerprint⟩⟩ : Fingerprint))
+          (rs.flatMap fun rev => (rev.findings.filter (·.version.artifact.id == r.artifact)).map fun f => (rev.ended, f))) := by
+      rw [hd]; exact List.mem_cons_self
+    obtain ⟨x, hx, -⟩ := List.mem_map.1 hm
+    obtain ⟨hx, hfp⟩ := List.mem_filter.1 hx
+    obtain ⟨rev, hrev, hx⟩ := List.mem_flatMap.1 hx
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hx
+    obtain ⟨hf, ha⟩ := List.mem_filter.1 hf
+    exact ⟨rev, hrev, f, hf, by simpa using ha, by simpa using hfp⟩
+  · split at h <;> cases h
+
 /-- An item never reviewed itself stands with its file, when the file is accepted as it is now. -/
 def standingOf (rs : List Review) (moduleStatus : Std.HashMap String Status) (r : Row) : Standing :=
-  match statusOf rs r, moduleStatus[r.path]? with
-  | .neverReviewed, some (.reviewed .accepted) => .throughModule .accepted
-  | .neverReviewed, some (.reviewed .acceptedWithChanges) => .throughModule .acceptedWithChanges
-  | s, _ => .own s
+  standing (statusOf rs r) moduleStatus[r.path]?
 
 /-- A Markdown table of counts: one line per group of rows, one column per standing, and a total. -/
 def countTable (head : String) (groups : List (String × List Standing)) : String :=

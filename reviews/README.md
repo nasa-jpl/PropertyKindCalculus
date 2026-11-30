@@ -45,8 +45,16 @@ what is built on each. An item is a constant whose type is headed by one of thes
 
 `pkc-review status --items` reports each item as accepted, accepted with changes, rejected,
 changed since review or never reviewed, by its own reviews. An item with no review of its own
-whose file is accepted as it now is counts as reviewed *through its module*. That last reading is
-this repository's convention, not a rule of `provr:`.
+whose file is accepted as it now is counts as reviewed *through its module*, and *through its
+module, with changes* when the file was accepted with changes; a rejection of the file is not
+passed on. That reading is this repository's convention, not a rule of `provr:`.
+
+What the report rests on is proved in `tools/review/`: the SHA-256 gives the published digest of
+each FIPS 180-4 vector (`sha256_vectors`); *reviewed* is only said of an artifact when a ledger
+holds a finding with its fingerprint, method and digest both (`statusOf_reviewed`); an item
+stands with its file exactly in the two cases above (`standing_own`,
+`standing_throughModule_iff`); and every artifact is counted in exactly one column
+(`standings_partition`). The comparison itself is prov.lean's `statusIn`.
 
 ## Set up
 
