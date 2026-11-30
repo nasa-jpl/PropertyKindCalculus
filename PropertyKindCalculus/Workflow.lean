@@ -207,7 +207,7 @@ def collect {κ α : Type} [BEq κ] (pairs : List (κ × α)) : List (κ × List
     else acc ++ [(k, [a])]) []
 
 /-- The module and plane an input slot is read from: the latest earlier writer of a plane of
-its name and kind, however early; only failing any, of a plane of its (non-nominal) kind. -/
+its name and kind; only failing any, of a plane of its (non-nominal) kind. -/
 def producerOf (earlier : List ModuleSpec) (s : IngestSlot) : Option (ModuleId × PlaneName) :=
   let latest (p : IngestSlot → Bool) : Option (ModuleId × PlaneName) :=
     earlier.reverse.findSome? fun m => (m.output.slots.find? p).map fun o => (m.id, ⟨o.name⟩)
@@ -240,6 +240,13 @@ def Spec.graph (s : Spec) : Except String Graph := do
           unless n.name == sl.name || same.length == 1 do
             throw s!"module {m.id.id} reads {sl.name}, which matches {same.map (·.name)} of \
               {p.id} by kind alone, and no binding says which"
+          -- A later writer of the kind under another name could be the one meant.
+          let later := ((earlier.dropWhile (·.id != p)).drop 1).filter fun w =>
+            sl.kindId != (IngestContract.nominalSlot "" "").kindId &&
+              w.output.slots.any (·.kindId == sl.kindId)
+          unless n.name != sl.name || later.isEmpty do
+            throw s!"module {m.id.id} reads {sl.name}, which {p.id} writes, but the later \
+              {later.map (·.id.id)} write its kind too, and no binding says which"
         sources := sources ++ [(found, ⟨sl.name⟩)]
       | some b =>
         let some producer := earlier.find? (·.id == b.producer)

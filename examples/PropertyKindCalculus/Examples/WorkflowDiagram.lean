@@ -197,10 +197,11 @@ def averageReads (s : Spec) : Option (List (String × List String)) :=
 -- By kind alone the latest writer is taken, and the read names the record's plane.
 #guard averageReads renamed == some [("flat", ["flat_radiance"])]
 
--- A plane of the input's own name is its source, even with a later writer of the kind.
-#guard averageReads { renamed with modules := renamed.modules.map fun m =>
+-- A plane of the input's own name with a later writer of its kind: a binding is asked for.
+#guard refusal { renamed with modules := renamed.modules.map fun m =>
     if m.id == averageId then { m with input := some averageIn } else m } ==
-  some [("acq", ["radiance"])]
+  some "module avg reads radiance, which acq writes, but the later [flat] write its kind too, \
+    and no binding says which"
 
 /-- The average is meant to read the acquisition's radiance. -/
 def binding : Binding := ⟨averageId, ⟨"signal"⟩, acquisitionId, ⟨"radiance"⟩⟩
