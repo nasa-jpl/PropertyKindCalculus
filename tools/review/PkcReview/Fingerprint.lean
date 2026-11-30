@@ -209,21 +209,35 @@ def rangeText (lines : Array String) (l₁ c₁ l₂ c₂ : Nat) : String :=
     String.ofList (if l == l₁ then cs.drop c₁ else cs)
   "\n".intercalate ((List.range (l₂ + 1 - l₁)).map fun i => piece (l₁ + i))
 
-/-- Whether `olean` is Lake's build of the file as it now is: its trace names the source's hash.
-A declaration's range is read from the build, so it locates nothing in a source edited since. -/
-def builtFromCurrentSource (olean source : System.FilePath) : IO Bool := do
+/-- What a build's trace says of its source: it names the source's hash, it is of a build restored
+from Lake's cache (which names no input), or neither. -/
+inductive TraceSays where
+  | current | restored | stale
+deriving DecidableEq
+
+def traceSays (olean source : System.FilePath) : IO TraceSays := do
   let trace := olean.withExtension "trace"
-  unless ← trace.pathExists do return false
+  unless ← trace.pathExists do return .stale
   let h := (mixHash 1723 (hash (← IO.FS.readFile source).crlfToLf)).toNat
   let hex := String.ofList (Nat.toDigits 16 h)
-  return ((← IO.FS.readFile trace).splitOn ("\"" ++ "".pushn '0' (16 - hex.length) ++ hex ++ "\"")).length > 1
+  let text ← IO.FS.readFile trace
+  if (text.splitOn ("\"" ++ "".pushn '0' (16 - hex.length) ++ hex ++ "\"")).length > 1 then return .current
+  return if (text.splitOn "\"synthetic\": true").length > 1 then .restored else .stale
 
-/-- The environment of every module built from its current source, the file of each, and the files left out. -/
+/-- Whether Lake holds every module of `mods` up to date, asked without building. -/
+def lakeUpToDate (root : System.FilePath) (mods : Array Name) : IO Bool := do
+  let lake := (← IO.getEnv "LAKE").getD "lake"
+  let args := #["build", "--no-build"] ++ mods.map (s!"+{·}")
+  return (← IO.Process.output { cmd := lake, args, cwd := some root.toString }).exitCode == 0
+
+/-- The environment of every module built from its current source, the file of each, and the files left out.
+A declaration's range is read from the build, so it locates nothing in a source edited since. -/
 unsafe def loadPackage (root : System.FilePath) : IO (Environment × Std.HashMap Name String × Array String) := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let sp ← searchPathRef.get
   let mut fileOf : Std.HashMap Name String := {}
+  let mut restored : Array (Name × String) := #[]
   let mut unbuilt := #[]
   for path in (← leanFiles root) do
     if programDirs.contains ((path.splitOn "/").headD "") || !path.contains '/' then continue
@@ -231,9 +245,17 @@ unsafe def loadPackage (root : System.FilePath) : IO (Environment × Std.HashMap
     for n in moduleCandidates path do
       if !found then
         if let some olean ← sp.findWithExt "olean" n then
-          if (← olean.pathExists) && (← builtFromCurrentSource olean (root / path)) then
-            fileOf := fileOf.insert n path; found := true
+          if ← olean.pathExists then
+            match ← traceSays olean (root / path) with
+            | .current => fileOf := fileOf.insert n path; found := true
+            | .restored => restored := restored.push (n, path); found := true
+            | .stale => pure ()
     unless found do unbuilt := unbuilt.push path
+  -- one question to Lake for all the restored builds; one each only when some are out of date
+  let allCurrent ← if restored.isEmpty then pure true else lakeUpToDate root (restored.map (·.1))
+  for (n, path) in restored do
+    if allCurrent || (← lakeUpToDate root #[n]) then fileOf := fileOf.insert n path
+    else unbuilt := unbuilt.push path
   let imports := (fileOf.toArray.map (·.1)).qsort (·.toString < ·.toString)
   let env ← importModules (imports.map fun n => { module := n }) {} (trustLevel := 0) (loadExts := true)
   return (env, fileOf, unbuilt)
