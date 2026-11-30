@@ -17,3 +17,6 @@
 # (an artifact regenerated on every run; `-o DIR` moves it).
 /_out
 /tools/sbvr/.lake
+# The review tools: a Lake package of its own (scripts/review.sh), and the checkout CI verifies.
+/tools/review/.lake
+/.review-head

@@ -118,29 +118,13 @@ lake exe prov-review check reviews/*.provn
 
 ## Who may record a review
 
-The procedure is the one `docs/provr.md` of prov.lean describes; `prov-review` is built with this
-package (`lake build prov-review`, then `lake exe prov-review`).
+The procedure is the one [`reviews/README.md`](reviews/README.md) gives for the reviews of
+modules, and the same checks apply: the ledgers of both live under `reviews/`, the reviewer list
+is `reviews/REVIEWERS`, a review is committed signed by its reviewer (`git commit -S`, one
+reviewer per commit), `prov-review verify` runs in the `pre-push` hook and in CI, and a branch
+with review commits is merged without squashing. `reviews/pkc.provn` is the ledger of the items
+of this document; `reviews/<path>.provn` is the ledger of the module `<path>.lean`.
 
-| Path | Holds |
-|---|---|
-| `reviews/**/*.provn` | The ledgers. `reviews/pkc.provn` is the one of this repository. |
-| `reviews/REVIEWERS` | The reviewer list: which key signs for which agent. It lists no one yet. |
-
-1. **Be listed.** A reviewer's line in `reviews/REVIEWERS` is an agent IRI, then `ssh` and an
-   OpenSSH public key, or `openpgp` and a key fingerprint. The list is read at the branch a pull
-   request targets, never from the commits being verified, so a reviewer is added by a pull
-   request of its own, merged first. Until then `prov-review verify` refuses every ledger change.
-2. **Sign.** Configure a signing key (`git config gpg.format ssh`,
-   `git config user.signingkey ~/.ssh/id_ed25519.pub`) and commit the ledger change with
-   `git commit -S`. One commit holds the records of one reviewer.
-3. **Verify before pushing.** Once per clone, `lake exe prov-review install-hook` writes a
-   `pre-push` hook that runs `prov-review verify --pre-push` and stops a push with a refused commit.
-4. **Verified again in CI.** On a pull request the workflow runs `prov-review check` on the
-   ledgers and `prov-review verify` on the commits between the target branch and the head of the
-   pull request branch.
-5. **Merge without squashing.** A squash or a rebase by the merge button writes new commits
-   without the reviewer's signature. Merge a branch with review commits by a merge commit, or
-   fast-forward it.
-
-`reviews/REVIEWERS` decides who may review: protect it with a code-owner rule and branch
-protection.
+The two are complementary. A module review fingerprints source text, so reformatting a file makes
+it stale; an item review fingerprints what a slot, a kind or an edge states, wherever and however
+it is written, and is what a client package reuses for its own model.

@@ -104,6 +104,22 @@ jobs:
         # hard, what is reported, and why some claims may differ.
         run: lean --run tools/Tools/DocPins.lean
 
+      # The peer-review ledgers (reviews/README.md): `prov-review check`, then `verify` on the pull request's
+      # commits or the push's, read at the pull request's head, not at the merge commit GitHub generates.
+      - name: Check out the commit under review, with its history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          path: .review-head
+
+      - name: Check the review ledgers and who signed them
+        env:
+          REVIEW_RANGE: ${{ github.event_name == 'pull_request' && format('origin/{0}..HEAD', github.base_ref) || github.event_name == 'push' && format('{0}..HEAD', github.event.before) || '' }}
+        run: |
+          scripts/review-ci.sh .review-head "$REVIEW_RANGE"
+          rm -rf .review-head
+
       - name: Set up Python tooling via pixi
         env:
           # Pinned pixi release (`pixi.sh/install.sh` would install the latest binary). The
@@ -160,23 +176,6 @@ jobs:
           lake build
           lake build Examples
 
-      - name: Review ledgers are valid and signed by their reviewers
-        # REVIEW.md. The range ends at the head of the pull request branch, not at the merge
-        # commit checked out: that is what reaches the target branch.
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          lake build prov-review
-          lake exe prov-review check tests/fixtures/review/sample.provn
-          find reviews -name '*.provn' -print0 | xargs -0 -r lake exe prov-review check
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            # `verify` reads the whole range and the ancestry of the commits a version names.
-            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --unshallow origin; fi
-            git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "$HEAD_SHA"
-            lake exe prov-review verify "origin/$BASE_REF..$HEAD_SHA"
-          fi
-
       # -------------------------------------------------------
       # Phase 1b: Build every library and executable the package declares.
       # -------------------------------------------------------
@@ -224,6 +223,11 @@ jobs:
           # pinned sources.)
           lake exe cache get
           bash scripts/build-all-libs-examples.sh
+
+      # Where every module and every item of the four categories (kinds, attributes, substances,
+      # modes) stands against the review ledgers, in the run's summary; it reads the build above.
+      - name: Report the peer-review status
+        run: scripts/review.sh pkc-review status --items >> "$GITHUB_STEP_SUMMARY"
 
       # -------------------------------------------------------
       # Phase 1c: Install Julia, which the table-fetch and Julia parity harnesses run
