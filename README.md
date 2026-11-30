@@ -135,7 +135,12 @@ order they are converted in, in [`TOOLS.md`](TOOLS.md).
 Who reviewed which module, at which commit and with what verdict is recorded under
 [`reviews/`](reviews/README.md): ledgers in the `provr:` vocabulary of prov.lean, each committed
 under its reviewer's signature, with a status report over the modules and over the items of the
-four categories (kinds, attributes, substances, modes).
+four categories (kinds, attributes, substances, modes). Reviews of single contract slots, kinds
+and edges are described in [`REVIEW.md`](REVIEW.md).
+
+The root package requires [prov.lean](https://github.com/Open-MBEE/prov.lean) for this, and
+prov.lean is not publicly available yet: until it is, `lake build` and `lake update` need read
+access to that repository, for the core library too.
 
 ## Design blueprint
 
