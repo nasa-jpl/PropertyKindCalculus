@@ -205,7 +205,16 @@ def rangeText (lines : Array String) (l₁ c₁ l₂ c₂ : Nat) : String :=
     String.ofList (if l == l₁ then cs.drop c₁ else cs)
   "\n".intercalate ((List.range (l₂ + 1 - l₁)).map fun i => piece (l₁ + i))
 
-/-- The environment of every built module of the package, and the file of each module. -/
+/-- Whether `olean` is Lake's build of the file as it now is: its trace names the source's hash.
+A declaration's range is read from the build, so it locates nothing in a source edited since. -/
+def builtFromCurrentSource (olean source : System.FilePath) : IO Bool := do
+  let trace := olean.withExtension "trace"
+  unless ← trace.pathExists do return false
+  let h := (mixHash 1723 (hash (← IO.FS.readFile source).crlfToLf)).toNat
+  let hex := String.ofList (Nat.toDigits 16 h)
+  return ((← IO.FS.readFile trace).splitOn ("\"" ++ "".pushn '0' (16 - hex.length) ++ hex ++ "\"")).length > 1
+
+/-- The environment of every module built from its current source, the file of each, and the files left out. -/
 unsafe def loadPackage (root : System.FilePath) : IO (Environment × Std.HashMap Name String × Array String) := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
@@ -218,7 +227,7 @@ unsafe def loadPackage (root : System.FilePath) : IO (Environment × Std.HashMap
     for n in moduleCandidates path do
       if !found then
         if let some olean ← sp.findWithExt "olean" n then
-          if ← olean.pathExists then
+          if (← olean.pathExists) && (← builtFromCurrentSource olean (root / path)) then
             fileOf := fileOf.insert n path; found := true
     unless found do unbuilt := unbuilt.push path
   let imports := (fileOf.toArray.map (·.1)).qsort (·.toString < ·.toString)

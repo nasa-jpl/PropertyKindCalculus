@@ -127,13 +127,13 @@ def status (root : String) (items list : Bool) : IO UInt32 := do
   let (itemRows, unbuilt) ← if items then itemRows root else pure (#[], #[])
   let itemRows := itemRows.toList
   let rc : UInt32 := if unbuilt.isEmpty then 0 else 1
-  for p in unbuilt do IO.eprintln s!"not built, its items are missing: {p}"
+  for p in unbuilt do IO.eprintln s!"not built from its current source, its items are missing: {p}"
   if list then
     for r in modules ++ itemRows do IO.println s!"{(stand r).label}\t{r.tsv}"
     return rc
   IO.println s!"# Peer-review status\n\n{files.size} ledger(s), {rs.length} review(s), {modules.length} module(s).\n"
   unless unbuilt.isEmpty do
-    IO.println s!"{unbuilt.size} file(s) have no build output, so their items are missing below; build every target first.\n"
+    IO.println s!"{unbuilt.size} file(s) are not built from their current source, so their items are missing below; build every target first.\n"
   IO.println "## Modules\n"
   IO.println (countTable "Directory" ((groupBy (topDir ·.path) modules).map fun (d, g) => (d, g.map stand)))
   if items then
@@ -191,7 +191,7 @@ def record (root : String) (o : RecordOpts) : IO UInt32 := do
       if ← System.FilePath.pathExists (System.FilePath.mk root / path) then pure (some (← moduleRow root path)) else pure none
     | none, some name => declarationRowOf root name
     | _, _ => return ← fail 64 usage
-  let some row := row? | fail 1 "no such file, or no such declaration with a source range in a built file of the package"
+  let some row := row? | fail 1 "no such file, or no such declaration with a source range in a file of the package built from its current source"
   let commit ← match ← run "git" #["rev-parse", "--verify", o.commit ++ "^{commit}"] root with
     | .ok c => pure c
     | .error e => return ← fail 64 e
@@ -274,7 +274,7 @@ def fingerprint (o : Opts) : IO UInt32 := do
   | false, true, none, none =>
     let (rows, unbuilt) ← itemRows root
     for r in rows do IO.println r.tsv
-    for p in unbuilt do IO.eprintln s!"not built, its items are missing: {p}"
+    for p in unbuilt do IO.eprintln s!"not built from its current source, its items are missing: {p}"
     return if unbuilt.isEmpty then 0 else 1
   | false, false, some (path : String), none =>
     unless ← (root / path).pathExists do
@@ -283,7 +283,7 @@ def fingerprint (o : Opts) : IO UInt32 := do
   | false, false, none, some name =>
     match ← declarationRowOf root name with
     | some r => IO.println r.tsv; return 0
-    | none => IO.eprintln s!"no declaration {name} with a source range in a built file of the package"; return 1
+    | none => IO.eprintln s!"no declaration {name} with a source range in a file of the package built from its current source"; return 1
   | _, _, _, _ => IO.eprintln usage; return 64
 
 def main : List String → IO UInt32
