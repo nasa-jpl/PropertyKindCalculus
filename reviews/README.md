@@ -49,12 +49,16 @@ whose file is accepted as it now is counts as reviewed *through its module*, and
 module, with changes* when the file was accepted with changes; a rejection of the file is not
 passed on. That reading is this repository's convention, not a rule of `provr:`.
 
-What the report rests on is proved in `tools/review/`: the SHA-256 gives the published digest of
-each FIPS 180-4 vector (`sha256_vectors`); *reviewed* is only said of an artifact when a ledger
-holds a finding with its fingerprint, method and digest both (`statusOf_reviewed`); an item
-stands with its file exactly in the two cases above (`standing_own`,
-`standing_throughModule_iff`); and every artifact is counted in exactly one column
-(`standings_partition`). The comparison itself is prov.lean's `statusIn`.
+What the report rests on is proved in `tools/review/`: *reviewed* is only said of an artifact
+when a ledger holds a finding with its fingerprint, method and digest both
+(`statusOf_reviewed`); an item stands with its file exactly in the two cases above
+(`standing_own`, `standing_throughModule_iff`); and every artifact is counted in exactly one
+column (`standings_partition`). The comparison itself is prov.lean's `statusIn`.
+
+The SHA-256 is not proved correct. `sha256_vectors` shows only that it gives the published
+digest of three messages: the empty one and the two of FIPS 180-4 (`abc`, and the 56-byte one
+that takes two blocks), by compiled evaluation. No theorem says it agrees with SHA-256 on any
+other input.
 
 ## Set up
 

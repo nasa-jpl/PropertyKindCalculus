@@ -91,7 +91,8 @@ def sha256Vectors : List (String × String) := [
   ("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
    "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")]
 
-/-- The implementation gives the published digest of each vector (by compiled evaluation). -/
+/-- The implementation gives the published digest of these three messages, by compiled evaluation.
+It says nothing of any other input. -/
 theorem sha256_vectors : sha256Vectors.all (fun v => sha256 v.1.toUTF8 == v.2) = true := by
   native_decide
 
