@@ -181,8 +181,8 @@ def sites : List Site := [
   ⟨"lakefile.lean", "Mathlib `v{VER}` pin", 1⟩,
   ⟨"lakefile.lean", "doc-gen4 v{VER}", 1⟩,
   ⟨"blueprint/lakefile.toml", "on the v{VER} toolchain", 1⟩,
-  -- The VersoBlueprint pin is an unmerged port in a fork, so the claim is what it ports to.
-  ⟨"blueprint/lakefile.toml", "ports `verso-blueprint` to Lean v{VER}", 1⟩,
+  -- The VersoBlueprint pin is a SHA on a release branch, so the claim is the line it names.
+  ⟨"blueprint/lakefile.toml", "the release line for Lean v{VER}", 1⟩,
   ⟨"RENDERING.md", "transitively (`v{VER}`, `", 1⟩]
 
 /-- Check 3: files whose version claims are allowed to differ, and why. -/
