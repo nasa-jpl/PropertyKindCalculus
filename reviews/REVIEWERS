@@ -1,0 +1,3 @@
+# The reviewer list of this repository (REVIEW.md): which key signs for which agent.
+# One line per key: an agent IRI, then `ssh` and an OpenSSH public key as in a `.pub` file,
+# or `openpgp` and a key fingerprint. No reviewer is listed yet.

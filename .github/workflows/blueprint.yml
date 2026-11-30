@@ -160,6 +160,23 @@ jobs:
           lake build
           lake build Examples
 
+      - name: Review ledgers are valid and signed by their reviewers
+        # REVIEW.md. The range ends at the head of the pull request branch, not at the merge
+        # commit checked out: that is what reaches the target branch.
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          lake build prov-review
+          lake exe prov-review check tests/fixtures/review/sample.provn
+          find reviews -name '*.provn' -print0 | xargs -0 -r lake exe prov-review check
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # `verify` reads the whole range and the ancestry of the commits a version names.
+            if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --unshallow origin; fi
+            git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "$HEAD_SHA"
+            lake exe prov-review verify "origin/$BASE_REF..$HEAD_SHA"
+          fi
+
       # -------------------------------------------------------
       # Phase 1b: Build every library and executable the package declares.
       # -------------------------------------------------------

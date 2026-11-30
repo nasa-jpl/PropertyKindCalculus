@@ -1,0 +1,17 @@
+document
+  prefix provr <https://open-mbee.github.io/prov.lean/ns/provr#>
+  prefix pkcr <https://github.com/nasa-jpl/PropertyKindCalculus/blob/main/REVIEW.md#>
+  prefix ex <http://example.org/>
+  prefix git <https://example.org/git/>
+  agent(ex:agent/reviewer-a)
+  entity(ex:review/slot/review-probe-npy/VSM, [prov:type='provr:Artifact', provr:repository='git:probe', provr:path="Probe/Contract.lean", provr:declaration="Probe.contract", provr:language='provr:Lean'])
+  entity(ex:review/slot/review-probe-npy/VSM@1111111111111111111111111111111111111111, [prov:type='provr:ArtifactVersion', provr:commit="1111111111111111111111111111111111111111", provr:fingerprintMethod='pkcr:sha256-fields', provr:fingerprint="72c90ee770675c08050329b437543214a11e0ed8f201b102093602e7a08621c1"])
+  specializationOf(ex:review/slot/review-probe-npy/VSM@1111111111111111111111111111111111111111, ex:review/slot/review-probe-npy/VSM)
+  activity(ex:review/record/1, 2025-03-01T09:00:00Z, 2025-03-01T09:40:00Z, [prov:type='provr:Review'])
+  wasAssociatedWith(ex:review/record/1, ex:agent/reviewer-a, -, [prov:role='provr:reviewer'])
+  used(ex:review/record/1, ex:review/slot/review-probe-npy/VSM@1111111111111111111111111111111111111111, -)
+  entity(ex:review/record/1/verdict/1, [prov:type='provr:Verdict', provr:verdict='provr:Accepted', provr:rationale="The range is the physical one."])
+  wasGeneratedBy(ex:review/record/1/verdict/1, ex:review/record/1, -)
+  wasDerivedFrom(ex:review/record/1/verdict/1, ex:review/slot/review-probe-npy/VSM@1111111111111111111111111111111111111111)
+  wasAttributedTo(ex:review/record/1/verdict/1, ex:agent/reviewer-a)
+endDocument

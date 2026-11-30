@@ -151,6 +151,12 @@ require subverso from git
   "https://github.com/leanprover/subverso" @
   "f9c40d40521bc71f0c33bff422d085dd86d359bd"
 
+-- prov.lean backs only the `Review` library: the `provr:` vocabulary and `prov-review` (`REVIEW.md`).
+-- Pinned to a `main` commit, no release tag holds `provr:` yet; it requires no other package.
+require prov from git
+  "https://github.com/Open-MBEE/prov.lean.git" @
+  "52ed2114314a8cf89825b8db202e9c6cb99a7405"
+
 -- NOTE (2026-08-24): there is deliberately **no mathlib require here**, for the same
 -- reason there is no doc-gen4 one (below). Mathlib arrives transitively, and the two
 -- packages that bring it agree: PhysLib `master` and TorchLean `combined` each require
@@ -325,6 +331,13 @@ lean_lib «Interchange» where
   -- `roots` is explicit because the doc build renders `lib.rootModules` (see the NOTE above).
   roots := #[`PropertyKindCalculus.Interchange]
   globs := #[.andSubmodules `PropertyKindCalculus.Interchange]
+
+/-- **Peer-review tracking** (`REVIEW.md`): the reviewable items of a model, their fingerprints
+and their status in a `provr:` ledger; the one library on prov.lean. Build with `lake build Review`. -/
+lean_lib «Review» where
+  srcDir := "review"
+  roots := #[`PropertyKindCalculus.Review]
+  globs := #[.andSubmodules `PropertyKindCalculus.Review]
 
 /-- The **external cross-reference** layer: typed, decl-indexed annotations that
 map this work's declarations to the loci where the corresponding concepts are
