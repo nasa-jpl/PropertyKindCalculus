@@ -206,8 +206,8 @@ def collect {κ α : Type} [BEq κ] (pairs : List (κ × α)) : List (κ × List
       acc.map fun (k', as) => if k' == k then (k', as ++ [a]) else (k', as)
     else acc ++ [(k, [a])]) []
 
-/-- The module and plane an input slot is read from: the latest earlier writer of a plane of
-its name and kind; only failing any, of a plane of its (non-nominal) kind. -/
+/-- The candidate source of an input slot: the latest earlier writer of a plane of its name and
+kind, else of its (non-nominal) kind. `Spec.graph` refuses a candidate that is not the only one. -/
 def producerOf (earlier : List ModuleSpec) (s : IngestSlot) : Option (ModuleId × PlaneName) :=
   let latest (p : IngestSlot → Bool) : Option (ModuleId × PlaneName) :=
     earlier.reverse.findSome? fun m => (m.output.slots.find? p).map fun o => (m.id, ⟨o.name⟩)
