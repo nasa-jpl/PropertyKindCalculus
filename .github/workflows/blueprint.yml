@@ -386,6 +386,14 @@ jobs:
           # program on the core toolchain (tools/Tools/FileLinks.lean).
           lean --run ../tools/Tools/FileLinks.lean _out/blueprint/html-multi
 
+      # The unused-declaration audit (TOOLS.md §7, AGENTS.md): reachability over the built package
+      # from the theorems, the instances, the `#api_surface` registry, the published items, the
+      # consumers and the blueprint. It reads build output only (about 10 s), so it runs here,
+      # after the blueprint build whose reference index it counts as a consumer. It fails on a
+      # finding that is not in tools/unused-audit.baseline and on a baseline line that is stale.
+      - name: No new declaration that nothing reaches
+        run: lake exe unused-audit --gate --quiet
+
       # -------------------------------------------------------
       # Phase 3: Render a paginated PDF of the single-page site
       # -------------------------------------------------------

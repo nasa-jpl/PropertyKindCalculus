@@ -83,8 +83,8 @@ or speed (the tools that elaborate pay the imports they elaborate against; CI al
 The tools live in this package, not a sibling: they import what they check.
 
 ```
-lakefile.lean                     lean_lib ToolsFigures; lean_exe doc-pins, hcp-check, module-census,
-                                  blueprint-figures, file-links, blueprint-print (srcDir := "tools")
+lakefile.lean                     lean_lib ToolsFigures, ToolsUnusedAudit, ApiRegistry; lean_exe doc-pins, hcp-check, module-census,
+                                  blueprint-figures, file-links, blueprint-print, unused-audit (srcDir := "tools")
 tools/Tools/HcpCheck.lean         §2 row 1 — imports HCP; `--sbvr` runs the pinned sbvr-check as a subprocess
 tools/Tools/DocPins.lean          §2 row 2 — core-only, runs before the Mathlib cache
 scripts/gen-iso80000-coverage.lean §2 row 3 — a Lean script beside emit-*, roundtrip-*
@@ -93,6 +93,8 @@ tools/Tools/InjectIndexDocs.lean  §2 row 5 — core-only
 tools/Tools/FileLinks.lean        §2 row 6 — core-only, defined over List Char with its theorems
 tools/Tools/Figures/*.lean        §2 row 7 — the generators; tools/Tools/BlueprintFigures.lean their command line
 tools/Tools/BlueprintPrint.lean   §2 row 8 — the print pass; WeasyPrint the bounded edge
+tools/Tools/UnusedAudit.lean      §7 — the unused-declaration audit; tools/unused-audit.baseline its gate's baseline
+apiregistry/                      §7 — the `#api_surface` registry of intended API
 ```
 
 `lean_exe doc-pins`, `hcp-check`, `module-census`, `blueprint-figures`, `file-links`, `blueprint-print`
@@ -240,3 +242,60 @@ is visible as a no-op diff of the artifacts.
    because it carries the SBVR pin. *Alternative:* `hcp-check` first, since it is the gate the HCP
    chapters cite in their `tools:` lines. **Default: as §5.**
    *Resolved:* as §5.
+
+## 7. The intended API and the unused-declaration audit
+
+**The problem.** A scan that searches the sources for callers reads "no caller" as "dead", and
+proposes deleting a conversion to or from a semantic type, an inverse, or the reader of a data
+field. Those are not dead code: they are what the type means, and what they lack is their *law*.
+Three things replace the search.
+
+**1. State the law.** A round trip, an agreement between two readers, a homomorphism. A theorem is
+a kernel-checked user, and the audit takes every theorem as a root.
+`PropertyKindCalculus/ApiLaws.lean` holds the first set.
+
+**2. Register the intent.** `#api_surface decl "reason"` (`PropertyKindCalculus/ApiSurface.lean`)
+records a declaration that is kept although nothing reaches it, in an environment extension, as
+`@[kindPrincipleFree "reason"]` and `@[kindRequirementFree "reason"]` record their exemptions. The
+name is resolved when the command elaborates, so a renamed or deleted entry fails the build; the
+reason is mandatory and not blank; one declaration has one entry. It is a command and not an
+attribute so that the entries sit in one registry library (`apiregistry/`, `lean_lib ApiRegistry`)
+and not beside the declaration: an attribute is deleted with its declaration and nothing fails.
+
+**3. Audit by reachability.** `lake exe unused-audit` (`tools/Tools/UnusedAudit.lean`) imports
+every built module of the package in process and reports the declarations written in a library
+module that no root reaches, in the kernel graph (the constants a type or value mentions) or in the
+source graph (Lean's `.ilean` reference index, which also sees `#guard`, `#eval` and `example`).
+
+| Root | Why |
+|---|---|
+| every theorem | a stated law is a user |
+| every instance | instance search reaches it, not a name |
+| every `#api_surface` entry | the registry |
+| every item of the four categories (the `categoryTypes` list: kinds, attributes, substances, modes) and every declared `Provenance.Contract` | published surface: the indexes harvest the items, the audit commands take the contracts |
+| every declaration of `examples/`, `tests/`, `HCP/`, `apps/` and of a program (a module that declares `main`) | consumers: what they use is used |
+| every name a top-level command mentions, and every name the blueprint mentions (`blueprint/`'s own `.ilean` files) | `#guard`, `#eval`, a chapter's `{name}` |
+| every elaborator, macro, parser, initializer | syntax and start-up reach them |
+
+Not reported: constructors, projections, recursors, compiler-generated auxiliaries, anything of a
+dependency. Not seen: a `scripts/*.lean` file (`lean --run`, no build output), so what a script
+calls is registered with that reason; and a command that resolves an identifier without recording
+a reference (most of the `#kind_*` audit commands), which is why contracts are roots by type.
+
+```
+lake exe unused-audit                    # counts, then each finding as path:line: kind name
+lake exe unused-audit --gate             # exit 1 unless the findings are exactly the baseline
+lake exe unused-audit --write-baseline   # rewrite tools/unused-audit.baseline
+```
+
+**The gate.** `--gate` compares the findings with `tools/unused-audit.baseline`, both ways
+(`drift_clean_iff`): a new finding fails, and so does a baseline line that is no longer a finding.
+The baseline is the list `main` had when the gate was introduced; it is a triage list, not an
+approval, and it only shrinks: an entry leaves when its declaration gets a law, an `#api_surface`
+entry, a caller, or a decision to delete it. The gate needs every target and the blueprint built,
+and fails, as `--write-baseline` does, if a source file or the blueprint has no build output; CI runs it after the blueprint
+build. Measured on the full build (508 modules, 7410 audited declarations, private ones included): 4.4 s in the audit,
+about 10 s with Lake's start-up.
+
+**The numbers on `main` when this was introduced.** 165 findings; 41 gained a law in `ApiLaws.lean`,
+8 were registered with a reason (3 more are reached through one of them), 113 are the baseline.

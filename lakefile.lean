@@ -599,6 +599,26 @@ lean_exe «module-census» where
   root := `Tools.ModuleCensus
   supportInterpreter := true  -- `--closure` imports the package in process (`importModules`)
 
+/-- **The registry of intended API** (source tree `apiregistry/`; `TOOLS.md` §7): the `#api_surface`
+entries, each a declaration nothing reaches yet and the reason it is kept. `unused-audit` reads them
+as roots; a registered name that disappears stops this library building. -/
+lean_lib «ApiRegistry» where
+  srcDir := "apiregistry"
+  roots := #[`PropertyKindCalculus.ApiRegistry]
+
+/-- The library of `unused-audit`: the reachability audit and the gate's theorem `drift_clean_iff`. -/
+lean_lib ToolsUnusedAudit where
+  srcDir := "tools"
+  roots := #[`Tools.UnusedAudit]
+
+/-- **The unused-declaration audit** (`TOOLS.md` §7): imports the built package in process and
+reports the library declarations no root reaches (theorems, instances, `#api_surface` entries, items
+of the four categories, consumers, programs). `--gate` compares with `tools/unused-audit.baseline`. -/
+lean_exe «unused-audit» where
+  srcDir := "tools"
+  root := `UnusedAudit
+  supportInterpreter := true  -- imports the package in process (`importModules`)
+
 /-- **The `file://` link pass** (`TOOLS.md` §5 step 5): spells out `index.html` in the directory
 links of the blueprint's `html-multi` output so it is navigable over `file://`; `fixHref_idem` and
 `rewriteHtml_idem` are the idempotence a rerun relies on, every rewritten target is looked up under
