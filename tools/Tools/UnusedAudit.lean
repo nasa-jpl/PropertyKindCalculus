@@ -111,12 +111,14 @@ def sourceModules (root : System.FilePath) : IO (Array SourceModule × Array Sys
 their reference indexes mention is a root. The gate needs them built. -/
 def consumerPackages : List String := ["blueprint"]
 
-/-- Every `.ilean` file under `dir`. -/
-partial def ileanFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
+/-- Every `.ilean` file under `dir` whose source file is still under `src`: a kept build directory
+holds the index of a deleted module, and its references are no longer uses. -/
+partial def ileanFiles (dir src : System.FilePath) : IO (Array System.FilePath) := do
   let mut out := #[]
   for entry in (← dir.readDir).qsort (·.fileName < ·.fileName) do
-    if ← entry.path.isDir then out := out ++ (← ileanFiles entry.path)
-    else if entry.fileName.endsWith ".ilean" then out := out.push entry.path
+    if ← entry.path.isDir then out := out ++ (← ileanFiles entry.path (src / entry.fileName))
+    else if entry.fileName.endsWith ".ilean" then
+      if ← ((src / entry.fileName).withExtension "lean").pathExists then out := out.push entry.path
   return out
 
 /-! ## Roots and findings -/
@@ -178,7 +180,7 @@ def isSyntaxDriven (env : Environment) (n : Name) (info : ConstantInfo) : Bool :
 /-- A declaration an author does not write: a constructor, a recursor, a projection, or a name the
 elaborator or the compiler made up. -/
 def isGenerated (env : Environment) (n : Name) (info : ConstantInfo) : Bool :=
-  n.isInternalDetail || n.hasMacroScopes || isAuxRecursor env n || isNoConfusion env n
+  (privateToUserName n).isInternalDetail || n.hasMacroScopes || isAuxRecursor env n || isNoConfusion env n
   || env.isProjectionFn n
   || match info with
     | .ctorInfo _ | .recInfo _ | .quotInfo _ => true
@@ -231,6 +233,8 @@ def reach (edges : Std.HashMap Name (Array Name)) (start : Array Name) : Std.Has
 unsafe def auditUnsafe (root : System.FilePath) : IO Report := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
+  -- the modules of `root` are imported from `root`, whatever checkout launched the audit
+  searchPathRef.modify ((root / ".lake" / "build" / "lib" / "lean") :: ·)
   let (mods, unbuilt) ← sourceModules root
   let lib := root / ".lake" / "build" / "lib" / "lean"
   -- the source graph: Lean's reference index of every module
@@ -277,7 +281,7 @@ unsafe def auditUnsafe (root : System.FilePath) : IO Report := do
   let mut unbuiltConsumers := #[]
   for pkg in consumerPackages do
     let dir := root / pkg / ".lake" / "build" / "lib" / "lean"
-    let files ← if ← dir.isDir then ileanFiles dir else pure #[]
+    let files ← if ← dir.isDir then ileanFiles dir (root / pkg) else pure #[]
     if files.isEmpty then unbuiltConsumers := unbuiltConsumers.push pkg
     for file in files do
       for (ident, _) in (← Lean.Server.Ilean.load file).references do
@@ -423,16 +427,16 @@ def main (args : List String) : IO UInt32 := do
     for f in r.findings do IO.println s!"{f.path}:{f.line}: {f.kind.describe} {f.decl}"
   let names := r.findings.toList.map (·.decl.toString)
   let file := o.root / baselinePath
+  if (o.write || o.gate) && !(r.unbuilt.isEmpty && r.unbuiltConsumers.isEmpty) then
+    IO.eprintln "unused-audit: incomplete build: build every target and the blueprint first \
+      (scripts/build-all-libs-examples.sh, then `lake build` in blueprint/)"
+    return 1
   if o.write then
     let sorted := names.mergeSort (· ≤ ·)
     IO.FS.writeFile file (baselineHeader ++ "\n".intercalate sorted ++ (if sorted.isEmpty then "" else "\n"))
     IO.println s!"wrote {file}: {sorted.length} lines"
     return 0
   if o.gate then
-    unless r.unbuilt.isEmpty && r.unbuiltConsumers.isEmpty do
-      IO.eprintln "unused-audit: gate fails: build every target and the blueprint first \
-        (scripts/build-all-libs-examples.sh, then `lake build` in blueprint/)"
-      return 1
     let d := drift names (parseBaseline (← IO.FS.readFile file))
     for n in d.added do
       IO.eprintln s!"unused-audit: new finding '{n}': nothing reaches it. State its law (a theorem \

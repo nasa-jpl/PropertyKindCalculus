@@ -293,8 +293,8 @@ lake exe unused-audit --write-baseline   # rewrite tools/unused-audit.baseline
 The baseline is the list `main` had when the gate was introduced; it is a triage list, not an
 approval, and it only shrinks: an entry leaves when its declaration gets a law, an `#api_surface`
 entry, a caller, or a decision to delete it. The gate needs every target and the blueprint built,
-and fails if a source file or the blueprint has no build output; CI runs it after the blueprint
-build. Measured on the full build (508 modules, 7244 audited declarations): 4.4 s in the audit,
+and fails, as `--write-baseline` does, if a source file or the blueprint has no build output; CI runs it after the blueprint
+build. Measured on the full build (508 modules, 7410 audited declarations, private ones included): 4.4 s in the audit,
 about 10 s with Lake's start-up.
 
 **The numbers on `main` when this was introduced.** 165 findings; 41 gained a law in `ApiLaws.lean`,
