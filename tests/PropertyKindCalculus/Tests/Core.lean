@@ -30,6 +30,7 @@ public import PropertyKindCalculus.Tests.Core.KindIncidence
 public import PropertyKindCalculus.Tests.Core.KindGraphD2
 public import PropertyKindCalculus.Tests.Core.ModuleCard
 public import PropertyKindCalculus.Tests.Core.IngestCard
+public import PropertyKindCalculus.Tests.Core.ApiSurface
 public import PropertyKindCalculus.Tests.Core.KindLedger
 public import PropertyKindCalculus.Tests.Core.KindRelation
 public import PropertyKindCalculus.Tests.Core.KindContracts
