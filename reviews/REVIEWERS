@@ -8,4 +8,8 @@
 #
 # `prov-review verify` reads this file at the base of the range it verifies, never from the commits
 # being verified: a reviewer is listed by one pull request and signs reviews in a later one.
-# No reviewer is listed yet.
+#
+# Reviewers named, with no key yet. A line without a key is refused, so each stays a comment
+# until its SSH signing public key or OpenPGP fingerprint is added:
+#
+#   https://orcid.org/0000-0003-3137-8690   Nicolas Rouquette
