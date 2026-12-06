@@ -196,6 +196,8 @@ private def isMathrmUnitContent (content : String) : Bool := Id.run do
   let mut index := 0
   let mut unitCount := 0
   let mut braceDepth := 0
+  let mut exponentBraceDepth := 0
+  let mut pendingExponent := false
   while index < chars.size do
     if isAsciiLetter chars[index]! then
       let start := index
@@ -204,19 +206,37 @@ private def isMathrmUnitContent (content : String) : Bool := Id.run do
       let word := charsToString chars start index
       if !mathrmUnitWords.contains word then return false
       unitCount := unitCount + 1
+      pendingExponent := false
+    else if index + 2 <= chars.size &&
+        (charsToString chars index (index + 2) == "\\," ||
+          charsToString chars index (index + 2) == "\\;" ||
+          charsToString chars index (index + 2) == "\\:" ||
+          charsToString chars index (index + 2) == "\\!") then
+      index := index + 2
     else if index + 5 <= chars.size &&
         charsToString chars index (index + 5) == "\\cdot" then
       index := index + 5
     else if chars[index]! == '{' then
       braceDepth := braceDepth + 1
+      if pendingExponent then exponentBraceDepth := braceDepth
+      pendingExponent := false
       index := index + 1
     else if chars[index]! == '}' then
       if braceDepth == 0 then return false
+      if exponentBraceDepth == braceDepth then exponentBraceDepth := 0
       braceDepth := braceDepth - 1
       index := index + 1
-    else if isAsciiDigit chars[index]! || chars[index]! == '/' || chars[index]! == '^' ||
-        chars[index]! == '-' || chars[index]! == '.' || chars[index]! == ' ' ||
+    else if chars[index]! == '^' then
+      pendingExponent := true
+      index := index + 1
+    else if chars[index]! == '-' then
+      if !pendingExponent && exponentBraceDepth == 0 then return false
+      pendingExponent := false
+      index := index + 1
+    else if isAsciiDigit chars[index]! || chars[index]! == '/' || chars[index]! == '.' ||
+        chars[index]! == ' ' ||
         chars[index]! == '\t' || chars[index]! == '\n' || chars[index]! == '\r' then
+      pendingExponent := false
       index := index + 1
     else
       return false
@@ -1553,7 +1573,12 @@ private def styledGreekWrappers :=
 
 #guard equationCheckSucceeds r##"x=3\,\mathrm{m/s}"## [("x", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=3\,\mathrm{m^{-1}}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=3\,\mathrm{m\,s^{-1}}"## [("x", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=3\,\mathrm{dB/K}"## [("x", testEquationTarget)]
+#guard equationCheckFailsWith r##"x=\mathrm{m - s}"## [("x", testEquationTarget)]
+  "unbound symbol '\\mathrm{m-s}'"
+#guard equationCheckFailsWith r##"x=\mathrm{m-s}"## [("x", testEquationTarget)]
+  "unbound symbol '\\mathrm{m-s}'"
 #guard equationCheckFailsWith r##"x=\mathrm{m/foo}"## [("x", testEquationTarget)]
   "unbound symbol '\\mathrm{m/foo}'"
 #guard equationCheckSucceeds r##"x=\mathrm{m/foo}"##

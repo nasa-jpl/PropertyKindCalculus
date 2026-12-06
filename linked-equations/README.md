@@ -50,10 +50,12 @@ inline references can link to its where-list.
 
 Standalone `\mathrm{word}` groups are symbol tokens except for the unit labels `m`, `cm`, `km`,
 `s`, `Hz`, `MHz`, `GHz`, `dB`, `K`, `rad`, and `deg`. Compound unit expressions built only from
-those labels, digits, `/`, `^`, `-`, `.`, `\cdot`, and braces are also notation, including
-`\mathrm{m/s}`, `\mathrm{m^{-1}}`, and `\mathrm{dB/K}`. Other content, such as
-`\mathrm{m/foo}`, remains a symbol. A group inside a matched composite key such as
-`\rho_{\mathrm{target}}` remains covered by that binding.
+those labels, digits, `/`, `^`, exponent-sign `-`, `.`, `\cdot`, `\,`, `\;`, `\:`, `\!`, and
+braces are also notation, including `\mathrm{m/s}`, `\mathrm{m^{-1}}`,
+`\mathrm{m\,s^{-1}}`, and `\mathrm{dB/K}`. A minus outside an exponent does not make subtraction a unit:
+`\mathrm{m-s}` remains a symbol. Other content, such as `\mathrm{m/foo}`, remains a symbol. A
+group inside a matched composite key such as `\rho_{\mathrm{target}}` remains covered by that
+binding.
 
 The document's generator can call `auditPlainMath part exemptions` to reject symbol-bearing plain
 `$` math. Each `PlainMathExemption` records a chapter and the exact TeX and is only for notation
