@@ -264,6 +264,35 @@ private def skipTeXWhitespace (chars : Array Char) (start stop : Nat) : Nat := I
     cursor := cursor + 1
   return cursor
 
+private def dimensionCommands :=
+  ["hspace", "vspace", "kern", "mkern", "mspace", "hskip"]
+
+private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let argumentStart := skipTeXWhitespace chars start stop
+  if argumentStart >= stop then return argumentStart
+  if chars[argumentStart]! == '{' then
+    match matchingBraceEnd chars argumentStart with
+    | some groupEnd => return if groupEnd ≤ stop then groupEnd else argumentStart + 1
+    | none => return argumentStart + 1
+  if chars[argumentStart]! == '\\' then
+    let mut commandEnd := argumentStart + 1
+    while commandEnd < stop && isAsciiLetter chars[commandEnd]! do
+      commandEnd := commandEnd + 1
+    if commandEnd > argumentStart + 1 then return commandEnd
+    return argumentStart + 1
+  let mut cursor := argumentStart
+  if chars[cursor]! == '+' || chars[cursor]! == '-' then
+    cursor := cursor + 1
+  let mut sawDigit := false
+  while cursor < stop && (isAsciiDigit chars[cursor]! || chars[cursor]! == '.') do
+    if isAsciiDigit chars[cursor]! then sawDigit := true
+    cursor := cursor + 1
+  if sawDigit then
+    while cursor < stop && isAsciiLetter chars[cursor]! do
+      cursor := cursor + 1
+    return cursor
+  return argumentStart + 1
+
 private def accentArgumentEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let argumentStart := skipTeXWhitespace chars start stop
   if argumentStart >= stop then return argumentStart
@@ -443,6 +472,11 @@ private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := I
           match matchingBraceEnd chars commandEnd with
           | some groupEnd => i := groupEnd
           | none => i := commandEnd
+        else if dimensionCommands.contains command then
+          let argumentStart :=
+            if command == "hspace" && chars[commandEnd]? == some '*' then commandEnd + 1
+            else commandEnd
+          i := max commandEnd (skipDimensionArgument chars argumentStart chars.size)
         else if accentCommands.contains command then
           let argumentStart := commandEnd
           let argumentStop := accentArgumentEnd chars argumentStart chars.size
@@ -1046,16 +1080,23 @@ private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id
       if commandLength > 0 then
         cursor := cursor + commandLength
         advanced := true
-      else if startsAt chars cursor "\\hspace" then
-        let mut groupStart := cursor + "\\hspace".toList.length
-        while groupStart < chars.size && isTeXWhitespace chars[groupStart]! do
-          groupStart := groupStart + 1
-        if chars[groupStart]? == some '{' then
-          match matchingBraceEnd chars groupStart with
-          | some groupEnd =>
-            cursor := groupEnd
+      else
+        let mut dimensionCommand? : Option String := none
+        for command in dimensionCommands do
+          let commandText := "\\" ++ command
+          let commandEnd := cursor + commandText.toList.length
+          if dimensionCommand?.isNone && startsAt chars cursor commandText &&
+              !((chars[commandEnd]?).any isAsciiLetter) then
+            dimensionCommand? := some command
+        if let some command := dimensionCommand? then
+          let commandEnd := cursor + ("\\" ++ command).toList.length
+          let argumentStart :=
+            if command == "hspace" && chars[commandEnd]? == some '*' then commandEnd + 1
+            else commandEnd
+          let argumentStop := skipDimensionArgument chars argumentStart chars.size
+          if argumentStop > cursor then
+            cursor := argumentStop
             advanced := true
-          | none => pure ()
   return cursor
 
 private def skipDefinitionWhitespace (chars : Array Char) (start : Nat) : Nat := Id.run do
@@ -1600,6 +1641,14 @@ private def styledGreekWrappers :=
   "unbound symbol '\\mathrm{m/foo}'"
 #guard equationCheckSucceeds r##"x=\mathrm{m/foo}"##
   [("x", testEquationTarget), (r##"\mathrm{m/foo}"##, testEquationTarget)]
+
+private def dimensionPrefixExamples :=
+  [r##"\hspace{1em} x=1"##, r##"\hspace*{1em} x=1"##,
+   r##"\vspace{1em} x=1"##, r##"\kern1em x=1"##, r##"\mkern1mu x=1"##,
+   r##"\mspace{1mu} x=1"##, r##"\hskip1em x=1"##]
+
+#guard dimensionPrefixExamples.all fun tex =>
+  equationCheckSucceeds tex [("x", .definition "definition head")]
 
 #guard equationCheckSucceeds "0.\\overline{3}=1" []
 
