@@ -375,8 +375,8 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
               let content := charsToString chars (groupStart + 1) (groupEnd - 1)
               let hasSymbolChar := content.toList.any fun char =>
                 isAsciiLetter char || isGreekLetter char
-            let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
-              !(isMathrmUnitContent content)
+              let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
+                !(isMathrmUnitContent content)
               if command != "text" && (command != "mathrm" || isMathrmSymbol) && hasSymbolChar then
                 tokens := tokens.push
                   { value := canonicalSymbolKey (charsToString chars i groupEnd),
