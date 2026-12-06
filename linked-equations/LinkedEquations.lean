@@ -1707,8 +1707,8 @@ x'_{\min} &= 0
 #guard (startsDefinition "x" r##"\begin{array}{ll}x & = 1\end{array}"##)
 #guard (startsDefinition "x" r##"\begin{aligned}a &= 1 \\ x &= 2\end{aligned}"##)
 #guard (startsDefinition "x" "& x=1")
-#guard (startsDefinition "x" "&\quad x=1")
-#guard !(startsDefinition "x" "&\quad 2x=1")
+#guard (startsDefinition "x" r##"&\quad x=1"##)
+#guard !(startsDefinition "x" r##"&\quad 2x=1"##)
 #guard ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "~", "\\hspace{1em}"].all
   fun spacing => startsDefinition "x" ("&" ++ spacing ++ " x=1")
 #guard !(startsDefinition "x" "2x=1")
