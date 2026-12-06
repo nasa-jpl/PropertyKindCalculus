@@ -1062,11 +1062,18 @@ def manifestCommitRevs (text : String) : Except String (List (String × String))
   pure revs
 
 def tomlStringField (line key : String) : Option String :=
-  let fieldPrefix := key ++ " = \""
-  if line.startsWith fieldPrefix then
-    ((line.drop fieldPrefix.length).toString.splitOn "\"").head?
-  else
-    none
+  match line.splitOn "=" with
+  | [field, rawValue] =>
+    let value := trim rawValue
+    if trim field == key && value.startsWith "\"" then
+      ((value.drop 1).toString.splitOn "\"").head?
+    else
+      none
+  | _ => none
+
+#guard tomlStringField "rev=\"x\"" "rev" == some "x"
+#guard tomlStringField "rev = \"x\"" "rev" == some "x"
+#guard tomlStringField "rev   =  \"x\"" "rev" == some "x"
 
 def requireRevs (text : String) : List (String × String) := Id.run do
   let mut revs := #[]
