@@ -307,7 +307,17 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
   let mut index := start
   while index < stop do
     if insideGroup && isTeXWhitespace source[index]! then
-      index := index + 1
+      let mut next := index + 1
+      while next < stop && isTeXWhitespace source[next]! do
+        next := next + 1
+      let mut wordStart := index
+      while wordStart > start && isAsciiLetter source[wordStart - 1]! do
+        wordStart := wordStart - 1
+      if wordStart > start && source[wordStart - 1]! == '\\' &&
+          next < stop && isAsciiLetter source[next]! then
+        output := output.push
+          { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
+      index := next
     else if source[index]! == '\\' then
       let mut commandEnd := index + 1
       while commandEnd < stop && isAsciiLetter source[commandEnd]! do
