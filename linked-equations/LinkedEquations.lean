@@ -253,7 +253,24 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
             i := argumentStop
           else
             i := commandEnd
-        else if ["mathtt", "mathit", "operatorname", "mathbf", "text", "mathrm", "textsf"].contains command
+        else if command == "operatorname" then
+          let nameStart := if chars[commandEnd]? == some '*' then commandEnd + 1 else commandEnd
+          if chars[nameStart]? == some '{' then
+            i := (matchingBraceEnd chars nameStart).getD (nameStart + 1)
+          else
+            i := nameStart
+        else if command == "mathop" && chars[commandEnd]? == some '{' then
+          match matchingBraceEnd chars commandEnd with
+          | some groupEnd =>
+            let contentStart := commandEnd + 1
+            let innerOpen := contentStart + "\\mathrm".toList.length
+            if startsAt chars contentStart "\\mathrm{" &&
+                (matchingBraceEnd chars innerOpen).getD innerOpen == groupEnd - 1 then
+              i := groupEnd
+            else
+              i := commandEnd
+          | none => i := commandEnd
+        else if ["mathtt", "mathit", "mathbf", "text", "mathrm", "textsf"].contains command
             && chars[commandEnd]? == some '{' then
           match matchingBraceEnd chars commandEnd with
           | some groupEnd =>
@@ -262,7 +279,6 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
               !content.isEmpty && content.toList.all isAsciiLetter &&
               !mathrmUnitWords.contains content
             if command != "text" && (command != "mathrm" || isMathrmSymbol) &&
-                !(command == "operatorname" && content == "diag") &&
                 content.toList.any isAsciiLetter then
               tokens := tokens.push
                 { value := charsToString chars i groupEnd, start := i, stop := groupEnd }
@@ -666,7 +682,8 @@ private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run 
     "\\bigvee", "\\bigwedge", "\\operatorname{arg\\,min}", "\\operatorname*{arg\\,min}",
     "\\operatorname{arg\\,max}", "\\operatorname*{arg\\,max}", "\\operatorname{argmin}",
     "\\operatorname*{argmin}", "\\operatorname{argmax}", "\\operatorname*{argmax}",
-    "\\argmin", "\\argmax"]
+    "\\mathop{\\mathrm{arg\\,min}}", "\\mathop{\\mathrm{argmin}}",
+    "\\mathop{\\mathrm{arg\\,max}}", "\\mathop{\\mathrm{argmax}}", "\\argmin", "\\argmax"]
   for operator in operators do
     let markerSize := operator.toList.length
     let mut index := 0
@@ -1264,6 +1281,13 @@ private def otherBinderOperators :=
 #guard otherBinderOperators.all fun operator =>
   equationCheckFailsWith (s!"{operator}_{{i\\le n}} i")
     [("i", .bound "operator index"), ("n", .bound "free upper limit")] "is bound but no"
+
+#guard equationCheckSucceeds r##"\operatorname{arg\,min}_x f"##
+  [("x", .bound "operator index"), ("f", testEquationTarget)]
+#guard equationCheckSucceeds r##"\operatorname*{argmin}_x f"##
+  [("x", .bound "operator index"), ("f", testEquationTarget)]
+#guard equationCheckSucceeds r##"\mathop{\mathrm{argmin}}_x f"##
+  [("x", .bound "operator index"), ("f", testEquationTarget)]
 
 private def decoratedSetBuilder := r##"A=\{x_i \in S : x_i > 0\}"##
 

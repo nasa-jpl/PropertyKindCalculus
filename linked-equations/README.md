@@ -19,6 +19,9 @@ The accent is part of a symbol key for `\hat`, `\bar`, `\tilde`, `\dot`, `\ddot`
 `\check`, `\breve`, `\overline`, `\widehat`, and `\widetilde`. Braced and unbraced arguments name
 the same accented symbol, and an accented symbol never matches its unaccented letter.
 
+The contents of `\operatorname{…}`, `\operatorname*{…}`, and `\mathop{\mathrm{…}}` are operator
+text, not symbol tokens; only the variables and values around the operator need bindings.
+
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
 `\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, or `\forall`; in an operator limit, only
 variables before its first relation are bound, so limits and superscripts remain free. Use `index`
