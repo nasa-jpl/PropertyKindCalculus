@@ -1061,7 +1061,7 @@ def manifestCommitRevs (text : String) : Except String (List (String × String))
     pure (name, rev)
   pure revs
 
-private def stripTomlComment (line : String) : String := Id.run do
+def stripTomlComment (line : String) : String := Id.run do
   let chars := line.toList.toArray
   let mut inString := false
   let mut escaped := false
@@ -1100,13 +1100,13 @@ def tomlStringField (line key : String) : Option String := Id.run do
   let valueChars := value.toList.toArray
   if valueChars[0]? != some '"' then return none
   let mut index := 1
-  let mut escaped := false
+  let mut valueEscaped := false
   while index < valueChars.size do
     let char := valueChars[index]!
-    if escaped then
-      escaped := false
+    if valueEscaped then
+      valueEscaped := false
     else if char == '\\' then
-      escaped := true
+      valueEscaped := true
     else if char == '"' then
       if index + 1 == valueChars.size then
         return some (String.ofList (valueChars.extract 1 index).toList)
