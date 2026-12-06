@@ -1061,19 +1061,65 @@ def manifestCommitRevs (text : String) : Except String (List (String × String))
     pure (name, rev)
   pure revs
 
-def tomlStringField (line key : String) : Option String :=
-  match line.splitOn "=" with
-  | [field, rawValue] =>
-    let value := trim rawValue
-    if trim field == key && value.startsWith "\"" then
-      ((value.drop 1).toString.splitOn "\"").head?
-    else
-      none
-  | _ => none
+private def stripTomlComment (line : String) : String := Id.run do
+  let chars := line.toList.toArray
+  let mut inString := false
+  let mut escaped := false
+  for index in [:chars.size] do
+    let char := chars[index]!
+    if inString && escaped then
+      escaped := false
+    else if inString && char == '\\' then
+      escaped := true
+    else if char == '"' then
+      inString := !inString
+    else if char == '#' && !inString then
+      return String.ofList (chars.extract 0 index).toList
+  return line
+
+def tomlStringField (line key : String) : Option String := Id.run do
+  let line := stripTomlComment line
+  let chars := line.toList.toArray
+  let mut inString := false
+  let mut escaped := false
+  let mut separator? := none
+  for index in [:chars.size] do
+    let char := chars[index]!
+    if inString && escaped then
+      escaped := false
+    else if inString && char == '\\' then
+      escaped := true
+    else if char == '"' then
+      inString := !inString
+    else if char == '=' && !inString && separator?.isNone then
+      separator? := some index
+  let some separator := separator? | return none
+  let field := trim (String.ofList (chars.extract 0 separator).toList)
+  if field != key then return none
+  let value := trim (String.ofList (chars.extract (separator + 1) chars.size).toList)
+  let valueChars := value.toList.toArray
+  if valueChars[0]? != some '"' then return none
+  let mut index := 1
+  let mut escaped := false
+  while index < valueChars.size do
+    let char := valueChars[index]!
+    if escaped then
+      escaped := false
+    else if char == '\\' then
+      escaped := true
+    else if char == '"' then
+      if index + 1 == valueChars.size then
+        return some (String.ofList (valueChars.extract 1 index).toList)
+      else
+        return none
+    index := index + 1
+  return none
 
 #guard tomlStringField "rev=\"x\"" "rev" == some "x"
 #guard tomlStringField "rev = \"x\"" "rev" == some "x"
 #guard tomlStringField "rev   =  \"x\"" "rev" == some "x"
+#guard tomlStringField "rev = \"abc\" # note: a=b" "rev" == some "abc"
+#guard tomlStringField "rev = \"abc#def\"" "rev" == some "abc#def"
 
 def requireRevs (text : String) : List (String × String) := Id.run do
   let mut revs := #[]
