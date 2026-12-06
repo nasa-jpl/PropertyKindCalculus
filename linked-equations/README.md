@@ -38,7 +38,8 @@ relations include `=`, `<`, `>`, `\le`, `\leq`, `\leqslant`, `\ge`, `\geq`, `\ge
 only when every occurrence is inside `[...]` or a subscript. `def` may bind the head of an indexed
 left side (`x[t]` or `x_{t}`) or each symbol in a tuple left side; its indices still need their
 own valid binding. A `def` head must start its definition row, after row-start whitespace, an
-alignment `&`, a `\\` row break, or a comma inside a tuple; an embedded occurrence such as `2x=1`
+alignment `&`, a TeX spacing command (`\quad`, `\qquad`, `\,`, `\;`, `\:`, `\!`, `~`, or
+`\hspace{…}`), a `\\` row break, or a comma inside a tuple; an embedded occurrence such as `2x=1`
 is not a definition. A symbol must link to a checked target, not an unchecked prose stand-in.
 
 An equation makes its bindings visible after the block in the current section. Subsections inherit

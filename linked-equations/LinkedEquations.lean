@@ -1016,7 +1016,7 @@ private def occursInArrayOrSubscript (line : String) (matchInfo : EquationMatch)
   return false
 
 private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id.run do
-  let spacingCommands := ["\\;", "\\,", "\\:", "\\!", "\\quad", "\\qquad"]
+  let spacingCommands := ["\\;", "\\,", "\\:", "\\!", "\\quad", "\\qquad", "~"]
   let mut cursor := start
   let mut advanced := true
   while advanced do
@@ -1036,6 +1036,16 @@ private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id
       if commandLength > 0 then
         cursor := cursor + commandLength
         advanced := true
+      else if startsAt chars cursor "\\hspace" then
+        let mut groupStart := cursor + "\\hspace".toList.length
+        while groupStart < chars.size && isTeXWhitespace chars[groupStart]! do
+          groupStart := groupStart + 1
+        if chars[groupStart]? == some '{' then
+          match matchingBraceEnd chars groupStart with
+          | some groupEnd =>
+            cursor := groupEnd
+            advanced := true
+          | none => pure ()
   return cursor
 
 private def skipDefinitionWhitespace (chars : Array Char) (start : Nat) : Nat := Id.run do
@@ -1047,10 +1057,7 @@ private def skipDefinitionWhitespace (chars : Array Char) (start : Nat) : Nat :=
   return cursor
 
 private def skipDefinitionHeadSpacing (chars : Array Char) (start : Nat) : Nat := Id.run do
-  let mut cursor := skipDefinitionWhitespace chars start
-  while chars[cursor]? == some '&' do
-    cursor := skipDefinitionWhitespace chars (cursor + 1)
-  return cursor
+  return skipDefinitionSpacing chars start
 
 private def matchingBracketEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   if chars[start]? != some '[' then return start
@@ -1690,6 +1697,10 @@ x'_{\min} &= 0
 #guard (startsDefinition "x" r##"\begin{array}{ll}x & = 1\end{array}"##)
 #guard (startsDefinition "x" r##"\begin{aligned}a &= 1 \\ x &= 2\end{aligned}"##)
 #guard (startsDefinition "x" "& x=1")
+#guard (startsDefinition "x" "&\quad x=1")
+#guard !(startsDefinition "x" "&\quad 2x=1")
+#guard ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "~", "\\hspace{1em}"].all
+  fun spacing => startsDefinition "x" ("&" ++ spacing ++ " x=1")
 #guard !(startsDefinition "x" "2x=1")
 #guard !(startsDefinition "x" r##"\begin{aligned}\substack{a \\ x &= 2} &= 1\end{aligned}"##)
 #guard equationCheckFailsWith "2x=1" [("x", .definition "embedded symbol")]
