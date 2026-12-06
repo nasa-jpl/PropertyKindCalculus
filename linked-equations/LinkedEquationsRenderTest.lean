@@ -3,6 +3,7 @@ import Verso
 import VersoManual
 
 open Verso
+open Verso Doc Elab
 open Verso.Genre
 open Verso.Genre.Manual
 open Verso.Output
@@ -54,6 +55,19 @@ x = eq future-equation
 :::
 FORWARD-MATH-MARKER {m}`x`
 
+# API link
+%%%
+tag := "render-api"
+%%%
+:::symbols
+```
+q = api X
+r = kind K
+```
+:::
+API-MATH-MARKER {m}`q`
+KIND-MATH-MARKER {m}`r`
+
 # Future equation
 %%%
 tag := "future-equation"
@@ -63,7 +77,7 @@ tag := "future-equation"
 x = 1
 ```
 ```
-x = kind K
+x = def "future equation definition"
 ```
 :::
 
@@ -107,9 +121,7 @@ private def renderMultiDocument
     let (part, state) ← (traverseHtmlMulti cfg doc).run extension_impls% |>.run logger
     let site := destination / "html-multi"
     emitXrefsJson site state
-    let exitCode ← (emitHtmlMulti cfg part state).run extension_impls% |>.run logger
-    unless exitCode == 0 do
-      throw <| IO.userError "multi-page linked-equation render reported errors"
+    (emitHtmlMulti cfg part state).run extension_impls% |>.run logger
     check site (← messages.get)
 
 private def hasSubstring (text needle : String) : Bool :=
@@ -139,9 +151,14 @@ private def pageWithMarker (site : System.FilePath) (marker : String) :
     if hasSubstring html marker then return (path, html)
   throw <| IO.userError s!"rendered page does not contain marker '{marker}'"
 
-private def inlineHref (html tex : String) : Option String := do
-  let inline ← textAfter html s!"class=\"smm-m\" data-tex=\"{tex}\""
-  let inline ← textBefore inline "</span>"
+private def inlineHref (html symbol : String) : Option String := do
+  let inline ← (html.splitOn "class=\"smm-m\"").drop 1 |>.findSome? fun span => do
+    let contents ← textAfter span "\">"
+    let contents ← textBefore contents "</span>"
+    if textBefore contents "<a class=\"smm-eq-target\"" == some symbol then
+      some contents
+    else
+      none
   let target ← textAfter inline "<a class=\"smm-eq-target\""
   let afterHref ← textAfter target "href=\""
   textBefore afterHref "\""
@@ -216,8 +233,8 @@ private def checkSelfDiagnostics : IO Unit := do
   let wrongRowHtml :=
     "<ul class=\"smm-eq-where\">" ++
     "<li id=\"eq-row-1\"><span class=\"smm-eq-symbol\">x</span> — target</li>" ++
-    "</ul><span class=\"smm-m\" data-tex=\"x\">" ++
-    "<a class=\"smm-eq-target\" href=\"#eq-row-0\"></a>x</span>"
+    "</ul><span class=\"smm-m\" data-tex=\"{\\href{#smm-eq-inline-0}{x}}\">" ++
+    "x<a class=\"smm-eq-target\" href=\"#eq-row-0\"></a></span>"
   expectError (hrefForWhereRow wrongRowHtml wrongRowHtml "x" "")
     "fragment mismatch: expected row id 'eq-row-1', got 'eq-row-0'"
   IO.println "PASS wrong-row self-check reports exact fragment mismatch"
@@ -231,7 +248,9 @@ private def checkSelfDiagnostics : IO Unit := do
 
 private def assertFixture (site : System.FilePath) (messages : Array LogMessage) : IO Unit := do
   let errors := messages.filterMap fun message =>
-    if message.severity == .error then some message.text else none
+    match message.severity with
+    | .error => some message.text
+    | .warning => none
   unless errors.isEmpty do
     throw <| IO.userError s!"render fixture has errors: {String.intercalate "\n" errors.toList}"
 
@@ -241,6 +260,20 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
   unless inheritedHref == "api/X.html#X" do
     throw <| IO.userError s!"inherited API binding expected 'api/X.html#X', got '{inheritedHref}'"
   IO.println "PASS parent-section API binding links from child math to api/X.html#X"
+
+  let (_, apiHtml) ← pageWithMarker site "API-MATH-MARKER"
+  let some apiHref := inlineHref apiHtml "q"
+    | throw <| IO.userError "API symbol has no anchor inside the math span"
+  unless apiHref == "api/X.html#X" do
+    throw <| IO.userError s!"API target expected 'api/X.html#X', got '{apiHref}'"
+  IO.println "PASS API resolver URL is exact and anchored inside math"
+
+  let (_, kindHtml) ← pageWithMarker site "KIND-MATH-MARKER"
+  let some kindHref := inlineHref kindHtml "r"
+    | throw <| IO.userError "kind symbol has no anchor inside the math span"
+  unless kindHref == "api/K.html#K" do
+    throw <| IO.userError s!"kind target expected 'api/K.html#K', got '{kindHref}'"
+  IO.println "PASS kind resolver URL is exact and anchored inside math"
 
   let (forwardPage, forwardHtml) ← pageWithMarker site "FORWARD-MATH-MARKER"
   let (targetPage, targetHtml) ← pageWithMarker site "<span class=\"smm-eq-symbol\">x</span>"
@@ -254,12 +287,6 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
   unless href == s!"Future-equation/#{rowId}" do
     throw <| IO.userError s!"forward equation expected href 'Future-equation/#{rowId}', got '{href}'"
   IO.println s!"PASS forward eq reference targets unique where-list row {href}"
-
-  let some apiHref := inlineHref targetHtml "x"
-    | throw <| IO.userError "kind-target equation symbol has no anchor inside math"
-  unless apiHref == "api/K.html#K" do
-    throw <| IO.userError s!"kind target expected 'api/K.html#K', got '{apiHref}'"
-  IO.println "PASS kind target uses resolver URL inside the math span"
 
 def main : IO Unit := do
   checkSelfDiagnostics
