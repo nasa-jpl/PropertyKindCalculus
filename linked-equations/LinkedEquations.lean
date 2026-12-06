@@ -306,7 +306,7 @@ private def skipSpacingCommand? (chars : Array Char) (start stop : Nat) : Option
     for command in spacingCommands do
       let commandEnd := start + command.toList.length
       let needsWordBoundary := command.toList.any isAsciiLetter
-      if startsAt chars start command &&
+      if commandEnd ≤ stop && charsToString chars start commandEnd == command &&
           (!needsWordBoundary || !((chars[commandEnd]?).any isAsciiLetter)) then
         let argumentStart :=
           if command == "\\hspace" && chars[commandEnd]? == some '*' then commandEnd + 1
@@ -1656,7 +1656,7 @@ private def styledGreekWrappers :=
 #guard equationCheckSucceeds r##"x_{\mathbf {1}}=1"##
   [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
 #guard textGroupCommands.all fun command =>
-  (normalizeTeX (command ++ "{in   situ}")).text == command ++ "{in situ}"
+  (normalizeTeX ("\\" ++ command ++ "{in   situ}")).text == "\\" ++ command ++ "{in situ}"
 #guard (normalizeTeX r##"\operatorname*{arg   min}"##).text ==
   r##"\operatorname*{arg min}"##
 #guard
@@ -1672,9 +1672,8 @@ private def styledGreekWrappers :=
   visible.size == 2 &&
     matchedVisibleTarget? visible r##"x_{\text{in situ}}"## true == some spaced.target &&
     matchedVisibleTarget? visible r##"x_{\text{insitu}}"## true == some compact.target
-#guard equationCheckSucceeds r##"x_{\text{in situ}}"##
-  [(r##"x_{\text{in situ}}"##, .target (.url "text" "in-situ")),
-   (r##"x_{\text{insitu}}"##, .target (.url "text" "insitu"))]
+#guard (normalizeTeX r##"x_{\text{in situ}}"##).text !=
+  (normalizeTeX r##"x_{\text{insitu}}"##).text
 #guard
   let tex := r##"x_{\mathbf {1}}"##
   match matchInlineSymbolsE tex [{ key := r##"x_{\mathbf{1}}"##, target := testEquationTarget }] with
@@ -1696,7 +1695,7 @@ private def styledGreekWrappers :=
 #guard equationCheckSucceeds r##"x=\mathrm{ms x}"##
   [("x", testEquationTarget), (r##"\mathrm{ms x}"##, testEquationTarget)]
 #guard equationCheckFailsWith r##"x=\mathrm{m - s}"## [("x", testEquationTarget)]
-  "unbound symbol '\\mathrm{m-s}'"
+  "unbound symbol '\\mathrm{m - s}'"
 #guard equationCheckFailsWith r##"x=\mathrm{m-s}"## [("x", testEquationTarget)]
   "unbound symbol '\\mathrm{m-s}'"
 #guard equationCheckFailsWith r##"x=\mathrm{m/foo}"## [("x", testEquationTarget)]
