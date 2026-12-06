@@ -386,6 +386,31 @@ jobs:
           # program on the core toolchain (tools/Tools/FileLinks.lean).
           lean --run ../tools/Tools/FileLinks.lean _out/blueprint/html-multi
 
+      # The unused-declaration audit (TOOLS.md §7, AGENTS.md): reachability over the built package
+      # from the theorems, the instances, the `#api_surface` registry, the published items, the
+      # consumers and the blueprint. It reads build output only (about 10 s), so it runs here,
+      # after the blueprint build whose reference index it counts as a consumer. It fails on a
+      # finding that is not in tools/unused-audit.baseline and on a baseline line that is stale.
+      - name: No new declaration that nothing reaches
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        # A pull request's baseline is also compared with the target's at the merged commit (the
+        # merge commit's first parent, not a later tip): a line the target lacks fails the gate.
+        run: |
+          set -euo pipefail
+          base=()
+          if [ -n "$BASE_REF" ]; then
+            base_sha=$(git cat-file -p HEAD | sed -n '/^parent /{s///p;q}')
+            git fetch --no-tags --depth=1 origin "$base_sha"
+            if git cat-file -e FETCH_HEAD:tools/unused-audit.baseline; then
+              git show FETCH_HEAD:tools/unused-audit.baseline > "$RUNNER_TEMP/unused-audit.base"
+              base=(--base-baseline "$RUNNER_TEMP/unused-audit.base")
+            else
+              echo "the target branch has no baseline yet: this change introduces it"
+            fi
+          fi
+          lake exe unused-audit --gate --quiet "${base[@]}"
+
       # -------------------------------------------------------
       # Phase 3: Render a paginated PDF of the single-page site
       # -------------------------------------------------------
