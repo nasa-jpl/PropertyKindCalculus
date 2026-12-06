@@ -297,5 +297,11 @@ and fails, as `--write-baseline` does, if a source file or the blueprint has no 
 build. Measured on the full build (508 modules, 7410 audited declarations, private ones included): 4.4 s in the audit,
 about 10 s with Lake's start-up.
 
+The gate also fails when two registry modules register one declaration (`#api_surface` refuses
+the second entry only where it can see the first), and, given `--base-baseline FILE`, when the
+baseline has a line that the target branch's baseline lacks (`grown_nil_iff`). CI passes the
+target branch's file on a pull request, so `--write-baseline` cannot admit a new finding: growing
+the baseline takes a change to the gate itself, which a reviewer sees.
+
 **The numbers on `main` when this was introduced.** 165 findings; 41 gained a law in `ApiLaws.lean`,
 8 were registered with a reason (3 more are reached through one of them), 113 are the baseline.

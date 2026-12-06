@@ -202,6 +202,15 @@ structure Finding where
   /-- Line of the declaration in `path`, from 1. -/
   line : Nat
 
+/-- The names that occur more than once, each listed once. `#api_surface` refuses a second entry
+it can see; two registry modules that do not import each other are only seen together here. -/
+def duplicatesOf (names : Array Name) : Array Name := Id.run do
+  let mut seen : Std.HashSet Name := {}
+  let mut dup : Std.HashSet Name := {}
+  for n in names do
+    if seen.contains n then dup := dup.insert n else seen := seen.insert n
+  return dup.toArray.qsort (·.toString < ·.toString)
+
 /-- The audit of one build. -/
 structure Report where
   modules : Nat
@@ -216,6 +225,8 @@ structure Report where
   registered : Array PropertyKindCalculus.ApiSurfaceEntry
   /-- Registered declarations that another root reaches: the entry is no longer needed. -/
   redundant : Array Name
+  /-- Declarations two registry modules register: one declaration has one entry and one reason. -/
+  duplicates : Array Name
 
 /-- The declarations `start` reaches along `edges`. -/
 def reach (edges : Std.HashMap Name (Array Name)) (start : Array Name) : Std.HashSet Name := Id.run do
@@ -235,7 +246,8 @@ unsafe def auditUnsafe (root : System.FilePath) : IO Report := do
   enableInitializersExecution
   -- the modules of `root` are imported from `root`, whatever checkout launched the audit
   searchPathRef.modify ((root / ".lake" / "build" / "lib" / "lean") :: ·)
-  let (mods, unbuilt) ← sourceModules root
+  let (mods, unbuilt0) ← sourceModules root
+  let mut unbuilt := unbuilt0
   let lib := root / ".lake" / "build" / "lib" / "lean"
   -- the source graph: Lean's reference index of every module
   let mut ileans : Array (SourceModule × Lean.Server.Ilean) := #[]
@@ -283,6 +295,11 @@ unsafe def auditUnsafe (root : System.FilePath) : IO Report := do
     let dir := root / pkg / ".lake" / "build" / "lib" / "lean"
     let files ← if ← dir.isDir then ileanFiles dir (root / pkg) else pure #[]
     if files.isEmpty then unbuiltConsumers := unbuiltConsumers.push pkg
+    -- a consumer file with no index (a partial build) would drop the roots it gives
+    for components in (← leanFiles (root / pkg) []) do
+      let rel : System.FilePath := "/".intercalate components
+      unless ← ((dir / rel).withExtension "ilean").pathExists do
+        unbuilt := unbuilt.push ((pkg : System.FilePath) / rel)
     for file in files do
       for (ident, _) in (← Lean.Server.Ilean.load file).references do
         if let .const _ text := ident then
@@ -330,7 +347,8 @@ unsafe def auditUnsafe (root : System.FilePath) : IO Report := do
     roots := RootClass.all.map fun c => (c, counts.getD c 0)
     findings := findings.qsort before
     registered
-    redundant := (registered.map (·.decl)).filter reachedOthers.contains }
+    redundant := (registered.map (·.decl)).filter reachedOthers.contains
+    duplicates := duplicatesOf (registered.map (·.decl)) }
 
 /-- The audit of the package built under `root`. -/
 @[implemented_by auditUnsafe] opaque audit (root : System.FilePath) : IO Report
@@ -359,6 +377,15 @@ structure Drift where
 def drift (findings baseline : List String) : Drift :=
   { added := findings.filter (!baseline.contains ·), stale := baseline.filter (!findings.contains ·) }
 
+/-- The lines of `baseline` that `base`, the baseline of the target branch, does not have: a
+change may shorten the baseline, never extend it. -/
+def grown (baseline base : List String) : List String := baseline.filter (!base.contains ·)
+
+/-- No growth exactly when every line of the baseline was already in the target branch's. -/
+theorem grown_nil_iff (baseline base : List String) :
+    grown baseline base = [] ↔ ∀ b ∈ baseline, b ∈ base := by
+  simp [grown, List.filter_eq_nil_iff]
+
 /-- The gate's verdict: nothing added, nothing stale. -/
 def Drift.clean (d : Drift) : Bool := d.added.isEmpty && d.stale.isEmpty
 
@@ -374,13 +401,15 @@ theorem drift_clean_iff (findings baseline : List String) :
 def version : String := "unused-audit 1"
 
 def usage : String := "\n".intercalate [
-  "usage: unused-audit [-r|--root DIR] [-g|--gate] [-w|--write-baseline] [-q|--quiet]",
+  "usage: unused-audit [-r|--root DIR] [-g|--gate [-b|--base-baseline FILE]] [-w|--write-baseline] [-q|--quiet]",
   "  (no option)            report: counts, then every finding as path:line: kind name",
   "  -g, --gate             exit 1 unless the findings are exactly tools/unused-audit.baseline,",
   "                         or a source file of the package has no build output",
   "  -w, --write-baseline   rewrite tools/unused-audit.baseline from the current findings",
   "  -q, --quiet            counts only",
   "  -r, --root DIR         the package root (default: the current directory)",
+  "  -b, --base-baseline FILE  with --gate: the baseline of the target branch; exit 1 if the",
+  "                         committed baseline has a line that one lacks (it only shrinks)",
   "  -h, --help             this text",
   "  -V, --version          the tool's version",
   "Run it after the build (`bash scripts/build-all-libs-examples.sh`): it reads the build output."]
@@ -390,6 +419,8 @@ structure Options where
   gate : Bool := false
   write : Bool := false
   quiet : Bool := false
+  /-- The baseline of the branch a change is proposed to: the gate refuses a line it lacks. -/
+  base : Option System.FilePath := none
 
 /-- The options of a command line, or the argument that is not one. -/
 def parseArgs : List String → Options → Except String Options
@@ -398,6 +429,7 @@ def parseArgs : List String → Options → Except String Options
   | "-w" :: r, o | "--write-baseline" :: r, o => parseArgs r { o with write := true }
   | "-q" :: r, o | "--quiet" :: r, o => parseArgs r { o with quiet := true }
   | "-r" :: d :: r, o | "--root" :: d :: r, o => parseArgs r { o with root := d }
+  | "-b" :: p :: r, o | "--base-baseline" :: p :: r, o => parseArgs r { o with base := some p }
   | a :: _, _ => .error a
 
 def main (args : List String) : IO UInt32 := do
@@ -427,6 +459,10 @@ def main (args : List String) : IO UInt32 := do
     for f in r.findings do IO.println s!"{f.path}:{f.line}: {f.kind.describe} {f.decl}"
   let names := r.findings.toList.map (·.decl.toString)
   let file := o.root / baselinePath
+  unless r.duplicates.isEmpty do
+    for n in r.duplicates do
+      IO.eprintln s!"unused-audit: '{n}' has more than one #api_surface entry: keep one, with one reason."
+    return 1
   if (o.write || o.gate) && !(r.unbuilt.isEmpty && r.unbuiltConsumers.isEmpty) then
     IO.eprintln "unused-audit: incomplete build: build every target and the blueprint first \
       (scripts/build-all-libs-examples.sh, then `lake build` in blueprint/)"
@@ -437,13 +473,20 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"wrote {file}: {sorted.length} lines"
     return 0
   if o.gate then
-    let d := drift names (parseBaseline (← IO.FS.readFile file))
+    let baseline := parseBaseline (← IO.FS.readFile file)
+    let d := drift names baseline
+    let g ← match o.base with
+      | some p => pure (grown baseline (parseBaseline (← IO.FS.readFile p)))
+      | none => pure []
+    for n in g do
+      IO.eprintln s!"unused-audit: '{n}' was added to {baselinePath}: the baseline only shrinks. \
+        State its law or register it with `#api_surface`; see AGENTS.md."
     for n in d.added do
       IO.eprintln s!"unused-audit: new finding '{n}': nothing reaches it. State its law (a theorem \
         that uses it), or register it in apiregistry/ with `#api_surface {n} \"reason\"`; see AGENTS.md."
     for n in d.stale do
       IO.eprintln s!"unused-audit: '{n}' is in {baselinePath} but is no longer a finding: delete the line."
-    return if d.clean then 0 else 1
+    return if d.clean && g.isEmpty then 0 else 1
   return 0
 
 end Tools.UnusedAudit

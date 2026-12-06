@@ -25,4 +25,6 @@ When looking for unused code:
    `tools/unused-audit.baseline` is a declaration nobody has triaged yet; it is not an approval
    to delete.
 4. `lake exe unused-audit --gate` runs in CI. A new finding fails it; so does a baseline line
-   that is no longer a finding (delete the line). Never add a line to the baseline by hand.
+   that is no longer a finding (delete the line). Never add a line to the baseline, by hand or
+   with `--write-baseline`: on a pull request CI compares it with the target branch's and fails
+   on a line the target lacks.

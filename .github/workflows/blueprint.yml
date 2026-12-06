@@ -392,7 +392,23 @@ jobs:
       # after the blueprint build whose reference index it counts as a consumer. It fails on a
       # finding that is not in tools/unused-audit.baseline and on a baseline line that is stale.
       - name: No new declaration that nothing reaches
-        run: lake exe unused-audit --gate --quiet
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        # On a pull request the baseline is also compared with the target branch's: a line the
+        # target lacks fails, so `--write-baseline` cannot admit a new finding unreviewed.
+        run: |
+          set -euo pipefail
+          base=()
+          if [ -n "$BASE_REF" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            if git cat-file -e FETCH_HEAD:tools/unused-audit.baseline; then
+              git show FETCH_HEAD:tools/unused-audit.baseline > "$RUNNER_TEMP/unused-audit.base"
+              base=(--base-baseline "$RUNNER_TEMP/unused-audit.base")
+            else
+              echo "the target branch has no baseline yet: this change introduces it"
+            fi
+          fi
+          lake exe unused-audit --gate --quiet "${base[@]}"
 
       # -------------------------------------------------------
       # Phase 3: Render a paginated PDF of the single-page site
