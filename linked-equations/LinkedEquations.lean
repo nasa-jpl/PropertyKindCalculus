@@ -447,7 +447,10 @@ private def matchSymbolKeyAt? (key : String) (chars : Array Char) (start stop : 
   let pattern ← (keyPatternE key).toOption
   let offsetTokens := (tokenize (charsToString chars start stop)).map fun token =>
     { token with start := token.start + start, stop := token.stop + start }
-  matchPattern chars offsetTokens 0 pattern
+  if offsetTokens[0]?.map (·.start) != some start then
+    none
+  else
+    matchPattern chars offsetTokens 0 pattern
 
 private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
     (bindings : List EquationBinding) : Except String (List EquationMatch) := do
@@ -913,6 +916,20 @@ private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id
         advanced := true
   return cursor
 
+private def skipDefinitionWhitespace (chars : Array Char) (start : Nat) : Nat := Id.run do
+  let mut cursor := start
+  while cursor < chars.size &&
+      (chars[cursor]! == ' ' || chars[cursor]! == '\t' ||
+        chars[cursor]! == '\n' || chars[cursor]! == '\r') do
+    cursor := cursor + 1
+  return cursor
+
+private def skipDefinitionHeadSpacing (chars : Array Char) (start : Nat) : Nat := Id.run do
+  let mut cursor := skipDefinitionWhitespace chars start
+  while chars[cursor]? == some '&' do
+    cursor := skipDefinitionWhitespace chars (cursor + 1)
+  return cursor
+
 private def matchingBracketEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   if chars[start]? != some '[' then return start
   let mut depth := 0
@@ -991,12 +1008,12 @@ private def tupleMembers (chars : Array Char) (start stop : Nat) :
 
 private def tupleMemberStartsDefinition (key : String) (chars : Array Char)
     (start stop : Nat) : Bool := Id.run do
-  let memberStart := skipDefinitionSpacing chars start
+  let memberStart := skipDefinitionWhitespace chars start
   let some keyEnd := matchSymbolKeyAt? key chars memberStart stop | return false
   return skipDefinitionIndices chars keyEnd stop == stop
 
 private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
-  let rowStart := skipDefinitionSpacing chars rowStart
+  let rowStart := skipDefinitionHeadSpacing chars rowStart
   if chars[rowStart]? == some '(' then
     let tupleStop := matchingParenEnd chars rowStart chars.size
     if tupleStop ≤ rowStart + 1 then return false
@@ -1022,10 +1039,10 @@ private def startsDefinition (key line : String) : Bool := Id.run do
       match matchingBraceEnd chars environmentNameStart with
       | some environmentEnd =>
         environmentDepth := environmentDepth + 1
-        let mut rowStart := skipDefinitionSpacing chars environmentEnd
+        let mut rowStart := skipDefinitionHeadSpacing chars environmentEnd
         while chars[rowStart]? == some '{' do
           let argumentEnd := (matchingBraceEnd chars rowStart).getD (rowStart + 1)
-          rowStart := skipDefinitionSpacing chars argumentEnd
+          rowStart := skipDefinitionHeadSpacing chars argumentEnd
         rowStarts := rowStarts.push rowStart
         index := environmentEnd
       | none => index := index + 1
@@ -1534,7 +1551,11 @@ x'_{\min} &= 0
 #guard (startsDefinition r##"x'_{\min}"## alignedDefinitionTex)
 #guard (startsDefinition "x" r##"\begin{array}{ll}x & = 1\end{array}"##)
 #guard (startsDefinition "x" r##"\begin{aligned}a &= 1 \\ x &= 2\end{aligned}"##)
+#guard (startsDefinition "x" "& x=1")
+#guard !(startsDefinition "x" "2x=1")
 #guard !(startsDefinition "x" r##"\begin{aligned}\substack{a \\ x &= 2} &= 1\end{aligned}"##)
+#guard equationCheckFailsWith "2x=1" [("x", .definition "embedded symbol")]
+  "is def but is not a symbol"
 
 #guard equationCheckSucceeds "x[t] = y"
   [("x", .definition "indexed value"), ("t", .index "array index"), ("y", testEquationTarget)]
