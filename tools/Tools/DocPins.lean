@@ -356,7 +356,7 @@ def StandaloneManifestMatches (s : Snapshot) (name : String) : Prop :=
 
 instance (s : Snapshot) (name : String) : Decidable (StandaloneManifestMatches s name) := by
   unfold StandaloneManifestMatches
-  infer_instance
+  split <;> infer_instance
 
 def standaloneManifestIssue (s : Snapshot) (name : String) : List String :=
   match s.manifestRevision "linked-equations/lake-manifest.json" name,
@@ -376,7 +376,7 @@ theorem standaloneManifestIssue_nil_iff (s : Snapshot) (name : String) :
   unfold standaloneManifestIssue StandaloneManifestMatches
   cases hLinked : s.manifestRevision "linked-equations/lake-manifest.json" name <;>
     cases hBlueprint : s.manifestRevision "blueprint/lake-manifest.json" name <;>
-    simp [hLinked, hBlueprint, beq_iff_eq]
+    simp [beq_iff_eq]
 
 theorem standalonePinIssue_nil_iff (s : Snapshot) (name : String) :
     standalonePinIssue s name = [] ↔ StandalonePinMatches s name := by
