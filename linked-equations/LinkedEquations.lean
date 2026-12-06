@@ -1029,8 +1029,8 @@ private def parseBinding (resolver : Resolver) (line : String) : DocElabM Equati
       let mut targets := []
       for alternative in alternatives do
         let kind := ((alternative.splitOn " ").filter fun word => !word.isEmpty).headD ""
-        if !["plane", "api", "ref", "eq"].contains kind then
-          throwError s!"equation: oneOf alternative must be a plane, api, ref or eq binding: '{alternative}'"
+        if !["plane", "api", "kind", "ref", "eq"].contains kind then
+          throwError s!"equation: oneOf alternative must be a plane, api, kind, ref or eq binding: '{alternative}'"
         targets := targets ++ [← parseResolvedTarget resolver key alternative]
       pure <| .oneOf targets
     | "bound" :: descriptionParts => do

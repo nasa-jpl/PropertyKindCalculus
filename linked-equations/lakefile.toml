@@ -19,3 +19,7 @@ rev = "f9c40d40521bc71f0c33bff422d085dd86d359bd"
 
 [[lean_lib]]
 name = "LinkedEquations"
+
+[[lean_exe]]
+name = "linked-equations-render-test"
+root = "LinkedEquationsRenderTest"

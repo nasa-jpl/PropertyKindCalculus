@@ -10,7 +10,8 @@ whose document it checks.
 targets include `plane`, `api`, `kind`, and `ref`; local targets include `bound`, `index`, and
 `def`. `oneOf` checks every resolver-provided alternative and renders each link in a display
 where-list, but inline math rejects it with the diagnostic
-`inline: '<key>' has several targets here; bind the one this sentence means`.
+`inline: '<key>' has several targets here; bind the one this sentence means`. Its resolver-backed
+alternatives may use `plane`, `api`, or `kind`; the resolver decides which targets are valid.
 
 Literal Greek letters in U+0370–U+03FF and U+1F00–U+1FFF are symbols and must be bound by their
 literal character.
