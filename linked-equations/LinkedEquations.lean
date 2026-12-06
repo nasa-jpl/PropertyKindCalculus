@@ -188,6 +188,9 @@ private def mathrmUnitWords : List String :=
 private def styledSymbolCommands : List String :=
   ["mathtt", "mathit", "mathbf", "boldsymbol", "mathsf", "mathcal", "mathbb", "mathrm", "textsf"]
 
+private def textGroupCommands : List String :=
+  ["text", "textrm", "textit", "mbox", "operatorname"]
+
 private def charsToString (chars : Array Char) (start stop : Nat) : String :=
   String.ofList (chars.extract start stop).toList
 
@@ -348,7 +351,7 @@ private def appendSourceChars (source : Array Char) (output : Array MappedTeXCha
   return output
 
 private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
-    (insideGroup : Bool) : Array MappedTeXChar := Id.run do
+    (insideGroup preserveWhitespace : Bool) : Array MappedTeXChar := Id.run do
   let mut output := #[]
   let mut index := start
   while index < stop do
@@ -359,7 +362,10 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
       let mut wordStart := index
       while wordStart > start && isAsciiLetter source[wordStart - 1]! do
         wordStart := wordStart - 1
-      if wordStart > start && source[wordStart - 1]! == '\\' &&
+      if preserveWhitespace then
+        output := output.push
+          { value := ' ', sourceStart := index, sourceStop := next }
+      else if wordStart > start && source[wordStart - 1]! == '\\' &&
           next < stop && isAsciiLetter source[next]! then
         output := output.push
           { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
@@ -383,7 +389,8 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
               | some groupEnd =>
                 output := output.push
                   { value := '{', sourceStart := argumentStart, sourceStop := argumentStart + 1 }
-                output := output ++ normalizeTeXRange source (argumentStart + 1) (groupEnd - 1) true
+                output := output ++ normalizeTeXRange source (argumentStart + 1)
+                  (groupEnd - 1) true preserveWhitespace
                 output := output.push
                   { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
                 index := groupEnd
@@ -392,13 +399,36 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
             else
               output := output.push
                 { value := '{', sourceStart := argumentStart, sourceStop := argumentStart }
-              output := output ++ normalizeTeXRange source argumentStart argumentStop true
+              output := output ++ normalizeTeXRange source argumentStart argumentStop
+                true preserveWhitespace
               output := output.push
                 { value := '}', sourceStart := argumentStop, sourceStop := argumentStop }
               index := argumentStop
           else
             output := appendSourceChars source output index commandEnd
             index := commandEnd
+        else if textGroupCommands.contains command then
+          let prefixStop :=
+            if command == "operatorname" && source[commandEnd]? == some '*' then commandEnd + 1
+            else commandEnd
+          let groupStart := skipTeXWhitespace source prefixStop stop
+          if source[groupStart]? == some '{' then
+            match matchingBraceEnd source groupStart with
+            | some groupEnd =>
+              output := appendSourceChars source output index prefixStop
+              output := output.push
+                { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+              output := output ++ normalizeTeXRange source (groupStart + 1)
+                (groupEnd - 1) true true
+              output := output.push
+                { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
+              index := groupEnd
+            | none =>
+              output := appendSourceChars source output index prefixStop
+              index := prefixStop
+          else
+            output := appendSourceChars source output index prefixStop
+            index := prefixStop
         else if styledSymbolCommands.contains command then
           let groupStart := skipTeXWhitespace source commandEnd stop
           if source[groupStart]? == some '{' then
@@ -407,7 +437,8 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
               output := appendSourceChars source output index commandEnd
               output := output.push
                 { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-              output := output ++ normalizeTeXRange source (groupStart + 1) (groupEnd - 1) true
+              output := output ++ normalizeTeXRange source (groupStart + 1)
+                (groupEnd - 1) true preserveWhitespace
               output := output.push
                 { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
               index := groupEnd
@@ -425,7 +456,8 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
               output := appendSourceChars source output index commandEnd
               output := output.push
                 { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-              output := output ++ normalizeTeXRange source (groupStart + 1) (groupEnd - 1) true
+              output := output ++ normalizeTeXRange source (groupStart + 1)
+                (groupEnd - 1) true preserveWhitespace
               output := output.push
                 { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
               index := groupEnd
@@ -440,7 +472,8 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
       | some groupEnd =>
         output := output.push
           { value := '{', sourceStart := index, sourceStop := index + 1 }
-        output := output ++ normalizeTeXRange source (index + 1) (groupEnd - 1) true
+        output := output ++ normalizeTeXRange source (index + 1)
+          (groupEnd - 1) true preserveWhitespace
         output := output.push
           { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
         index := groupEnd
@@ -456,7 +489,7 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
 
 private def normalizeTeX (source : String) : NormalizedTeX := Id.run do
   let sourceChars := source.toList.toArray
-  let mapped := normalizeTeXRange sourceChars 0 sourceChars.size false
+  let mapped := normalizeTeXRange sourceChars 0 sourceChars.size false false
   let chars := mapped.map (·.value)
   return {
     text := String.ofList chars.toList
@@ -509,12 +542,15 @@ private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := I
             i := argumentStop
           else
             i := commandEnd
-        else if command == "operatorname" then
-          let nameStart := if chars[commandEnd]? == some '*' then commandEnd + 1 else commandEnd
-          if chars[nameStart]? == some '{' then
-            i := (matchingBraceEnd chars nameStart).getD (nameStart + 1)
+        else if textGroupCommands.contains command then
+          let nameStart :=
+            if command == "operatorname" && chars[commandEnd]? == some '*' then commandEnd + 1
+            else commandEnd
+          let groupStart := skipTeXWhitespace chars nameStart chars.size
+          if chars[groupStart]? == some '{' then
+            i := (matchingBraceEnd chars groupStart).getD (groupStart + 1)
           else
-            i := nameStart
+            i := groupStart
         else if command == "mathop" && chars[commandEnd]? == some '{' then
           match matchingBraceEnd chars commandEnd with
           | some groupEnd =>
@@ -527,7 +563,7 @@ private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := I
             else
               i := commandEnd
           | none => i := commandEnd
-        else if (styledSymbolCommands ++ ["text"]).contains command then
+        else if styledSymbolCommands.contains command then
           let groupStart := commandEnd
           if chars[groupStart]? != some '{' then
             i := commandEnd
@@ -1618,6 +1654,26 @@ private def styledGreekWrappers :=
   [(r##"\hat{\boldsymbol{\alpha}}"##, testEquationTarget)]
 #guard equationCheckSucceeds r##"x_{\mathbf {1}}=1"##
   [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
+#guard textGroupCommands.all fun command =>
+  (normalizeTeX (command ++ "{in   situ}")).text == command ++ "{in situ}"
+#guard (normalizeTeX r##"\operatorname*{arg   min}"##).text ==
+  r##"\operatorname*{arg min}"##
+#guard
+  let spaced : ScopeBinding := {
+    key := r##"x_{\text{in situ}}"##
+    target := .target (.url "text" "in-situ")
+  }
+  let compact : ScopeBinding := {
+    key := r##"x_{\text{insitu}}"##
+    target := .target (.url "text" "insitu")
+  }
+  let visible := addVisibleBinding (addVisibleBinding #[] spaced) compact
+  visible.size == 2 &&
+    matchedVisibleTarget? visible r##"x_{\text{in situ}}"## true == some spaced.target &&
+    matchedVisibleTarget? visible r##"x_{\text{insitu}}"## true == some compact.target
+#guard equationCheckSucceeds r##"x_{\text{in situ}}"##
+  [(r##"x_{\text{in situ}}"##, .target (.url "text" "in-situ")),
+   (r##"x_{\text{insitu}}"##, .target (.url "text" "insitu"))]
 #guard
   let tex := r##"x_{\mathbf {1}}"##
   match matchInlineSymbolsE tex [{ key := r##"x_{\mathbf{1}}"##, target := testEquationTarget }] with

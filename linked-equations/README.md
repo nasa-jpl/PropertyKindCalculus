@@ -31,6 +31,8 @@ symbol.
 
 The contents of `\operatorname{…}`, `\operatorname*{…}`, and `\mathop{\mathrm{…}}` are operator
 text, not symbol tokens; only the variables and values around the operator need bindings.
+Whitespace inside `\text`, `\textrm`, `\textit`, `\mbox`, and `\operatorname` groups is collapsed
+to one retained space, so `x_{\text{in situ}}` and `x_{\text{insitu}}` are distinct keys.
 
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
 `\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, or `\forall`; in an operator limit, only
