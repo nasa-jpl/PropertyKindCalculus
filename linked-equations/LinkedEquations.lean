@@ -248,9 +248,10 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
             let contentStop := if chars[argumentStart]? == some '{'
               then max contentStart (argumentStop - 1) else argumentStop
             let content := charsToString chars contentStart contentStop
-            tokens := tokens.push
-              { value := "\\" ++ command ++ "{" ++ content ++ "}",
-                start := i, stop := argumentStop }
+            if content.toList.any fun char => isAsciiLetter char || isGreekLetter char then
+              tokens := tokens.push
+                { value := "\\" ++ command ++ "{" ++ content ++ "}",
+                  start := i, stop := argumentStop }
             i := argumentStop
           else
             i := commandEnd
@@ -1323,6 +1324,8 @@ private def styledGreekWrappers :=
   equationCheckSucceeds ("x=" ++ wrapper ++ "{\\alpha}")
     [("x", testEquationTarget), (wrapper ++ "{\\alpha}", testEquationTarget)]
 
+#guard equationCheckSucceeds "0.\\overline{3}=1" []
+
 private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
 
 #guard equationCheckFailsWith (sumBoundTex "i\\le n")
@@ -2255,5 +2258,9 @@ def auditPlainMath (part : TechnicalPart)
     content := #[.para #[.math .inline "40°", .math .inline "10^{-2}",
       .math .inline "x", .math .inline "α"]], subParts := #[] }) ==
     #["audit test: `x`", "audit test: `α`"]
+
+#guard (auditPlainMath
+  { title := #[], titleString := "digit accent", metadata := none,
+    content := #[.para #[.math .inline "0.\\overline{3}"]], subParts := #[] }).isEmpty
 
 end LinkedEquations
