@@ -1,0 +1,1962 @@
+import Lean
+import Lean.Data.Json.FromToJson
+import Verso
+import Verso.Doc.Elab.Monad
+import VersoManual
+import VersoBlueprint.Math
+import VersoBlueprint.MathLint
+
+open Lean Elab
+open Verso Doc Elab
+open Verso.Genre.Manual
+open Verso.ArgParse
+open Lean.Doc (CodeBlockView InlineView ParaView VersoBlock VersoInline)
+
+/-!
+# Linked equation bindings
+
+Resolver-provided `plane`, `api`, `ref`, and `kind` targets are checked during elaboration. In
+`:::symbols`, `eq <tag>` links a key to the equation in that tagged section that binds it, while
+section `ref` targets are rejected because their prose labels are not checked declarations. Use
+`bound` only for variables bound by a supported sum/product/min/max/argmin subscript, set builder,
+or `\forall`; use `index` only when every occurrence is inside `[...]` or a `_` subscript; use
+`def` only when a line defines the symbol with `=`. `oneOf` checks every resolver-provided
+alternative and renders every link in display equation where-lists. Inline math rejects a
+`oneOf` binding; bind the target that sentence means.
+
+`{m}``…`` uses those same symbol bindings for inline TeX. Equations and `:::symbols` blocks register
+bindings in their current section; subsections inherit parent bindings, sibling sections do not,
+and later bindings in one section shadow earlier ones. `:::symbols` accepts only resolver-backed
+bindings (`plane`, `api`, `kind`, `eq`, and `oneOf`); local `bound`, `index`, and `def` bindings
+must be introduced by an equation so inline references can link to its where-list.
+Standalone `\mathrm{word}` groups are symbol tokens except for `m`, `cm`, `km`, `s`, `Hz`, `MHz`,
+`GHz`, `dB`, `K`, `rad`, and `deg`.
+-/
+
+namespace LinkedEquations
+
+inductive Target where
+  | domain (domain : Name) (key : String) (label : String)
+  | url (href : String) (label : String)
+  | equation (sectionTag : String) (key : String) (label : String)
+deriving Inhabited, ToJson, FromJson, Repr, BEq
+
+structure Resolver where
+  resolve : (kind : String) → (args : List String) → DocElabM (Option Target)
+
+inductive BindingTarget where
+  | target (target : Target)
+  | bound (description : String)
+  | index (description : String)
+  | definition (description : String)
+  | oneOf (targets : List Target)
+deriving Inhabited, ToJson, FromJson, BEq
+
+structure EquationBinding where
+  key : String
+  target : BindingTarget
+deriving Inhabited, ToJson, FromJson, BEq
+
+structure EquationMatch where
+  lineIndex : Nat
+  start : Nat
+  stop : Nat
+  bindingIndex : Nat
+deriving Inhabited, ToJson, FromJson, BEq
+
+structure EquationData where
+  equationKey : String
+  sectionTag? : Option String := none
+  lines : List String
+  bindings : List EquationBinding
+  ranges : List EquationMatch
+deriving Inhabited, ToJson, FromJson
+
+structure EquationSectionBindingData where
+  equationKey : String
+  bindingIndex : Nat
+  target : BindingTarget
+deriving Inhabited, ToJson, FromJson
+
+structure EquationBindingOrigin where
+  equationKey : String
+  bindingIndex : Nat
+deriving Inhabited, ToJson, FromJson
+
+structure ScopeBinding where
+  key : String
+  target : BindingTarget
+  origin? : Option EquationBindingOrigin := none
+deriving Inhabited, ToJson, FromJson
+
+structure ScopeRegistration where
+  frameKey : String
+  bindings : List ScopeBinding
+deriving Inhabited, ToJson, FromJson
+
+structure InlineMathData where
+  source : String
+  bindings : List ScopeBinding
+  ranges : List EquationMatch
+deriving Inhabited, ToJson, FromJson
+
+initialize scopeRegistry : SimplePersistentEnvExtension ScopeRegistration (Array ScopeRegistration) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := fun state entry => state.push entry
+    addImportedFn := fun imports => imports.foldl (· ++ ·) #[]
+  }
+
+private structure SymbolToken where
+  value : String
+  start : Nat
+  stop : Nat
+deriving Inhabited
+
+private structure KeyPattern where
+  tokens : Array String
+  gaps : Array String
+  suffix : String
+deriving Inhabited
+
+instance : Quote Target where
+  quote
+    | .domain domain key label =>
+      Syntax.mkCApp ``Target.domain #[quote domain, quote key, quote label]
+    | .url href label => Syntax.mkCApp ``Target.url #[quote href, quote label]
+    | .equation sectionTag key label =>
+      Syntax.mkCApp ``Target.equation #[quote sectionTag, quote key, quote label]
+
+instance : Quote BindingTarget where
+  quote
+    | .target target => Syntax.mkCApp ``BindingTarget.target #[quote target]
+    | .bound description => Syntax.mkCApp ``BindingTarget.bound #[quote description]
+    | .index description => Syntax.mkCApp ``BindingTarget.index #[quote description]
+    | .definition description => Syntax.mkCApp ``BindingTarget.definition #[quote description]
+    | .oneOf targets => Syntax.mkCApp ``BindingTarget.oneOf #[quote targets]
+
+instance : Quote EquationBinding where
+  quote binding :=
+    Syntax.mkCApp ``EquationBinding.mk #[quote binding.key, quote binding.target]
+
+instance : Quote EquationMatch where
+  quote matchInfo := Syntax.mkCApp ``EquationMatch.mk
+    #[quote matchInfo.lineIndex, quote matchInfo.start, quote matchInfo.stop,
+      quote matchInfo.bindingIndex]
+
+instance : Quote EquationData where
+  quote equation := Syntax.mkCApp ``EquationData.mk
+    #[quote equation.equationKey, quote equation.sectionTag?, quote equation.lines,
+      quote equation.bindings,
+      quote equation.ranges]
+
+instance : Quote EquationBindingOrigin where
+  quote origin := Syntax.mkCApp ``EquationBindingOrigin.mk
+    #[quote origin.equationKey, quote origin.bindingIndex]
+
+instance : Quote ScopeBinding where
+  quote binding := Syntax.mkCApp ``ScopeBinding.mk
+    #[quote binding.key, quote binding.target, quote binding.origin?]
+
+instance : Quote InlineMathData where
+  quote data := Syntax.mkCApp ``InlineMathData.mk
+    #[quote data.source, quote data.bindings, quote data.ranges]
+
+private def greekCommands : List String :=
+  ["alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta",
+   "theta", "vartheta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi",
+   "varpi", "rho", "varrho", "sigma", "varsigma", "tau", "upsilon", "phi",
+   "varphi", "chi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda",
+   "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega"].map
+    (fun command => "\\" ++ command)
+
+private def isAsciiLetter (c : Char) : Bool :=
+  ('a' ≤ c && c ≤ 'z') || ('A' ≤ c && c ≤ 'Z')
+
+private def isAsciiDigit (c : Char) : Bool :=
+  '0' ≤ c && c ≤ '9'
+
+private def mathrmUnitWords : List String :=
+  ["m", "cm", "km", "s", "Hz", "MHz", "GHz", "dB", "K", "rad", "deg"]
+
+private def charsToString (chars : Array Char) (start stop : Nat) : String :=
+  String.ofList (chars.extract start stop).toList
+
+private def matchingBraceEnd (chars : Array Char) (braceStart : Nat) : Option Nat := Id.run do
+  if chars[braceStart]? != some '{' then return none
+  let mut depth := 0
+  let mut i := braceStart
+  while i < chars.size do
+    if chars[i]! == '{' then
+      depth := depth + 1
+    else if chars[i]! == '}' then
+      depth := depth - 1
+      if depth == 0 then return some (i + 1)
+    i := i + 1
+  return none
+
+private def tokenize (source : String) : Array SymbolToken := Id.run do
+  let chars := source.toList.toArray
+  let mut tokens := #[]
+  let mut i := 0
+  while i < chars.size do
+    if chars[i]! == '\\' then
+      let mut commandEnd := i + 1
+      while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
+        commandEnd := commandEnd + 1
+      if commandEnd == i + 1 then
+        i := i + 1
+      else
+        let command := charsToString chars (i + 1) commandEnd
+        if ["begin", "end"].contains command && chars[commandEnd]? == some '{' then
+          match matchingBraceEnd chars commandEnd with
+          | some groupEnd => i := groupEnd
+          | none => i := commandEnd
+        else if ["mathtt", "mathit", "operatorname", "mathbf", "text", "mathrm", "textsf"].contains command
+            && chars[commandEnd]? == some '{' then
+          match matchingBraceEnd chars commandEnd with
+          | some groupEnd =>
+            let content := charsToString chars (commandEnd + 1) (groupEnd - 1)
+            let isMathrmSymbol := command == "mathrm" &&
+              !content.isEmpty && content.toList.all isAsciiLetter &&
+              !mathrmUnitWords.contains content
+            if command != "text" && (command != "mathrm" || isMathrmSymbol) &&
+                !(command == "operatorname" && content == "diag") &&
+                content.toList.any isAsciiLetter then
+              tokens := tokens.push
+                { value := charsToString chars i groupEnd, start := i, stop := groupEnd }
+            i := groupEnd
+          | none => i := commandEnd
+        else if greekCommands.contains ("\\" ++ command) then
+          tokens := tokens.push
+            { value := charsToString chars i commandEnd, start := i, stop := commandEnd }
+          i := commandEnd
+        else
+          i := commandEnd
+    else if isAsciiLetter chars[i]! then
+      tokens := tokens.push
+        { value := charsToString chars i (i + 1), start := i, stop := i + 1 }
+      i := i + 1
+    else
+      i := i + 1
+  return tokens
+
+private def keyPatternE (key : String) : Except String KeyPattern := do
+  let tokens := tokenize key
+  if tokens.isEmpty then
+    throw s!"equation: binding key '{key}' contains no identifier"
+  let chars := key.toList.toArray
+  let last := tokens[tokens.size - 1]!
+  let mut gaps := #[]
+  for index in [:tokens.size - 1] do
+    gaps := gaps.push <| charsToString chars tokens[index]!.stop tokens[index + 1]!.start
+  let pattern : KeyPattern :=
+    { tokens := tokens.map (·.value)
+      gaps := gaps
+      suffix := charsToString chars last.stop chars.size }
+  return pattern
+
+private def matchPattern (chars : Array Char) (tokens : Array SymbolToken)
+    (index : Nat) (pattern : KeyPattern) : Option Nat := do
+  if index + pattern.tokens.size > tokens.size then none else do
+    for offset in [:pattern.tokens.size] do
+      if tokens[index + offset]!.value != pattern.tokens[offset]! then none
+    for offset in [:pattern.gaps.size] do
+      let left := tokens[index + offset]!
+      let right := tokens[index + offset + 1]!
+      if charsToString chars left.stop right.start != pattern.gaps[offset]! then none
+    let last := tokens[index + pattern.tokens.size - 1]!
+    let stop := last.stop + pattern.suffix.length
+    if stop > chars.size then none
+    if charsToString chars last.stop stop != pattern.suffix then none
+    some stop
+
+private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
+    (bindings : List EquationBinding) : Except String (List EquationMatch) := do
+  let bindingArray := bindings.toArray
+  let mut patterns := #[]
+  for binding in bindings do
+    patterns := patterns.push (← keyPatternE binding.key)
+  let mut counts := Array.replicate bindings.length 0
+  let mut ranges := #[]
+  for lineIndex in [:lines.length] do
+    let line := lines[lineIndex]!
+    let chars := line.toList.toArray
+    let tokens := tokenize line
+    let mut index := 0
+    while index < tokens.size do
+      let mut best : Option Nat := none
+      for bindingIndex in [:patterns.size] do
+        if (matchPattern chars tokens index patterns[bindingIndex]!).isSome then
+          match best with
+          | none => best := some bindingIndex
+          | some current =>
+            let candidateLength := patterns[bindingIndex]!.tokens.size
+            let currentLength := patterns[current]!.tokens.size
+            if candidateLength > currentLength ||
+                (candidateLength == currentLength &&
+                  bindingArray[bindingIndex]!.key.length > bindingArray[current]!.key.length) then
+              best := some bindingIndex
+      match best with
+      | none =>
+        throw s!"equation: unbound symbol '{tokens[index]!.value}'"
+      | some bindingIndex =>
+        let pattern := patterns[bindingIndex]!
+        let some stop := matchPattern chars tokens index pattern
+          | throw "equation: internal symbol match failure"
+        let key := bindingArray[bindingIndex]!.key
+        let keyEndsInDigit := key.toList.getLast?.any isAsciiDigit
+        let nextIsDigit := (chars[stop]?).any isAsciiDigit
+        if keyEndsInDigit && nextIsDigit then
+          let context := charsToString chars tokens[index]!.start (stop + 1)
+          throw (s!"equation: binding '{key}' is followed by a digit in '{context}'; brace a multi-digit subscript, e.g. " ++ "x_{10}")
+        ranges := ranges.push
+          { lineIndex, start := tokens[index]!.start, stop, bindingIndex }
+        counts := counts.set! bindingIndex (counts[bindingIndex]! + 1)
+        index := index + pattern.tokens.size
+  if requireAllBindings then
+    for bindingIndex in [:counts.size] do
+      if counts[bindingIndex]! == 0 then
+        throw s!"equation: binding '{bindingArray[bindingIndex]!.key}' matches no symbol"
+  return ranges.toList
+
+private def matchSymbolsE (lines : List String) (bindings : List EquationBinding) :
+    Except String (List EquationMatch) :=
+  matchSymbolsWith true lines bindings
+
+private def matchInlineSymbolsE (source : String) (bindings : List EquationBinding) :
+    Except String (List EquationMatch) :=
+  matchSymbolsWith false [source] bindings
+
+private def startsAt (chars : Array Char) (index : Nat) (needle : String) : Bool :=
+  let needleChars := needle.toList.toArray
+  index + needleChars.size ≤ chars.size &&
+    charsToString chars index (index + needleChars.size) == needle
+
+private def skipTeXSpaces (chars : Array Char) (index : Nat) : Nat := Id.run do
+  let mut index := index
+  while index < chars.size && (chars[index]! == ' ' || chars[index]! == '\t') do
+    index := index + 1
+  return index
+
+private def texArgumentEnd (chars : Array Char) (index : Nat) : Nat := Id.run do
+  if index >= chars.size then return index
+  if chars[index]! == '{' then
+    return (matchingBraceEnd chars index).getD (index + 1)
+  if chars[index]! != '\\' then return index + 1
+  let mut cursor := index + 1
+  while cursor < chars.size && isAsciiLetter chars[cursor]! do
+    cursor := cursor + 1
+  if cursor == index + 1 then return cursor
+  if chars[cursor]? == some '{' then
+    return (matchingBraceEnd chars cursor).getD cursor
+  return cursor
+
+private def binderSegmentEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let mut depth := 0
+  let mut index := start
+  while index < stop do
+    if chars[index]! == '{' then
+      depth := depth + 1
+    else if chars[index]! == '}' && depth > 0 then
+      depth := depth - 1
+    else if depth == 0 &&
+        (chars[index]! == ':' || chars[index]! == '=' ||
+          (startsAt chars index "\\mid" &&
+            !(index + 4 < stop && isAsciiLetter chars[index + 4]!)) ||
+          (startsAt chars index "\\in" &&
+            !(index + 3 < stop && isAsciiLetter chars[index + 3]!))) then
+      return index
+    index := index + 1
+  return stop
+
+private def matchingSetBraceEnd (chars : Array Char) (start : Nat) : Option Nat := Id.run do
+  let mut braceDepth := 0
+  let mut nestedSetDepth := 0
+  let mut index := start + 2
+  while index + 1 < chars.size do
+    if startsAt chars index "\\{" then
+      nestedSetDepth := nestedSetDepth + 1
+      index := index + 2
+    else if startsAt chars index "\\}" then
+      if braceDepth == 0 then
+        if nestedSetDepth == 0 then return some index
+        nestedSetDepth := nestedSetDepth - 1
+      index := index + 2
+    else if chars[index]! == '{' then
+      braceDepth := braceDepth + 1
+      index := index + 1
+    else if chars[index]! == '}' && braceDepth > 0 then
+      braceDepth := braceDepth - 1
+      index := index + 1
+    else
+      index := index + 1
+  return none
+
+private def setBuilderHeadEnd (chars : Array Char) (start stop : Nat) :
+    Option Nat := Id.run do
+  let mut braceDepth := 0
+  let mut nestedSetDepth := 0
+  let mut parenDepth := 0
+  let mut bracketDepth := 0
+  let mut hasDomain := false
+  let mut index := start
+  while index < stop do
+    if startsAt chars index "\\{" then
+      nestedSetDepth := nestedSetDepth + 1
+      index := index + 2
+    else if startsAt chars index "\\}" then
+      if nestedSetDepth > 0 then nestedSetDepth := nestedSetDepth - 1
+      index := index + 2
+    else if chars[index]! == '{' then
+      braceDepth := braceDepth + 1
+      index := index + 1
+    else if chars[index]! == '}' && braceDepth > 0 then
+      braceDepth := braceDepth - 1
+      index := index + 1
+    else if chars[index]! == '(' then
+      parenDepth := parenDepth + 1
+      index := index + 1
+    else if chars[index]! == ')' && parenDepth > 0 then
+      parenDepth := parenDepth - 1
+      index := index + 1
+    else if chars[index]! == '[' then
+      bracketDepth := bracketDepth + 1
+      index := index + 1
+    else if chars[index]! == ']' && bracketDepth > 0 then
+      bracketDepth := bracketDepth - 1
+      index := index + 1
+    else if braceDepth == 0 && nestedSetDepth == 0 && parenDepth == 0 &&
+        bracketDepth == 0 &&
+        (chars[index]! == ':' || chars[index]! == '|' ||
+          (startsAt chars index "\\mid" &&
+            !(index + 4 < stop && isAsciiLetter chars[index + 4]!))) then
+      return some index
+    else if braceDepth == 0 && nestedSetDepth == 0 && parenDepth == 0 &&
+        bracketDepth == 0 && startsAt chars index "\\in" &&
+        !(index + 3 < stop && isAsciiLetter chars[index + 3]!) then
+      hasDomain := true
+      index := index + 3
+    else if chars[index]! == '\\' && index + 1 < stop &&
+        !isAsciiLetter chars[index + 1]! then
+      index := index + 2
+    else
+      index := index + 1
+  return if hasDomain then some stop else none
+
+private def skipDeclarationSpaces (chars : Array Char) (index : Nat) : Nat := Id.run do
+  let mut cursor := index
+  let mut skipping := true
+  while cursor < chars.size && skipping do
+    if chars[cursor]! == ' ' || chars[cursor]! == '\t' ||
+        chars[cursor]! == '\n' || chars[cursor]! == '\r' || chars[cursor]! == '~' then
+      cursor := cursor + 1
+    else if startsAt chars cursor "\\qquad" &&
+        !(cursor + 6 < chars.size && isAsciiLetter chars[cursor + 6]!) then
+      cursor := cursor + 6
+    else if startsAt chars cursor "\\quad" &&
+        !(cursor + 5 < chars.size && isAsciiLetter chars[cursor + 5]!) then
+      cursor := cursor + 5
+    else if startsAt chars cursor "\\," || startsAt chars cursor "\\;" ||
+        startsAt chars cursor "\\:" || startsAt chars cursor "\\!" ||
+        startsAt chars cursor "\\ " then
+      cursor := cursor + 2
+    else
+      skipping := false
+  return cursor
+
+private def setBuilderDeclarationVariables (chars : Array Char) (start stop : Nat) :
+    Option (Array (Nat × Nat)) := Id.run do
+  let source := charsToString chars start stop
+  let declarationChars := source.toList.toArray
+  let tokens := tokenize source
+  if tokens.isEmpty then return none
+  let mut cursor := skipDeclarationSpaces declarationChars 0
+  let parenthesized := declarationChars[cursor]? == some '('
+  if parenthesized then cursor := skipDeclarationSpaces declarationChars (cursor + 1)
+  let mut tokenIndex := 0
+  let mut ranges : Array (Nat × Nat) := #[]
+  while tokenIndex < tokens.size do
+    let token := tokens[tokenIndex]!
+    if token.start != cursor then return none
+    cursor := token.stop
+    tokenIndex := tokenIndex + 1
+    let variableStart := token.start
+    let mut variableEnd := cursor
+    let mut parsingDecorations := true
+    while parsingDecorations do
+      let nextPart := skipDeclarationSpaces declarationChars cursor
+      if declarationChars[nextPart]? == some '_' || declarationChars[nextPart]? == some '^' then
+        let argumentStart := skipDeclarationSpaces declarationChars (nextPart + 1)
+        if argumentStart >= declarationChars.size then return none
+        let argumentStop := texArgumentEnd declarationChars argumentStart
+        if argumentStop <= argumentStart then return none
+        cursor := argumentStop
+        variableEnd := argumentStop
+        while tokenIndex < tokens.size && tokens[tokenIndex]!.stop ≤ argumentStop do
+          tokenIndex := tokenIndex + 1
+        if tokenIndex < tokens.size && tokens[tokenIndex]!.start < argumentStop then return none
+      else if declarationChars[nextPart]? == some '\'' then
+        cursor := nextPart + 1
+        variableEnd := cursor
+      else
+        cursor := nextPart
+        parsingDecorations := false
+    ranges := ranges.push (start + variableStart, start + variableEnd)
+    cursor := skipDeclarationSpaces declarationChars cursor
+    if parenthesized && declarationChars[cursor]? == some ')' then
+      cursor := skipDeclarationSpaces declarationChars (cursor + 1)
+      return if tokenIndex == tokens.size && cursor == declarationChars.size
+        then some ranges else none
+    if cursor == declarationChars.size then
+      return if !parenthesized && tokenIndex == tokens.size then some ranges else none
+    if declarationChars[cursor]? != some ',' then return none
+    cursor := skipDeclarationSpaces declarationChars (cursor + 1)
+    if tokenIndex >= tokens.size || tokens[tokenIndex]!.start != cursor then return none
+  return none
+
+private def setBuilderItemVariableRange (chars : Array Char) (start stop : Nat) :
+    Array (Nat × Nat) := Id.run do
+  let itemStart := skipDeclarationSpaces chars start
+  let itemStop := stop
+  let mut braceDepth := 0
+  let mut nestedSetDepth := 0
+  let mut parenDepth := 0
+  let mut bracketDepth := 0
+  let mut variableStop := itemStop
+  let mut foundDomain := false
+  let mut index := itemStart
+  while index < itemStop && !foundDomain do
+    if startsAt chars index "\\{" then
+      nestedSetDepth := nestedSetDepth + 1
+      index := index + 2
+    else if startsAt chars index "\\}" then
+      if nestedSetDepth > 0 then nestedSetDepth := nestedSetDepth - 1
+      index := index + 2
+    else if chars[index]! == '{' then
+      braceDepth := braceDepth + 1
+      index := index + 1
+    else if chars[index]! == '}' && braceDepth > 0 then
+      braceDepth := braceDepth - 1
+      index := index + 1
+    else if chars[index]! == '(' then
+      parenDepth := parenDepth + 1
+      index := index + 1
+    else if chars[index]! == ')' && parenDepth > 0 then
+      parenDepth := parenDepth - 1
+      index := index + 1
+    else if chars[index]! == '[' then
+      bracketDepth := bracketDepth + 1
+      index := index + 1
+    else if chars[index]! == ']' && bracketDepth > 0 then
+      bracketDepth := bracketDepth - 1
+      index := index + 1
+    else if braceDepth == 0 && nestedSetDepth == 0 && parenDepth == 0 &&
+        bracketDepth == 0 && startsAt chars index "\\in" &&
+        !(index + 3 < itemStop && isAsciiLetter chars[index + 3]!) then
+      variableStop := index
+      foundDomain := true
+    else if chars[index]! == '\\' && index + 1 < itemStop &&
+        !isAsciiLetter chars[index + 1]! then
+      index := index + 2
+    else
+      index := index + 1
+  if itemStart < variableStop then
+    return (setBuilderDeclarationVariables chars itemStart variableStop).getD #[]
+  return #[]
+
+private def setBuilderVariableRanges (chars : Array Char) (start stop : Nat) :
+    Array (Nat × Nat) := Id.run do
+  let some headStop := setBuilderHeadEnd chars start stop | return #[]
+  let mut ranges := #[]
+  let mut itemStart := start
+  let mut braceDepth := 0
+  let mut nestedSetDepth := 0
+  let mut parenDepth := 0
+  let mut bracketDepth := 0
+  let mut index := start
+  while index < headStop do
+    if startsAt chars index "\\{" then
+      nestedSetDepth := nestedSetDepth + 1
+      index := index + 2
+    else if startsAt chars index "\\}" then
+      if nestedSetDepth > 0 then nestedSetDepth := nestedSetDepth - 1
+      index := index + 2
+    else if chars[index]! == '{' then
+      braceDepth := braceDepth + 1
+      index := index + 1
+    else if chars[index]! == '}' && braceDepth > 0 then
+      braceDepth := braceDepth - 1
+      index := index + 1
+    else if chars[index]! == '(' then
+      parenDepth := parenDepth + 1
+      index := index + 1
+    else if chars[index]! == ')' && parenDepth > 0 then
+      parenDepth := parenDepth - 1
+      index := index + 1
+    else if chars[index]! == '[' then
+      bracketDepth := bracketDepth + 1
+      index := index + 1
+    else if chars[index]! == ']' && bracketDepth > 0 then
+      bracketDepth := bracketDepth - 1
+      index := index + 1
+    else if braceDepth == 0 && nestedSetDepth == 0 && parenDepth == 0 &&
+        bracketDepth == 0 && chars[index]! == ',' &&
+        !(index > start && chars[index - 1]! == '\\') then
+      ranges := ranges ++ setBuilderItemVariableRange chars itemStart index
+      itemStart := index + 1
+      index := index + 1
+    else if chars[index]! == '\\' && index + 1 < headStop &&
+        !isAsciiLetter chars[index + 1]! then
+      index := index + 2
+    else
+      index := index + 1
+  ranges := ranges ++ setBuilderItemVariableRange chars itemStart headStop
+  return ranges
+
+private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run do
+  let chars := line.toList.toArray
+  let mut ranges := #[]
+  let operators := ["\\sum", "\\prod", "\\min", "\\max",
+    "\\operatorname{arg\\,min}", "\\operatorname*{arg\\,min}", "\\argmin"]
+  for operator in operators do
+    let markerSize := operator.toList.length
+    let mut index := 0
+    while index + markerSize ≤ chars.size do
+      if startsAt chars index operator then
+        let afterOperator := skipTeXSpaces chars (index + markerSize)
+        if chars[afterOperator]? == some '_' then
+          let argumentStart := skipTeXSpaces chars (afterOperator + 1)
+          let argumentStop := texArgumentEnd chars argumentStart
+          let bodyStart := if chars[argumentStart]? == some '{'
+            then argumentStart + 1 else argumentStart
+          let bodyStop := if chars[argumentStart]? == some '{'
+            then max bodyStart (argumentStop - 1) else argumentStop
+          let segmentStop := binderSegmentEnd chars bodyStart bodyStop
+          if bodyStart < segmentStop then ranges := ranges.push (bodyStart, segmentStop)
+        index := index + markerSize
+      else
+        index := index + 1
+  let marker := "\\forall"
+  let markerSize := marker.toList.length
+  let mut index := 0
+  while index + markerSize ≤ chars.size do
+    if startsAt chars index marker then
+      let start := skipTeXSpaces chars (index + markerSize)
+      if start < chars.size then
+        if chars[start]! == '{' then
+          let stop := (matchingBraceEnd chars start).getD (start + 1)
+          let segmentStop := binderSegmentEnd chars (start + 1) (max (start + 1) (stop - 1))
+          if start + 1 < segmentStop then ranges := ranges.push (start + 1, segmentStop)
+        else
+          let stop := texArgumentEnd chars start
+          if start < stop then ranges := ranges.push (start, stop)
+      index := index + markerSize
+    else
+      index := index + 1
+  return ranges
+
+private def setBuilderBinderRanges (line : String) : Array (Nat × Nat) := Id.run do
+  let chars := line.toList.toArray
+  let mut ranges := #[]
+  let mut index := 0
+  while index + 1 < chars.size do
+    if startsAt chars index "\\{" then
+      let start := index + 2
+      match matchingSetBraceEnd chars index with
+      | some stop =>
+        ranges := ranges ++ setBuilderVariableRanges chars start stop
+        index := index + 2
+      | none => index := index + 2
+    else
+      index := index + 1
+  return ranges
+
+private def binderVariableRanges (line : String) : Array (Nat × Nat) :=
+  operatorBinderRanges line ++ setBuilderBinderRanges line
+
+private def occursInBinder (line : String) (matchInfo : EquationMatch) : Bool := Id.run do
+  let occursInOperatorBinder := (operatorBinderRanges line).any fun range =>
+    range.1 ≤ matchInfo.start && matchInfo.stop ≤ range.2
+  let occursInSetBuilderBinder := (setBuilderBinderRanges line).any fun range =>
+    matchInfo.start == range.1 && matchInfo.stop ≤ range.2
+  return occursInOperatorBinder || occursInSetBuilderBinder
+
+private def occursInArrayOrSubscript (line : String) (matchInfo : EquationMatch) : Bool := Id.run do
+  let chars := line.toList.toArray
+  let mut bracketDepth := 0
+  for index in [:matchInfo.start] do
+    if chars[index]! == '[' then bracketDepth := bracketDepth + 1
+    else if chars[index]! == ']' && bracketDepth > 0 then bracketDepth := bracketDepth - 1
+  if bracketDepth > 0 then return true
+  let mut index := 0
+  while index < matchInfo.start do
+    if chars[index]! == '_' then
+      let argumentStart := skipTeXSpaces chars (index + 1)
+      let argumentStop := texArgumentEnd chars argumentStart
+      if argumentStart ≤ matchInfo.start && matchInfo.stop ≤ argumentStop then
+        return true
+      index := max (index + 1) argumentStop
+    else
+      index := index + 1
+  return false
+
+private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id.run do
+  let spacingCommands := ["\\;", "\\,", "\\:", "\\!", "\\quad", "\\qquad"]
+  let mut cursor := start
+  let mut advanced := true
+  while advanced do
+    advanced := false
+    while cursor < chars.size &&
+        (chars[cursor]! == ' ' || chars[cursor]! == '\t' ||
+          chars[cursor]! == '\n' || chars[cursor]! == '\r') do
+      cursor := cursor + 1
+    if chars[cursor]? == some '&' then
+      cursor := cursor + 1
+      advanced := true
+    else
+      let mut commandLength := 0
+      for command in spacingCommands do
+        if commandLength == 0 && startsAt chars cursor command then
+          commandLength := command.toList.length
+      if commandLength > 0 then
+        cursor := cursor + commandLength
+        advanced := true
+  return cursor
+
+private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
+  let rowStart := skipDefinitionSpacing chars rowStart
+  if !startsAt chars rowStart key then return false
+  let keyEnd := rowStart + key.toList.length
+  let equalsStart := skipDefinitionSpacing chars keyEnd
+  return startsAt chars equalsStart "="
+
+private def startsDefinition (key line : String) : Bool := Id.run do
+  let chars := line.toList.toArray
+  let mut rowStarts := #[0]
+  let mut environmentDepth := 0
+  let mut braceDepth := 0
+  let mut index := 0
+  while index < chars.size do
+    if startsAt chars index "\\{" || startsAt chars index "\\}" then
+      index := index + 2
+    else if braceDepth == 0 && startsAt chars index "\\begin{" then
+      let environmentNameStart := index + 6
+      match matchingBraceEnd chars environmentNameStart with
+      | some environmentEnd =>
+        environmentDepth := environmentDepth + 1
+        let mut rowStart := skipDefinitionSpacing chars environmentEnd
+        while chars[rowStart]? == some '{' do
+          let argumentEnd := (matchingBraceEnd chars rowStart).getD (rowStart + 1)
+          rowStart := skipDefinitionSpacing chars argumentEnd
+        rowStarts := rowStarts.push rowStart
+        index := environmentEnd
+      | none => index := index + 1
+    else if braceDepth == 0 && startsAt chars index "\\end{" then
+      let environmentNameStart := index + 4
+      match matchingBraceEnd chars environmentNameStart with
+      | some environmentEnd =>
+        environmentDepth := environmentDepth - min environmentDepth 1
+        index := environmentEnd
+      | none => index := index + 1
+    else if startsAt chars index "\\\\" then
+      if braceDepth == 0 && environmentDepth == 1 then
+        rowStarts := rowStarts.push (index + 2)
+      index := index + 2
+    else
+      if chars[index]! == '{' then
+        braceDepth := braceDepth + 1
+      else if chars[index]! == '}' && braceDepth > 0 then
+        braceDepth := braceDepth - 1
+      index := index + 1
+  for rowStart in rowStarts do
+    if startsDefinitionAt key chars rowStart then return true
+  return false
+
+private def checkBindingKinds (lines : List String) (bindings : List EquationBinding)
+    (ranges : List EquationMatch) : Except String Unit := do
+  for bindingIndex in [:bindings.length] do
+    let binding := bindings[bindingIndex]!
+    let occurrences := ranges.filter (·.bindingIndex == bindingIndex)
+    match binding.target with
+    | .bound _ =>
+      if !(occurrences.any fun matchInfo =>
+          occursInBinder lines[matchInfo.lineIndex]! matchInfo) then
+        throw s!"equation: '{binding.key}' is bound but no ∑/min/set-builder/∀ binds it; bind it to a plane, api, ref, index or def"
+    | .index _ =>
+      if !occurrences.all fun matchInfo =>
+          occursInArrayOrSubscript lines[matchInfo.lineIndex]! matchInfo then
+        throw s!"equation: '{binding.key}' is index but not every occurrence is inside [...] or a _ subscript; bind it to a plane, api, ref or def"
+    | .definition _ =>
+      if !lines.any (startsDefinition binding.key) then
+        throw s!"equation: '{binding.key}' is def but no line starts with it followed by =; bind it to a plane, api, ref or oneOf"
+    | _ => pure ()
+
+private def checkEquationBindings (lines : List String) (bindings : List EquationBinding) :
+    Except String (List EquationMatch) := do
+  let ranges ← matchSymbolsE lines bindings
+  checkBindingKinds lines bindings ranges
+  return ranges
+
+private def parseDescription (raw : String) : DocElabM String := do
+  let json ← match Json.parse raw with
+    | .ok json => pure json
+    | .error error => throwError s!"equation: invalid quoted description: {error}"
+  match fromJson? (α := String) json with
+  | .ok description => pure description
+  | .error error => throwError s!"equation: invalid quoted description: {error}"
+
+private def splitOneOfAlternatives (source : String) : Array String := Id.run do
+  let chars := source.toList.toArray
+  let mut alternatives := #[]
+  let mut start := 0
+  let mut inQuotes := false
+  let mut escaped := false
+  for index in [:chars.size] do
+    let char := chars[index]!
+    if inQuotes && escaped then
+      escaped := false
+    else if inQuotes && char == '\\' then
+      escaped := true
+    else if char == '"' then
+      inQuotes := !inQuotes
+    else if char == '|' && !inQuotes then
+      alternatives := alternatives.push (charsToString chars start index)
+      start := index + 1
+  return alternatives.push (charsToString chars start chars.size)
+
+section LinkedEquationBindingChecks
+
+#guard (splitOneOfAlternatives r##"api X "solve for |x|" | api Y"##).map
+    (·.trimAscii.toString) == #["api X \"solve for |x|\"", "api Y"]
+#guard (splitOneOfAlternatives r##"api X "solve for |x|""##).size == 1
+
+end LinkedEquationBindingChecks
+
+private def parseResolvedTarget (resolver : Resolver) (bindingKey raw : String) :
+    DocElabM Target := do
+  let words := (raw.splitOn " ").filter fun word => !word.isEmpty
+  match words with
+  | "ref" :: tag :: descriptionParts =>
+    pure <| .domain sectionDomain tag
+      (← parseDescription (String.intercalate " " descriptionParts))
+  | "eq" :: [sectionTag] => pure <| .equation sectionTag bindingKey bindingKey
+  | "eq" :: _ => throwError "equation: eq requires exactly one section tag"
+  | kind :: args =>
+    let args ← if kind == "api" then
+      match args with
+      | [_] => pure args
+      | rawDecl :: labelParts =>
+        pure [rawDecl, ← parseDescription (String.intercalate " " labelParts)]
+      | [] => pure args
+    else
+      pure args
+    match ← resolver.resolve kind args with
+    | some target => pure target
+    | none => throwError s!"equation: malformed binding target '{raw}'"
+  | [] => throwError s!"equation: malformed binding target '{raw}'"
+
+private def parseBinding (resolver : Resolver) (line : String) : DocElabM EquationBinding := do
+  let line := ((line.splitOn " -- TODO(audit)").head!).trimAscii.copy
+  let parts := line.splitOn " = "
+  if parts.length < 2 then
+    throwError s!"equation: malformed binding '{line}'; expected '<symbol> = <kind> <args>'"
+  let key := parts[0]!.trimAscii.copy
+  let rhs := String.intercalate " = " (parts.drop 1) |>.trimAscii.copy
+  if key.isEmpty then throwError "equation: binding has an empty symbol key"
+  let words := (rhs.splitOn " ").filter fun word => !word.isEmpty
+  let target ← match words with
+    | "oneOf" :: _ =>
+      let alternatives := (splitOneOfAlternatives (rhs.drop 6).toString).toList
+        |>.map (fun alternative => alternative.trimAscii.copy)
+      if alternatives.length < 2 then
+        throwError "equation: oneOf requires at least two alternatives"
+      let mut targets := []
+      for alternative in alternatives do
+        let kind := ((alternative.splitOn " ").filter fun word => !word.isEmpty).headD ""
+        if !["plane", "api", "ref", "eq"].contains kind then
+          throwError s!"equation: oneOf alternative must be a plane, api, ref or eq binding: '{alternative}'"
+        targets := targets ++ [← parseResolvedTarget resolver key alternative]
+      pure <| .oneOf targets
+    | "bound" :: descriptionParts => do
+      let rawDescription := String.intercalate " " descriptionParts
+      pure <| .bound (← parseDescription rawDescription)
+    | "index" :: descriptionParts => do
+      let rawDescription := String.intercalate " " descriptionParts
+      pure <| .index (← parseDescription rawDescription)
+    | "def" :: descriptionParts => do
+      let rawDescription := String.intercalate " " descriptionParts
+      pure <| .definition (← parseDescription rawDescription)
+    | _ :: _ => pure <| .target (← parseResolvedTarget resolver key rhs)
+    | [] => throwError s!"equation: malformed binding target '{rhs}'"
+  return ⟨key, target⟩
+
+private def nonemptyInline (inl : VersoInline) : Bool :=
+  match inl.view with
+  | .text text => !text.getVersoText.isEmpty
+  | .linebreak _ => false
+  | _ => true
+
+private def nonempty (block : VersoBlock) : Bool :=
+  match ParaView.of block with
+  | some paragraph => paragraph.content.any nonemptyInline
+  | none => true
+
+private def codeBlockText (block : VersoBlock) (description : String) : DocElabM String := do
+  let some view := CodeBlockView.of block
+    | throwErrorAt block s!"equation: expected {description} as an anonymous code block"
+  if view.name?.isSome then
+    throwErrorAt block s!"equation: expected {description} as an anonymous code block"
+  return view.content.getVersoCodeBlock.trimAsciiEnd.copy
+
+private def frameKey (frame : PartFrame) : DocElabM String := do
+  let some pos := frame.rangeSyntax.getPos?
+    | throwError "equation: section has no source position"
+  pure s!"{(← getEnv).mainModule}:{pos.byteIdx}"
+
+private def currentFrameKey : DocElabM String := do
+  frameKey (← readThe PartElabM.State).partContext.toPartFrame
+
+private partial def firstStringLiteral (stx : Syntax) : Option String := do
+  if let some value := Syntax.isStrLit? stx then
+    return value
+  for child in stx.getArgs do
+    if let some value := firstStringLiteral child then
+      return value
+  none
+
+private partial def hasTagIdentifier (stx : Syntax) : Bool :=
+  match stx with
+  | .ident _ _ `tag _ => true
+  | _ => stx.getArgs.any hasTagIdentifier
+
+private partial def findMetadataTag (stx : Syntax) : Option String := do
+  if stx.getKind == `Lean.Parser.Term.structInstField && hasTagIdentifier stx then
+    if let some tag := firstStringLiteral stx then
+      return tag
+  for child in stx.getArgs do
+    if let some tag := findMetadataTag child then
+      return tag
+  none
+
+private def currentSectionTag? : DocElabM (Option String) := do
+  let context := (← readThe PartElabM.State).partContext
+  let frames := (context.parents.push context.toPartFrame).reverse
+  for frame in frames do
+    if let some metadata := frame.metadata then
+      if let some tag := findMetadataTag metadata.raw then
+        return some tag
+  pure none
+
+private def currentEquationKey (block : VersoBlock) : DocElabM String := do
+  let some pos := block.raw.getPos?
+    | throwErrorAt block "equation: block has no source position"
+  pure s!"{(← getEnv).mainModule}:{pos.byteIdx}"
+
+private def targetIsSectionRef : Target → Bool
+  | .domain domain .. => domain == sectionDomain
+  | _ => false
+
+private def bindingHasSectionRef : BindingTarget → Bool
+  | .target target => targetIsSectionRef target
+  | .oneOf targets => targets.any targetIsSectionRef
+  | _ => false
+
+private def registerBindings (bindings : List ScopeBinding) : DocElabM Unit := do
+  let frameKey ← currentFrameKey
+  modifyEnv fun env => scopeRegistry.addEntry env ⟨frameKey, bindings⟩
+
+private def visibleBindings : DocElabM (Array ScopeBinding) := do
+  let context := (← readThe PartElabM.State).partContext
+  let mut frames ← context.parents.mapM frameKey
+  frames := frames.push (← frameKey context.toPartFrame)
+  let registrations := scopeRegistry.getState (← getEnv)
+  let mut result := #[]
+  for key in frames do
+    for registration in registrations do
+      if registration.frameKey == key then
+        for binding in registration.bindings do
+          let mut existing? := none
+          for index in [:result.size] do
+            if result[index]!.key == binding.key then
+              existing? := some index
+          if let some index := existing? then
+            result := result.set! index binding
+          else
+            result := result.push binding
+  pure result
+
+/-- Indent a line, or end the previous one with `=`, to continue the same display. -/
+def splitEquationLines (tex : String) : Array String := Id.run do
+  let mut lines := #[]
+  let mut current := #[]
+  let mut environmentDepth := 0
+  let mut previousLine : Option String := none
+  for rawLine in tex.splitOn "\n" do
+    let isIndented := rawLine != rawLine.trimAsciiStart.copy
+    let line := rawLine.trimAscii.copy
+    if !line.isEmpty then
+      let begins := (line.splitOn "\\begin{").length - 1
+      let ends := (line.splitOn "\\end{").length - 1
+      let continues := isIndented || previousLine.any (·.endsWith "=") ||
+        environmentDepth > 0
+      if current.isEmpty then
+        current := #[line]
+      else if continues then
+        current := current.push line
+      else
+        lines := lines.push (String.intercalate "\n" current.toList)
+        current := #[line]
+      if begins > 0 || environmentDepth > 0 then
+        environmentDepth := environmentDepth + begins
+        environmentDepth := environmentDepth - min environmentDepth ends
+      previousLine := some line
+  if !current.isEmpty then
+    lines := lines.push (String.intercalate "\n" current.toList)
+  return lines
+
+section LinkedEquationGroupingChecks
+
+private def stage3Tex := r##"\mathtt{s0}[t] =
+\sigma^0(\mathtt{ndvi}[t], \mathtt{r\_eff}[t]; \mathtt{a},\mathtt{b},\mathtt{c},\mathtt{d})
+\mathtt{sm}[t] =
+\operatorname{invert}(\mathtt{r\_eff}[t],\mathtt{clay})"##
+
+private def stage1sTex := r##"\mathtt{sm}[i,j] =
+\begin{cases}
+\dfrac{\bigl(G * (v\cdot\mathtt{sm\_src})\bigr)[\mathtt{smap\_rs}[i,j],\mathtt{smap\_cs}[i,j]]}
+      {\bigl(G*v\bigr)[\mathtt{smap\_rs}[i,j],\mathtt{smap\_cs}[i,j]]},
+  & \substack{\mathtt{smap\_valid}[i,j]\text{ and}\\
+      \text{the source cell is in the crop}},\\
+\mathrm{NaN}, & \text{otherwise.}
+\end{cases}"##
+
+private def stage2ValidityTex := r##"w_k \in \{0,1\},\quad w_k=1 \iff \mathtt{ndvi}[t_k]>0,\ 0<\mathtt{sm}[t_k]<\mathtt{smBox.hi},
+\qquad |\mathtt{s0}[t_k]|<10^6,\ |\mathtt{clay}|<10^6"##
+
+private def ch03EquationTex := r##"\sigma^0 \;=\; \underbrace{(\text{volume term})}_{\text{vegetation scattering}}
+   \;+\; \underbrace{e^{-2\mathtt{b}\mathtt{ndvi}}\,\mathtt{c}\,r}_{\text{two-way-attenuated soil term}}
+   \;+\; \underbrace{\mathtt{d}}_{\text{static floor}}"##
+
+private def stage3Lines := splitEquationLines stage3Tex
+#guard stage3Lines.size == 2
+#guard (stage3Lines[0]!.splitOn "\\sigma^0").length > 1
+#guard (stage3Lines[1]!.splitOn "\\operatorname{invert}").length > 1
+#guard (splitEquationLines stage1sTex).size == 1
+#guard (splitEquationLines stage2ValidityTex).size == 2
+#guard (splitEquationLines ch03EquationTex).size == 1
+
+end LinkedEquationGroupingChecks
+
+section LinkedEquationEndToEndChecks
+
+private def equationCheck (tex : String) (bindings : List (String × BindingTarget)) :
+    Except String Unit := do
+  let equationBindings := bindings.map fun (key, target) =>
+    { key := key, target := target : EquationBinding }
+  let _ ← checkEquationBindings (splitEquationLines tex).toList equationBindings
+  return ()
+
+private def equationCheckSucceeds (tex : String) (bindings : List (String × BindingTarget)) :
+    Bool :=
+  match equationCheck tex bindings with
+  | .ok _ => true
+  | .error _ => false
+
+private def equationCheckFailsWith (tex : String) (bindings : List (String × BindingTarget))
+    (messageFragment : String) : Bool :=
+  match equationCheck tex bindings with
+  | .ok _ => false
+  | .error message => (message.splitOn messageFragment).length > 1
+
+private def testEquationTarget : BindingTarget := .target (.url "#" "t")
+
+private def windowAverageSetBuilder :=
+  r##"V_t=\{j : -h\le j\le h,\ \mathtt{sm\_acquisitions}[t+j]\text{ is not NaN}\}"##
+
+#guard equationCheckSucceeds windowAverageSetBuilder
+  [("j", .bound "local window offset"),
+   ("h", testEquationTarget),
+   ("V_t", .definition "window average"),
+   ("t", .index "time index"),
+   (r##"\mathtt{sm\_acquisitions}"##, testEquationTarget)]
+
+#guard equationCheckFailsWith windowAverageSetBuilder
+  [("j", .bound "local window offset"),
+   ("h", .bound "window half-width"),
+   ("V_t", .definition "window average"),
+   ("t", .index "time index"),
+   (r##"\mathtt{sm\_acquisitions}"##, testEquationTarget)]
+  "is bound but no"
+
+private def decoratedSetBuilder := r##"A=\{x_i \in S : x_i > 0\}"##
+
+#guard equationCheckSucceeds decoratedSetBuilder
+  [("A", .definition "set"),
+   ("x_i", .bound "set-builder variable"),
+   ("S", testEquationTarget)]
+
+#guard equationCheckFailsWith decoratedSetBuilder
+  [("A", .definition "set"),
+   ("x_i", .bound "set-builder variable"),
+   ("S", .bound "set")]
+  "is bound but no"
+
+#guard equationCheckFailsWith decoratedSetBuilder
+  [("A", .definition "set"),
+   ("x", testEquationTarget),
+   ("i", .bound "subscript"),
+   ("S", testEquationTarget)]
+  "is bound but no"
+
+private def filteredSetBuilder := r##"A=\{j \in \{1,2,3\}, j<h\}"##
+
+#guard equationCheckFailsWith filteredSetBuilder
+  [("A", .definition "set"),
+   ("j", .bound "set-builder variable"),
+   ("h", .bound "filter variable")]
+  "is bound but no"
+
+#guard equationCheckSucceeds filteredSetBuilder
+  [("A", .definition "set"),
+   ("j", .bound "set-builder variable"),
+   ("h", testEquationTarget)]
+
+private def tupleSetBuilder := r##"A=\{(x,y) \in S : x<y\}"##
+
+#guard equationCheckSucceeds tupleSetBuilder
+  [("A", .definition "set"),
+   ("x", .bound "tuple variable"),
+   ("y", .bound "tuple variable"),
+   ("S", testEquationTarget)]
+
+#guard equationCheckFailsWith r##"A=\{x,y\}"##
+  [("A", .definition "set"),
+   ("x", .bound "set literal variable"),
+   ("y", testEquationTarget)]
+  "is bound but no"
+
+end LinkedEquationEndToEndChecks
+
+section LinkedEquationDefinitionChecks
+
+private def alignedDefinitionTex := r##"\begin{aligned}
+a &= 1 \\
+x'_{\min} &= 0
+\end{aligned}"##
+
+#guard (startsDefinition r##"x'_{\min}"## alignedDefinitionTex)
+#guard (startsDefinition "x" r##"\begin{array}{ll}x & = 1\end{array}"##)
+#guard (startsDefinition "x" r##"\begin{aligned}a &= 1 \\ x &= 2\end{aligned}"##)
+#guard !(startsDefinition "x" r##"\begin{aligned}\substack{a \\ x &= 2} &= 1\end{aligned}"##)
+
+end LinkedEquationDefinitionChecks
+
+section LinkedEquationSetBuilderChecks
+
+#guard binderVariableRanges r##"\{x : P(x)\}"## == #[(2, 3)]
+#guard binderVariableRanges r##"\{x \mid P(x)\}"## == #[(2, 3)]
+#guard binderVariableRanges r##"\{x | P(x)\}"## == #[(2, 3)]
+#guard binderVariableRanges r##"\{x \in S \mid P(x)\}"## == #[(2, 3)]
+#guard binderVariableRanges r##"\{x \in S : P(x)\}"## == #[(2, 3)]
+#guard binderVariableRanges r##"\{x_i \in S : P\}"## == #[(2, 5)]
+#guard occursInBinder r##"\{x_i \in S : P\}"## ⟨0, 2, 3, 0⟩
+#guard occursInBinder r##"\{x_i \in S : P\}"## ⟨0, 2, 5, 0⟩
+#guard !(occursInBinder r##"\{x_i \in S : P\}"## ⟨0, 4, 5, 0⟩)
+#guard !(occursInBinder r##"\{x_i \in S : P\}"## ⟨0, 10, 11, 0⟩)
+#guard binderVariableRanges r##"\{x_{ij} \in S\}"## == #[(2, 8)]
+#guard occursInBinder r##"\{x_{ij} \in S\}"## ⟨0, 2, 3, 0⟩
+#guard occursInBinder r##"\{x_{ij} \in S\}"## ⟨0, 2, 8, 0⟩
+#guard !(occursInBinder r##"\{x_{ij} \in S\}"## ⟨0, 5, 6, 0⟩)
+#guard !(occursInBinder r##"\{x_{ij} \in S\}"## ⟨0, 6, 7, 0⟩)
+#guard !(occursInBinder r##"\{x_{ij} \in S\}"## ⟨0, 13, 14, 0⟩)
+#guard binderVariableRanges r##"\{x' \in S\}"## == #[(2, 4)]
+#guard occursInBinder r##"\{x' \in S\}"## ⟨0, 2, 3, 0⟩
+#guard occursInBinder r##"\{x' \in S\}"## ⟨0, 2, 4, 0⟩
+#guard !(occursInBinder r##"\{x' \in S\}"## ⟨0, 9, 10, 0⟩)
+#guard binderVariableRanges r##"\{(x_1, y_1) \in S : P\}"## == #[(3, 6), (8, 11)]
+#guard occursInBinder r##"\{(x_1, y_1) \in S : P\}"## ⟨0, 3, 4, 0⟩
+#guard occursInBinder r##"\{(x_1, y_1) \in S : P\}"## ⟨0, 3, 6, 0⟩
+#guard occursInBinder r##"\{(x_1, y_1) \in S : P\}"## ⟨0, 8, 11, 0⟩
+#guard !(occursInBinder r##"\{(x_1, y_1) \in S : P\}"## ⟨0, 5, 6, 0⟩)
+#guard !(occursInBinder r##"\{(x_1, y_1) \in S : P\}"## ⟨0, 10, 11, 0⟩)
+#guard !(occursInBinder r##"\{(x_1, y_1) \in S : P\}"## ⟨0, 17, 18, 0⟩)
+#guard binderVariableRanges r##"\{x\,\in S \mid P\}"## == #[(2, 3)]
+#guard occursInBinder r##"\{x\,\in S \mid P\}"## ⟨0, 2, 3, 0⟩
+#guard !(occursInBinder r##"\{x\,\in S \mid P\}"## ⟨0, 9, 10, 0⟩)
+#guard binderVariableRanges r##"\{x\: \in S\}"## == #[(2, 3)]
+#guard occursInBinder r##"\{x\: \in S\}"## ⟨0, 2, 3, 0⟩
+#guard !(occursInBinder r##"\{x\: \in S\}"## ⟨0, 10, 11, 0⟩)
+#guard binderVariableRanges r##"\{x \in A, y \in B \mid P\}"## == #[(2, 3), (11, 12)]
+#guard occursInBinder r##"\{x \in A, y \in B \mid P\}"## ⟨0, 2, 3, 0⟩
+#guard occursInBinder r##"\{x \in A, y \in B \mid P\}"## ⟨0, 11, 12, 0⟩
+#guard !(occursInBinder r##"\{x \in A, y \in B \mid P\}"## ⟨0, 8, 9, 0⟩)
+#guard !(occursInBinder r##"\{x \in A, y \in B \mid P\}"## ⟨0, 17, 18, 0⟩)
+#guard binderVariableRanges r##"\{(x,y) \in S : P\}"## == #[(3, 4), (5, 6)]
+#guard occursInBinder r##"\{(x,y) \in S : P\}"## ⟨0, 3, 4, 0⟩
+#guard occursInBinder r##"\{(x,y) \in S : P\}"## ⟨0, 5, 6, 0⟩
+#guard !(occursInBinder r##"\{(x,y) \in S : P\}"## ⟨0, 12, 13, 0⟩)
+#guard binderVariableRanges r##"\{j \in \{1,2,3\}, j<h\}"## == #[(2, 3)]
+#guard occursInBinder r##"\{j \in \{1,2,3\}, j<h\}"## ⟨0, 2, 3, 0⟩
+#guard !(occursInBinder r##"\{j \in \{1,2,3\}, j<h\}"## ⟨0, 19, 20, 0⟩)
+#guard !(occursInBinder r##"\{j \in \{1,2,3\}, j<h\}"## ⟨0, 21, 22, 0⟩)
+#guard binderVariableRanges r##"\{x_i \in S, x_i < h\}"## == #[(2, 5)]
+#guard occursInBinder r##"\{x_i \in S, x_i < h\}"## ⟨0, 2, 3, 0⟩
+#guard occursInBinder r##"\{x_i \in S, x_i < h\}"## ⟨0, 2, 5, 0⟩
+#guard !(occursInBinder r##"\{x_i \in S, x_i < h\}"## ⟨0, 4, 5, 0⟩)
+#guard !(occursInBinder r##"\{x_i \in S, x_i < h\}"## ⟨0, 13, 16, 0⟩)
+#guard !(occursInBinder r##"\{x_i \in S, x_i < h\}"## ⟨0, 19, 20, 0⟩)
+#guard occursInBinder r##"\{x \in S \mid P(x)\}"## ⟨0, 2, 3, 0⟩
+#guard !(occursInBinder r##"\{x \in S \mid P(x)\}"## ⟨0, 8, 9, 0⟩)
+#guard occursInBinder r##"\{x \in S : P(x)\}"## ⟨0, 2, 3, 0⟩
+#guard !(occursInBinder r##"\{x \in S : P(x)\}"## ⟨0, 8, 9, 0⟩)
+#guard binderVariableRanges r##"\{\{x : P(x)\}\}"## == #[(4, 5)]
+#guard occursInBinder r##"\{\{x : P(x)\}\}"## ⟨0, 4, 5, 0⟩
+#guard binderVariableRanges r##"\{x,y\}"## == #[]
+#guard binderVariableRanges r##"\{0,1\}"## == #[]
+#guard binderVariableRanges r##"\{\{0,1\}\}"## == #[]
+#guard binderVariableRanges r##"\{x \in S\}"## == #[(2, 3)]
+
+end LinkedEquationSetBuilderChecks
+
+private def wrapMatches (line : String) (lineMatches : Array EquationMatch)
+    (wrap : EquationMatch → String → String) : String := Id.run do
+  let chars := line.toList.toArray
+  let mut cursor := 0
+  let mut output := ""
+  for matchInfo in lineMatches do
+    output := output ++ charsToString chars cursor matchInfo.start
+    let symbol := charsToString chars matchInfo.start matchInfo.stop
+    output := output ++ wrap matchInfo symbol
+    cursor := matchInfo.stop
+  output := output ++ charsToString chars cursor chars.size
+  return output
+
+private def parseEquation (resolver : Resolver) (contents : Array VersoBlock) :
+    DocElabM EquationData := do
+  let #[texBlock, bindingBlock] := contents.filter nonempty
+    | throwError "equation: expected two code blocks: TeX lines and symbol bindings"
+  let tex ← codeBlockText texBlock "TeX lines"
+  let equationKey ← currentEquationKey texBlock
+  let sectionTag? ← currentSectionTag?
+  let bindingsText ← codeBlockText bindingBlock "symbol bindings"
+  let lines := (splitEquationLines tex).toList
+  if lines.isEmpty then throwError "equation: TeX block has no display lines"
+  if Informal.MathLint.enabled (← getOptions) then
+    for line in lines do
+      if let some failure ← Informal.MathLint.lint? { mode := .display, source := line } then
+        throwError "equation: the TeX does not render under KaTeX: {failure.reason}\n{line}"
+  let mut bindings := []
+  for rawLine in bindingsText.splitOn "\n" do
+    let line := rawLine.trimAscii.copy
+    if !line.isEmpty then
+      let binding ← parseBinding resolver line
+      if bindings.any (·.key == binding.key) then
+        throwError s!"equation: duplicate binding key '{binding.key}'"
+      bindings := bindings ++ [binding]
+  if bindings.isEmpty then throwError "equation: binding block has no bindings"
+  let ranges ← match checkEquationBindings lines bindings with
+    | .ok ranges => pure ranges
+    | .error error => throwError s!"{error}"
+  if Informal.MathLint.enabled (← getOptions) then
+    for lineIndex in [:lines.length] do
+      let line := lines[lineIndex]!
+      let lineMatches := ranges.toArray.filter (·.lineIndex == lineIndex)
+      let wrappedLine := wrapMatches line lineMatches fun _ symbol => "{" ++ symbol ++ "}"
+      if let some failure ← Informal.MathLint.lint?
+          { mode := .display, source := wrappedLine } then
+        let mut culprit : Option (String × String) := none
+        let mut ambiguous := false
+        for matchInfo in lineMatches do
+          let candidateLine := wrapMatches line #[matchInfo] fun _ symbol =>
+            "{" ++ symbol ++ "}"
+          if let some candidateFailure ← Informal.MathLint.lint?
+              { mode := .display, source := candidateLine } then
+            let key := bindings[matchInfo.bindingIndex]!.key
+            if culprit.isSome then
+              ambiguous := true
+            else
+              culprit := some (key, candidateFailure.reason)
+        if ambiguous then
+          throwError s!"equation: line {lineIndex + 1} has a binding that splits a TeX construct: {failure.reason}\n{wrappedLine}"
+        else
+          match culprit with
+          | some (key, reason) =>
+            throwError s!"equation: binding '{key}' splits a TeX construct: {reason}\n{wrappedLine}"
+          | none =>
+            throwError s!"equation: line {lineIndex + 1} has a binding that splits a TeX construct: {failure.reason}\n{wrappedLine}"
+  return { equationKey, sectionTag?, lines, bindings, ranges }
+
+def symbolsDirective (resolver : Resolver) : DirectiveExpanderOf Unit
+  | _, contents => do
+    let #[bindingBlock] := contents.filter nonempty
+      | throwError "symbols: expected one code block of bindings"
+    let bindingsText ← codeBlockText bindingBlock "symbol bindings"
+    let mut bindings := []
+    for rawLine in bindingsText.splitOn "\n" do
+      let line := rawLine.trimAscii.copy
+      if !line.isEmpty then
+        let binding ← parseBinding resolver line
+        if bindings.any (·.key == binding.key) then
+          throwError s!"symbols: duplicate binding key '{binding.key}'"
+        if bindingHasSectionRef binding.target then
+          throwError s!"symbols: '{binding.key}' links a section with prose; link the declaration, or use eq <tag>"
+        match binding.target with
+        | .bound .. =>
+          throwError s!"symbols: '{binding.key}' is bound; a local kind needs an equation that introduces it"
+        | .index .. =>
+          throwError s!"symbols: '{binding.key}' is index; a local kind needs an equation that introduces it"
+        | .definition .. =>
+          throwError s!"symbols: '{binding.key}' is def; a local kind needs an equation that introduces it"
+        | _ => pure ()
+        bindings := bindings ++ [binding]
+    if bindings.isEmpty then throwError "symbols: binding block has no bindings"
+    registerBindings <| bindings.map fun binding =>
+      { key := binding.key, target := binding.target }
+    `(Verso.Doc.Block.concat #[])
+
+private def rewriteLine (line : String) (lineMatches : Array EquationMatch)
+    (equationId : String) : String :=
+  wrapMatches line lineMatches fun matchInfo symbol =>
+    let placeholder := s!"#smm-eq-{equationId}-{matchInfo.bindingIndex}"
+    "{\\href{" ++ placeholder ++ "}{" ++ symbol ++ "}}"
+
+private def linkedEquationJs : String := r##"
+(function () {
+  function render() {
+    if (!window.katex) return;
+    document.querySelectorAll(".smm-eq-line, .smm-eq-symbol, .smm-m").forEach(function (el) {
+      if (el.dataset.rendered === "true") return;
+      var tex = el.dataset.tex || el.textContent;
+      var targets = Array.from(el.querySelectorAll(".smm-eq-target"));
+      window.katex.render(tex, el, {
+        displayMode: el.classList.contains("smm-eq-line"),
+        throwOnError: false,
+        trust: function (ctx) {
+          return ctx.command === "\\href" && !/^[a-z]+:/i.test(ctx.url);
+        }
+      });
+      targets.forEach(function (target) { el.appendChild(target); });
+      el.dataset.rendered = "true";
+    });
+    document.querySelectorAll(".smm-eq, .smm-m").forEach(function (equation) {
+      equation.querySelectorAll('a[href^="#smm-eq-"]').forEach(function (link) {
+        var match = /^#smm-eq-(.*)-(\d+)$/.exec(link.getAttribute("href") || "");
+        if (!match) return;
+        var target = Array.from(equation.querySelectorAll(".smm-eq-target")).find(function (item) {
+          return item.dataset.eq === match[1] && item.dataset.k === match[2];
+        });
+        if (target) link.href = target.href;
+      });
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", render);
+  } else {
+    render();
+  }
+})();
+"##
+
+private def linkedEquationCss : String :=
+  ".smm-eq { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; }\n" ++
+  ".smm-eq-line { display: block; width: max-content; }\n" ++
+  ".smm-m { white-space: nowrap; }"
+
+def equationBindingDomain : Name := `LinkedEquations.equationBinding
+
+def equationSectionBindingDomain : Name :=
+  `LinkedEquations.equationSectionBinding
+
+private def equationSectionBindingKey (sectionTag key : String) : String :=
+  s!"{sectionTag}/{key}"
+
+private def noEquationForKey (sectionTag key : String) : String :=
+  s!"eq: no equation in section '{sectionTag}' binds '{key}'"
+
+private def inlineOneOfError (key : String) : String :=
+  s!"inline: '{key}' has several targets here; bind the one this sentence means"
+
+private def equationSectionBindingDataFrom? (sectionTag key : String)
+    (data? : Option Json) : Except String EquationSectionBindingData := do
+  let some data := data? | throw <| noEquationForKey sectionTag key
+  fromJson? data
+
+private def getEquationSectionBindingData (state : TraverseState)
+    (sectionTag key : String) : Except String EquationSectionBindingData := do
+  let domainKey := equationSectionBindingKey sectionTag key
+  match state.resolveDomainObject equationSectionBindingDomain domainKey with
+  | .error _ => throw <| noEquationForKey sectionTag key
+  | .ok _ => pure ()
+  let object? := state.getDomainObject? equationSectionBindingDomain domainKey
+  equationSectionBindingDataFrom? sectionTag key (object?.map (·.data))
+
+#guard
+  match getEquationSectionBindingData
+      (TraverseState.initialize ({} : HtmlAssets)) "missing-section" "x" with
+  | .error error => error == noEquationForKey "missing-section" "x"
+  | .ok _ => false
+
+private partial def resolveTargetHref (state : TraverseState) (target : Target) :
+    Except String String := do
+  match target with
+  | .domain domain key _ =>
+    return (← state.resolveDomainObject domain key).relativeLink
+  | .url href _ => pure href
+  | .equation sectionTag key _ =>
+    let data ← getEquationSectionBindingData state sectionTag key
+    match data.target with
+    | .bound _ | .index _ | .definition _ =>
+      let link ← state.resolveDomainObject equationBindingDomain
+        s!"{data.equationKey}:{data.bindingIndex}"
+      pure s!"{link.relativeLink}-{data.bindingIndex}"
+    | .target target => resolveTargetHref state target
+    | .oneOf targets =>
+      match targets.head? with
+      | some target => resolveTargetHref state target
+      | none => throw "equation: oneOf has no resolved alternatives"
+
+private partial def resolveInlineTargetHref (state : TraverseState) (inlineKey : String)
+    (target : Target) : Except String String := do
+  match target with
+  | .equation sectionTag key _ =>
+    let data ← getEquationSectionBindingData state sectionTag key
+    match data.target with
+    | .bound _ | .index _ | .definition _ =>
+      let link ← state.resolveDomainObject equationBindingDomain
+        s!"{data.equationKey}:{data.bindingIndex}"
+      pure s!"{link.relativeLink}-{data.bindingIndex}"
+    | .target target => resolveInlineTargetHref state inlineKey target
+    | .oneOf _ => throw <| inlineOneOfError inlineKey
+  | _ => resolveTargetHref state target
+
+#guard
+  inlineOneOfError "x" ==
+    "inline: 'x' has several targets here; bind the one this sentence means"
+
+#guard
+  let state := TraverseState.initialize ({} : HtmlAssets)
+  match resolveTargetHref state (.equation "symbols-self-eq" "x" "x") with
+  | .error error => error == noEquationForKey "symbols-self-eq" "x"
+  | .ok _ => false
+
+private def isEquationReference : BindingTarget → Bool
+  | .target (.equation ..) => true
+  | .oneOf targets => targets.any fun
+    | .equation .. => true
+    | _ => false
+  | _ => false
+
+block_extension Block.linkedEquation (equation : EquationData) where
+  data := toJson equation
+
+  traverse id data _contents := do
+    if let .ok equation := fromJson? (α := EquationData) data then
+      let path ← (·.path) <$> read
+      let _ ← Verso.Genre.Manual.externalTag id path s!"eq-{id}"
+      let bindings := equation.bindings.toArray
+      if let some sectionTag := equation.sectionTag? then
+        for index in [:bindings.size] do
+          let binding := bindings[index]!
+          if !isEquationReference binding.target then
+            let key := equationSectionBindingKey sectionTag binding.key
+            let bindingData : EquationSectionBindingData := {
+              equationKey := equation.equationKey
+              bindingIndex := index
+              target := binding.target
+            }
+            modify fun state =>
+              state.saveDomainObject equationSectionBindingDomain key id
+                |>.saveDomainObjectData equationSectionBindingDomain key (toJson bindingData)
+      for index in [:bindings.size] do
+        let binding := bindings[index]!
+        if binding.target matches .bound _ | .index _ | .definition _ then
+          modify fun state => state.saveDomainObject equationBindingDomain
+            s!"{equation.equationKey}:{index}" id
+    pure none
+
+  toTeX :=
+    open Verso.Output.TeX in
+    some <| fun _goI _goB _id data _blocks => do
+      match fromJson? (α := EquationData) data with
+      | .error error =>
+        IO.println s!"equation: error deserializing TeX data: {error}"
+        pure .empty
+      | .ok equation =>
+        pure <| .seq <| (equation.lines.map fun line => .raw ("\\[" ++ line ++ "\\]")).toArray
+
+  extraCss := [linkedEquationCss]
+  extraJs := [linkedEquationJs]
+
+  toHtml :=
+    open Verso.Doc.Html in
+    open Verso.Output.Html in
+    some <| fun _goI _goB id data _blocks => do
+      match fromJson? (α := EquationData) data with
+      | .error error =>
+        reportError s!"equation: error deserializing HTML data: {error}"
+        pure .empty
+      | .ok equation => do
+        let st : TraverseState ← HtmlT.state
+        let baseId := (st.resolveId id).map (·.htmlId.toString) |>.getD s!"eq-{id}"
+        let bindings := equation.bindings.toArray
+        let resolveTargetHref' := fun target => do
+          match resolveTargetHref st target with
+          | .ok href => pure href
+          | .error error =>
+            reportError s!"equation: {error}"
+            pure "#"
+        let mut hrefs := #[]
+        let mut alternativeHrefs : Array (Array String) := #[]
+        for index in [:bindings.size] do
+          let href ← match bindings[index]!.target with
+            | .target target =>
+              alternativeHrefs := alternativeHrefs.push #[]
+              resolveTargetHref' target
+            | .oneOf targets => do
+              let resolved ← targets.toArray.mapM resolveTargetHref'
+              if resolved.isEmpty then
+                reportError "equation: oneOf has no resolved alternatives"
+                alternativeHrefs := alternativeHrefs.push #[]
+                pure "#"
+              else
+                alternativeHrefs := alternativeHrefs.push resolved
+                pure resolved[0]!
+            | .bound _ | .index _ | .definition _ =>
+              alternativeHrefs := alternativeHrefs.push #[]
+              match st.resolveId id with
+              | none =>
+                reportError "equation: no link target for local symbol"
+                pure "#"
+              | some link =>
+                let pagePath := (link.relativeLink.splitOn "#").head!
+                pure s!"{pagePath}#{baseId}-{index}"
+          hrefs := hrefs.push href
+        let mut children : Array Html := #[]
+        for lineIndex in [:equation.lines.length] do
+          let lineMatches := equation.ranges.toArray.filter (·.lineIndex == lineIndex)
+          let line := equation.lines[lineIndex]!
+          let linkedLine := rewriteLine line lineMatches baseId
+          children := children.push <| .element "span"
+            #[("class", "smm-eq-line"), ("data-symbol-links", toString lineMatches.size),
+              ("data-tex", linkedLine)]
+            (.text line)
+        for index in [:bindings.size] do
+          children := children.push <| .element "a"
+            #[("class", "smm-eq-target"), ("data-eq", baseId), ("data-k", toString index),
+              ("href", hrefs[index]!), ("hidden", "hidden")]
+            (.text "")
+        let mut whereRows : Array Html := #[]
+        for bindingIndex in [:bindings.size] do
+          let binding := bindings[bindingIndex]!
+          let symbol : Html := .element "span" #[("class", "smm-eq-symbol")] (.text binding.key)
+          let (label, attrs) ← match binding.target with
+            | .target (.domain _ _ description) =>
+              pure (.element "a" #[("href", hrefs[bindingIndex]!)] (.text description), #[])
+            | .target (.url _ name) =>
+              pure (.element "a" #[("href", hrefs[bindingIndex]!)]
+                (.element "code" #[] (.text name)), #[])
+            | .target (.equation _ _ name) =>
+              pure (.element "a" #[("href", hrefs[bindingIndex]!)]
+                (.element "code" #[] (.text name)), #[])
+            | .oneOf targets => do
+              let mut alternatives : Array Html := #[.text "one of "]
+              for alternativeIndex in [:targets.length] do
+                if alternativeIndex > 0 then alternatives := alternatives.push (.text ", ")
+                let target := targets[alternativeIndex]!
+                let label : Html := match target with
+                  | .domain _ _ description => .text description
+                  | .url _ name => .element "code" #[] (.text name)
+                  | .equation _ _ name => .element "code" #[] (.text name)
+                alternatives := alternatives.push <| .element "a"
+                  #[("href", alternativeHrefs[bindingIndex]![alternativeIndex]!)] label
+              pure (.seq alternatives, #[])
+            | .bound description | .index description | .definition description =>
+              pure (.text description, #[("id", s!"{baseId}-{bindingIndex}")])
+          whereRows := whereRows.push <| .element "li" attrs
+            (.seq #[symbol, .text " — ", label])
+        children := children.push <| .element "ul" #[("class", "smm-eq-where")] (.seq whereRows)
+        pure <| .element "div" (#[("class", "smm-eq")] ++ st.htmlId id) (.seq children)
+
+inline_extension Inline.linkedMath (math : InlineMathData) where
+  data := toJson math
+  extraCss := [linkedEquationCss]
+  extraJs := [linkedEquationJs]
+  traverse _id _data _contents := pure none
+  toTeX :=
+    open Verso.Output.TeX in
+    some <| fun _go _id data _contents => do
+      match fromJson? (α := InlineMathData) data with
+      | .ok math => pure <| .raw s!"\\({math.source}\\)"
+      | .error error =>
+        IO.println s!"inline math: error deserializing TeX data: {error}"
+        pure .empty
+  toHtml :=
+    open Verso.Doc.Html in
+    open Verso.Output.Html in
+    some <| fun _go id data _contents => do
+      match fromJson? (α := InlineMathData) data with
+      | .error error =>
+        reportError s!"inline math: error deserializing HTML data: {error}"
+        pure .empty
+      | .ok math => do
+        let st : TraverseState ← HtmlT.state
+        let placeholderId := s!"inline-{id}"
+        let resolveTarget := fun key target => do
+          match resolveInlineTargetHref st key target with
+          | .ok href => pure href
+          | .error error =>
+            reportError error
+            pure "#"
+        let used := math.ranges.foldl (fun indices matchInfo =>
+          if indices.contains matchInfo.bindingIndex then indices
+          else indices.push matchInfo.bindingIndex) #[]
+        let mut hrefs := Array.replicate math.bindings.length "#"
+        for index in used do
+          let binding := math.bindings[index]!
+          let href ← match binding.target with
+            | .bound _ | .index _ | .definition _ =>
+              match binding.origin? with
+              | none =>
+                reportError s!"inline math: no equation target for local symbol '{binding.key}'"
+                pure "#"
+              | some origin =>
+                match st.resolveDomainObject equationBindingDomain
+                    s!"{origin.equationKey}:{origin.bindingIndex}" with
+                | .ok link => pure s!"{link.relativeLink}-{origin.bindingIndex}"
+                | .error error =>
+                  reportError s!"inline math: no equation row for '{binding.key}': {error}"
+                  pure "#"
+            | .target target => resolveTarget binding.key target
+            | .oneOf _ =>
+              reportError (inlineOneOfError binding.key)
+              pure "#"
+          hrefs := hrefs.set! index href
+        let linked := rewriteLine math.source math.ranges.toArray placeholderId
+        let anchors := used.map fun index =>
+          Html.element "a"
+            #[("class", "smm-eq-target"), ("data-eq", placeholderId),
+              ("data-k", toString index), ("href", hrefs[index]!), ("hidden", "hidden")]
+            (.text "")
+        pure <| .element "span"
+          #[("class", "smm-m"), ("data-tex", linked),
+            ("data-symbol-links", toString math.ranges.length)]
+          (.seq (#[Html.text math.source] ++ anchors))
+
+def inlineMathRole : RoleExpanderOf Unit
+  | (), inlines => do
+    let #[inline] := inlines
+      | throwError "inline math: expected one code span"
+    let some (.code code) := InlineView.of inline
+      | throwErrorAt inline "inline math: expected TeX in a code span"
+    let source := code.getVersoCode
+    let tokens := tokenize source
+    if tokens.isEmpty then throwError "no symbols; use $`…``"
+    let bindings ← visibleBindings
+    let equationBindings := bindings.map fun binding =>
+      { key := binding.key, target := binding.target : EquationBinding }
+    let ranges ← match matchInlineSymbolsE source equationBindings.toList with
+      | .ok ranges => pure ranges
+      | .error error => throwError error
+    for matchInfo in ranges do
+      let binding := equationBindings[matchInfo.bindingIndex]!
+      if let .oneOf _ := binding.target then
+        throwError s!"inline: '{binding.key}' has several targets here; bind the one this sentence means"
+    if Informal.MathLint.enabled (← getOptions) then
+      if let some failure ← Informal.MathLint.lint? { mode := .inline, source } then
+        throwError s!"inline math: the TeX does not render under KaTeX: {failure.reason}\n{source}"
+      let linked := wrapMatches source ranges.toArray
+        (fun matchInfo symbol =>
+          "{\\href{#smm-eq-inline-" ++ toString matchInfo.bindingIndex ++ "}{" ++ symbol ++ "}}")
+      if let some failure ← Informal.MathLint.lint? { mode := .inline, source := linked } then
+        throwError s!"inline math: linked TeX does not render under KaTeX: {failure.reason}\n{linked}"
+    let data : InlineMathData := { source, bindings := bindings.toList, ranges }
+    `(Verso.Doc.Inline.other
+      (LinkedEquations.Inline.linkedMath $(quote data)) #[])
+
+/-! ## Defining lines
+
+A display line defines a symbol when that symbol stands alone left of the line's first
+top-level `=`, optionally indexed (`x[t] =`) or in a parenthesized tuple (`(a, b) =`). -/
+
+/-- The tag of the section an equation is written in. -/
+structure SectionTag where
+  tag : String
+deriving Inhabited, BEq, Repr
+
+/-- How one display line reads. -/
+inductive LineReading where
+  /-- The line defines `defined` from the symbols in `uses`. -/
+  | defines (defined : List EquationBinding) (uses : List EquationBinding)
+  /-- The line states a relation between `mentions` and defines nothing. -/
+  | states (mentions : List EquationBinding)
+deriving Inhabited, BEq
+
+def LineReading.defined : LineReading → List EquationBinding
+  | .defines defined _ => defined
+  | .states _ => []
+
+def LineReading.symbols : LineReading → List EquationBinding
+  | .defines defined uses => defined ++ uses
+  | .states mentions => mentions
+
+/-- Every `:::equation` of the book, in elaboration order within a module. -/
+initialize equationRegistry : SimplePersistentEnvExtension EquationData (Array EquationData) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := fun state entry => state.push entry
+    addImportedFn := fun imports => imports.foldl (· ++ ·) #[]
+  }
+
+private def firstTopLevelEquals (chars : Array Char) : Option Nat := Id.run do
+  let mut depth := 0
+  let mut index := 0
+  while index < chars.size do
+    let char := chars[index]!
+    if char == '\\' then
+      index := index + 2
+    else
+      if char == '=' && depth == 0 then return some index
+      if char == '{' || char == '(' || char == '[' then depth := depth + 1
+      else if char == '}' || char == ')' || char == ']' then depth := depth - min depth 1
+      index := index + 1
+  return none
+
+/-- The `[...]` index written directly after a symbol, if any. -/
+private def indexTextAfter (chars : Array Char) (stop : Nat) : Option String := Id.run do
+  if chars[stop]? != some '[' then return none
+  let mut depth := 1
+  let mut index := stop + 1
+  let mut text := ""
+  while index < chars.size && depth > 0 do
+    let char := chars[index]!
+    if char == '[' then depth := depth + 1
+    else if char == ']' then depth := depth - 1
+    if depth > 0 then text := text.push char
+    index := index + 1
+  return some text
+
+/-- Whether the left side holds only its symbols, their indices, bound arguments, and tuple
+punctuation. `defined` are the defined occurrences and `quantified` the bound-variable ones. -/
+private def leftSideIsBare (chars : Array Char) (equals : Nat)
+    (defined quantified : Array EquationMatch) : Bool := Id.run do
+  let mut index := 0
+  let mut opened := false
+  let mut seenSymbol := false
+  while index < equals do
+    let char := chars[index]!
+    if let some matchInfo := defined.find? (·.start == index) then
+      seenSymbol := true
+      index := matchInfo.stop
+    else if let some matchInfo := quantified.find? (·.start == index) then
+      index := matchInfo.stop
+    else if char == '[' then
+      let mut depth := 1
+      index := index + 1
+      while index < equals && depth > 0 do
+        if chars[index]! == '[' then depth := depth + 1
+        else if chars[index]! == ']' then depth := depth - 1
+        index := index + 1
+    else if char == '_' then
+      index := max (index + 1) (texArgumentEnd chars (skipTeXSpaces chars (index + 1)))
+    else if startsAt chars index "\\forall" then
+      index := index + "\\forall".length
+    else if startsAt chars index "\\qquad" then
+      index := index + "\\qquad".length
+    else if startsAt chars index "\\quad" then
+      index := index + "\\quad".length
+    else if startsAt chars index "\\begin{aligned}" then
+      index := index + "\\begin{aligned}".length
+    else if char == '\\' && (chars[index + 1]?).any (fun next => ",;:! ".contains next) then
+      index := index + 2
+    else if char == '(' then
+      if seenSymbol then
+        -- The argument list of a defined function holds bound variables only.
+        index := index + 1
+        while index < equals && chars[index]! != ')' do
+          if let some matchInfo := quantified.find? (·.start == index) then
+            index := matchInfo.stop
+          else if chars[index]! == ' ' || chars[index]! == ',' then
+            index := index + 1
+          else
+            return false
+      else
+        opened := true
+        index := index + 1
+    else if char == ' ' || char == '\t' || char == '\n' || char == '&' ||
+        char == ')' || char == ',' then
+      index := index + 1
+    else
+      return false
+  return defined.size == 1 || opened
+
+/-- Whether occurrences of one symbol on a left side are told apart by distinct indices. -/
+private def occurrencesAreDistinct (chars : Array Char) (defined : Array EquationMatch) :
+    Bool :=
+  defined.all fun matchInfo =>
+    let sameSymbol := defined.filter (·.bindingIndex == matchInfo.bindingIndex)
+    sameSymbol.size == 1 ||
+      (indexTextAfter chars matchInfo.stop).isSome &&
+        (sameSymbol.filter fun other =>
+          indexTextAfter chars other.stop == indexTextAfter chars matchInfo.stop).size == 1
+
+private def readLine (bindings : Array EquationBinding) (line : String)
+    (lineMatches : Array EquationMatch) : LineReading := Id.run do
+  let chars := line.toList.toArray
+  let bindingsOf := fun (selected : Array EquationMatch) =>
+    (selected.foldl (fun indices matchInfo =>
+      if indices.contains matchInfo.bindingIndex then indices
+      else indices.push matchInfo.bindingIndex) #[]).toList.filterMap (bindings[·]?)
+  let isQuantified := fun (matchInfo : EquationMatch) =>
+    match bindings[matchInfo.bindingIndex]? with
+    | some { target := .bound _, .. } => true
+    | _ => false
+  let mentions := bindingsOf lineMatches
+  let some equals := firstTopLevelEquals chars | return .states mentions
+  let leftMatches := lineMatches.filter (·.stop ≤ equals)
+  let quantified := leftMatches.filter isQuantified
+  let definedMatches := leftMatches.filter fun matchInfo =>
+    !isQuantified matchInfo && !occursInArrayOrSubscript line matchInfo
+  let defined := bindingsOf definedMatches
+  if defined.isEmpty || !occurrencesAreDistinct chars definedMatches ||
+      !leftSideIsBare chars equals definedMatches quantified then
+    return .states mentions
+  let isDefined := fun (matchInfo : EquationMatch) =>
+    definedMatches.any (·.bindingIndex == matchInfo.bindingIndex)
+  let boundHere := lineMatches.filter fun matchInfo =>
+    isDefined matchInfo && occursInBinder line matchInfo
+  let useMatches := lineMatches.filter fun matchInfo =>
+    !definedMatches.contains matchInfo &&
+      !boundHere.any (·.bindingIndex == matchInfo.bindingIndex)
+  return .defines defined (bindingsOf useMatches)
+
+/-- The reading of each display line of an equation, in order. -/
+def readLines (equation : EquationData) : List LineReading :=
+  (List.range equation.lines.length).map fun lineIndex =>
+    readLine equation.bindings.toArray equation.lines[lineIndex]!
+      (equation.ranges.toArray.filter (·.lineIndex == lineIndex))
+
+/-- The readings of every equation registered in a section, in order. -/
+def sectionReadings (env : Environment) (sectionTag : SectionTag) : List LineReading :=
+  ((equationRegistry.getState env).filter (·.sectionTag? == some sectionTag.tag)).toList.flatMap
+    readLines
+
+/-- Reads a TeX block against its bindings as the `:::equation` directive does. -/
+def readEquation (tex : String) (bindings : List EquationBinding) :
+    Except String (List LineReading) := do
+  let lines := (splitEquationLines tex).toList
+  let ranges ← checkEquationBindings lines bindings
+  return readLines { equationKey := "", lines, bindings, ranges }
+
+def equationDirective (resolver : Resolver) : DirectiveExpanderOf Unit
+  | _, contents => do
+    let equation ← parseEquation resolver contents
+    let bindings := equation.bindings.toArray
+    let scopeBindings : List ScopeBinding := (List.range bindings.size).map fun index =>
+      let binding := bindings[index]!
+      let localBinding := match binding.target with
+        | .bound .. | .index .. | .definition .. => true
+        | _ => false
+      {
+        key := binding.key
+        target := binding.target
+        origin? := if localBinding then
+          some ⟨equation.equationKey, index⟩
+        else none
+      }
+    registerBindings scopeBindings
+    modifyEnv fun env => equationRegistry.addEntry env equation
+    `(Verso.Doc.Block.other
+      (LinkedEquations.Block.linkedEquation
+        $(quote equation)) #[])
+
+private def hasSymbolToken (tex : String) : Bool :=
+  !(tokenize tex).isEmpty
+
+abbrev TechnicalPart :=
+  Lean.Doc.Part Verso.Genre.Manual.Inline Verso.Genre.Manual.Block
+    Verso.Genre.Manual.PartMetadata
+
+structure PlainMathExemption where
+  chapter : String
+  tex : String
+deriving Inhabited, Repr, BEq
+
+private def isExemptPlainMath (exemptions : Array PlainMathExemption)
+    (chapter tex : String) : Bool :=
+  exemptions.any fun exemption =>
+    exemption.chapter == chapter && exemption.tex == tex
+
+private partial def auditInlineMath (chapterLabel sectionLabel : String)
+    (exemptions : Array PlainMathExemption)
+    (inline : Lean.Doc.Inline Verso.Genre.Manual.Inline) : Array String := Id.run do
+  let mut result := #[]
+  let mut sources := #[]
+  match inline with
+  | .math .inline source => sources := sources.push source
+  | .other extension contents =>
+    if extension.name == ``Informal.Math.Inline.bpMath then
+      if let .ok math := fromJson? (α := Informal.Math.BpMathData) extension.data then
+        if math.mode == .inline then sources := sources.push math.source
+    for child in contents do
+      result := result ++ auditInlineMath chapterLabel sectionLabel exemptions child
+  | .emph contents | .bold contents | .concat contents | .link contents _ |
+    .footnote _ contents =>
+    for child in contents do
+      result := result ++ auditInlineMath chapterLabel sectionLabel exemptions child
+  | _ => pure ()
+  for source in sources do
+    if hasSymbolToken source && !isExemptPlainMath exemptions chapterLabel source then
+      result := result.push s!"{sectionLabel}: `{source}`"
+  pure result
+
+private partial def auditBlockMath (chapterLabel sectionLabel : String)
+    (exemptions : Array PlainMathExemption)
+    (block : Lean.Doc.Block Verso.Genre.Manual.Inline Verso.Genre.Manual.Block) :
+    Array String := Id.run do
+  let mut result := #[]
+  match block with
+  | .para contents =>
+    for inline in contents do
+      result := result ++ auditInlineMath chapterLabel sectionLabel exemptions inline
+  | .ul items | .ol _ items =>
+    for item in items do
+      for child in item.contents do
+        result := result ++ auditBlockMath chapterLabel sectionLabel exemptions child
+  | .dl items =>
+    for item in items do
+      for inline in item.term do
+        result := result ++ auditInlineMath chapterLabel sectionLabel exemptions inline
+      for child in item.desc do
+        result := result ++ auditBlockMath chapterLabel sectionLabel exemptions child
+  | .blockquote blocks | .concat blocks | .other _ blocks =>
+    for child in blocks do
+      result := result ++ auditBlockMath chapterLabel sectionLabel exemptions child
+  | .code _ => pure ()
+  pure result
+
+private partial def auditPartMath (chapterLabel parent : String)
+    (exemptions : Array PlainMathExemption) (part : TechnicalPart) :
+    Array String := Id.run do
+  let sectionLabel := if parent.isEmpty then part.titleString else s!"{parent} > {part.titleString}"
+  let chapterLabel := if chapterLabel.isEmpty then part.titleString else chapterLabel
+  let mut result := #[]
+  for inline in part.title do
+    result := result ++ auditInlineMath chapterLabel sectionLabel exemptions inline
+  for block in part.content do
+    result := result ++ auditBlockMath chapterLabel sectionLabel exemptions block
+  for child in part.subParts do
+    let childChapter := if parent.isEmpty && chapterLabel == part.titleString then
+      child.titleString else chapterLabel
+    result := result ++ auditPartMath childChapter sectionLabel exemptions child
+  pure result
+
+/-- Lists symbol-bearing inline math that should use the linked `{m}` role. -/
+def auditPlainMath (part : TechnicalPart)
+    (exemptions : Array PlainMathExemption := #[]) : Array String :=
+  auditPartMath "" "" exemptions part
+
+#guard (auditPlainMath
+  { title := #[], titleString := "audit test", metadata := none,
+    content := #[.para #[.math .inline "40°", .math .inline "10^{-2}",
+      .math .inline "x"]], subParts := #[] }) == #["audit test: `x`"]
+
+end LinkedEquations

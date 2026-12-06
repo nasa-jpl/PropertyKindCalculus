@@ -176,6 +176,10 @@ jobs:
           lake build
           lake build Examples
 
+      - name: Build the linked-equations package
+        working-directory: linked-equations
+        run: lake build
+
       # -------------------------------------------------------
       # Phase 1b: Build every library and executable the package declares.
       # -------------------------------------------------------
