@@ -12,6 +12,9 @@ targets include `plane`, `api`, `kind`, and `ref`; local targets include `bound`
 where-list, but inline math rejects it with the diagnostic
 `inline: '<key>' has several targets here; bind the one this sentence means`.
 
+Literal Greek letters in U+0370–U+03FF and U+1F00–U+1FFF are symbols and must be bound by their
+literal character.
+
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, set builder,
 or `\forall`; `index` only when every occurrence is inside `[...]` or a subscript; and `def` only
 when a line defines the symbol with `=`. A symbol must link to a checked target, not an unchecked

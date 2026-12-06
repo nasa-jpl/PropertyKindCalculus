@@ -172,6 +172,9 @@ private def greekCommands : List String :=
 private def isAsciiLetter (c : Char) : Bool :=
   ('a' ≤ c && c ≤ 'z') || ('A' ≤ c && c ≤ 'Z')
 
+private def isGreekLetter (c : Char) : Bool :=
+  (0x0370 ≤ c.val && c.val ≤ 0x03FF) || (0x1F00 ≤ c.val && c.val ≤ 0x1FFF)
+
 private def isAsciiDigit (c : Char) : Bool :=
   '0' ≤ c && c ≤ '9'
 
@@ -232,7 +235,7 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
           i := commandEnd
         else
           i := commandEnd
-    else if isAsciiLetter chars[i]! then
+    else if isAsciiLetter chars[i]! || isGreekLetter chars[i]! then
       tokens := tokens.push
         { value := charsToString chars i (i + 1), start := i, stop := i + 1 }
       i := i + 1
@@ -1087,6 +1090,9 @@ private def windowAverageSetBuilder :=
    ("t", .index "time index"),
    (r##"\mathtt{sm\_acquisitions}"##, testEquationTarget)]
   "is bound but no"
+
+#guard equationCheckFailsWith "x=α" [("x", testEquationTarget)] "unbound symbol 'α'"
+#guard equationCheckSucceeds "x=α" [("x", testEquationTarget), ("α", testEquationTarget)]
 
 private def decoratedSetBuilder := r##"A=\{x_i \in S : x_i > 0\}"##
 
@@ -1957,6 +1963,7 @@ def auditPlainMath (part : TechnicalPart)
 #guard (auditPlainMath
   { title := #[], titleString := "audit test", metadata := none,
     content := #[.para #[.math .inline "40°", .math .inline "10^{-2}",
-      .math .inline "x"]], subParts := #[] }) == #["audit test: `x`"]
+      .math .inline "x", .math .inline "α"]], subParts := #[] }) ==
+    #["audit test: `x`", "audit test: `α`"]
 
 end LinkedEquations
