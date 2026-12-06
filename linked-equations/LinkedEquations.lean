@@ -397,16 +397,20 @@ private def binderSegmentEnd (chars : Array Char) (start stop : Nat) : Nat := Id
   let mut depth := 0
   let mut index := start
   while index < stop do
+    let commandRelation (command : String) : Bool :=
+      startsAt chars index command &&
+        !(index + command.toList.length < stop &&
+          isAsciiLetter chars[index + command.toList.length]!)
     if chars[index]! == '{' then
       depth := depth + 1
     else if chars[index]! == '}' && depth > 0 then
       depth := depth - 1
     else if depth == 0 &&
         (chars[index]! == ':' || chars[index]! == '=' ||
+          chars[index]! == '<' || chars[index]! == '>' ||
           (startsAt chars index "\\mid" &&
             !(index + 4 < stop && isAsciiLetter chars[index + 4]!)) ||
-          (startsAt chars index "\\in" &&
-            !(index + 3 < stop && isAsciiLetter chars[index + 3]!))) then
+          ["\\leq", "\\le", "\\geq", "\\ge", "\\in"].any commandRelation) then
       return index
     index := index + 1
   return stop
@@ -658,8 +662,11 @@ private def setBuilderVariableRanges (chars : Array Char) (start stop : Nat) :
 private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run do
   let chars := line.toList.toArray
   let mut ranges := #[]
-  let operators := ["\\sum", "\\prod", "\\min", "\\max",
-    "\\operatorname{arg\\,min}", "\\operatorname*{arg\\,min}", "\\argmin"]
+  let operators := ["\\sum", "\\prod", "\\min", "\\max", "\\bigcup", "\\bigcap",
+    "\\bigvee", "\\bigwedge", "\\operatorname{arg\\,min}", "\\operatorname*{arg\\,min}",
+    "\\operatorname{arg\\,max}", "\\operatorname*{arg\\,max}", "\\operatorname{argmin}",
+    "\\operatorname*{argmin}", "\\operatorname{argmax}", "\\operatorname*{argmax}",
+    "\\argmin", "\\argmax"]
   for operator in operators do
     let markerSize := operator.toList.length
     let mut index := 0
@@ -1143,6 +1150,30 @@ private def accentCommandNames :=
 
 #guard equationCheckFailsWith "x=1" [("\\hat{x}", testEquationTarget)] "matches no symbol"
 #guard equationCheckFailsWith "\\hat x=1" [("x", testEquationTarget)] "unbound symbol '\\hat{x}'"
+
+private def sumBoundTex (limits : String) := s!"\\sum_{{{limits}}} i"
+
+#guard equationCheckFailsWith (sumBoundTex "i\\le n")
+  [("i", .bound "sum index"), ("n", .bound "free upper limit")] "is bound but no"
+#guard equationCheckSucceeds (sumBoundTex "i\\le n")
+  [("i", .bound "sum index"), ("n", testEquationTarget)]
+#guard equationCheckFailsWith (sumBoundTex "i<n")
+  [("i", .bound "sum index"), ("n", .bound "free upper limit")] "is bound but no"
+#guard equationCheckSucceeds (sumBoundTex "i<n")
+  [("i", .bound "sum index"), ("n", testEquationTarget)]
+#guard equationCheckFailsWith (sumBoundTex "i=1}^{n")
+  [("i", .bound "sum index"), ("n", .bound "free upper limit")] "is bound but no"
+#guard equationCheckSucceeds (sumBoundTex "i=1}^{n")
+  [("i", .bound "sum index"), ("n", testEquationTarget)]
+
+private def otherBinderOperators :=
+  ["\\prod", "\\min", "\\max", "\\operatorname{arg\\,min}",
+    "\\operatorname*{arg\\,min}", "\\operatorname{arg\\,max}",
+    "\\operatorname*{arg\\,max}", "\\argmin", "\\argmax", "\\bigcup"]
+
+#guard otherBinderOperators.all fun operator =>
+  equationCheckFailsWith (s!"{operator}_{{i\\le n}} i")
+    [("i", .bound "operator index"), ("n", .bound "free upper limit")] "is bound but no"
 
 private def decoratedSetBuilder := r##"A=\{x_i \in S : x_i > 0\}"##
 
