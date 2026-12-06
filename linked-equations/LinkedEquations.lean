@@ -300,7 +300,32 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
       i := i + 1
   return tokens
 
+private def canonicalSymbolKey (key : String) : String := Id.run do
+  let chars := key.toList.toArray
+  let tokens := tokenize key
+  let mut cursor := 0
+  let mut result := ""
+  for token in tokens do
+    result := result ++ charsToString chars cursor token.start ++ token.value
+    cursor := token.stop
+  return result ++ charsToString chars cursor chars.size
+
+private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBinding) :
+    Array ScopeBinding := Id.run do
+  let binding := { binding with key := canonicalSymbolKey binding.key }
+  let mut visible := visible
+  let mut existing? := none
+  for index in [:visible.size] do
+    if canonicalSymbolKey visible[index]!.key == binding.key then
+      existing? := some index
+  if let some index := existing? then
+    visible := visible.set! index binding
+  else
+    visible := visible.push binding
+  return visible
+
 private def keyPatternE (key : String) : Except String KeyPattern := do
+  let key := canonicalSymbolKey key
   let tokens := tokenize key
   if tokens.isEmpty then
     throw s!"equation: binding key '{key}' contains no identifier"
@@ -329,6 +354,13 @@ private def matchPattern (chars : Array Char) (tokens : Array SymbolToken)
     if stop > chars.size then none
     if charsToString chars last.stop stop != pattern.suffix then none
     some stop
+
+private def matchSymbolKeyAt? (key : String) (chars : Array Char) (start stop : Nat) :
+    Option Nat := do
+  let pattern ← (keyPatternE key).toOption
+  let offsetTokens := (tokenize (charsToString chars start stop)).map fun token =>
+    { token with start := token.start + start, stop := token.stop + start }
+  matchPattern chars offsetTokens 0 pattern
 
 private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
     (bindings : List EquationBinding) : Except String (List EquationMatch) := do
@@ -870,8 +902,7 @@ private def tupleMembers (chars : Array Char) (start stop : Nat) :
 private def tupleMemberStartsDefinition (key : String) (chars : Array Char)
     (start stop : Nat) : Bool := Id.run do
   let memberStart := skipDefinitionSpacing chars start
-  if !startsAt chars memberStart key then return false
-  let keyEnd := memberStart + key.toList.length
+  let some keyEnd := matchSymbolKeyAt? key chars memberStart stop | return false
   return skipDefinitionIndices chars keyEnd stop == stop
 
 private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
@@ -883,8 +914,7 @@ private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : N
     if !startsAt chars equalsStart "=" then return false
     return (tupleMembers chars rowStart tupleStop).any fun (start, stop) =>
       tupleMemberStartsDefinition key chars start stop
-  if !startsAt chars rowStart key then return false
-  let keyEnd := rowStart + key.toList.length
+  let some keyEnd := matchSymbolKeyAt? key chars rowStart chars.size | return false
   let equalsStart := skipDefinitionIndices chars keyEnd chars.size
   return startsAt chars equalsStart "="
 
@@ -1018,7 +1048,7 @@ private def parseBinding (resolver : Resolver) (line : String) : DocElabM Equati
   let parts := line.splitOn " = "
   if parts.length < 2 then
     throwError s!"equation: malformed binding '{line}'; expected '<symbol> = <kind> <args>'"
-  let key := parts[0]!.trimAscii.copy
+  let key := canonicalSymbolKey parts[0]!.trimAscii.copy
   let rhs := String.intercalate " = " (parts.drop 1) |>.trimAscii.copy
   if key.isEmpty then throwError "equation: binding has an empty symbol key"
   let words := (rhs.splitOn " ").filter fun word => !word.isEmpty
@@ -1133,14 +1163,7 @@ private def visibleBindings : DocElabM (Array ScopeBinding) := do
     for registration in registrations do
       if registration.frameKey == key then
         for binding in registration.bindings do
-          let mut existing? := none
-          for index in [:result.size] do
-            if result[index]!.key == binding.key then
-              existing? := some index
-          if let some index := existing? then
-            result := result.set! index binding
-          else
-            result := result.push binding
+          result := addVisibleBinding result binding
   pure result
 
 /-- Indent a line, or end the previous one with `=`, to continue the same display. -/
@@ -1228,6 +1251,30 @@ private def equationCheckFailsWith (tex : String) (bindings : List (String × Bi
 
 private def testEquationTarget : BindingTarget := .target (.url "#" "t")
 
+private def matchedVisibleTarget? (visible : Array ScopeBinding) (source : String)
+    (inline : Bool) : Option BindingTarget := do
+  let bindings := visible.toList.map fun binding =>
+    { key := binding.key, target := binding.target : EquationBinding }
+  let matches ← if inline then (matchInlineSymbolsE source bindings).toOption
+    else (matchSymbolsE [source] bindings).toOption
+  let matchInfo ← matches.head?
+  (bindings[matchInfo.bindingIndex]?).map (·.target)
+
+#guard
+  let parent : ScopeBinding := {
+    key := r##"\hat{x}"##
+    target := .target (.url "parent" "parent")
+  }
+  let child : ScopeBinding := {
+    key := r##"\hat x"##
+    target := .target (.url "child" "child")
+  }
+  let visible := addVisibleBinding (addVisibleBinding #[] parent) child
+  visible.size == 1 &&
+    visible[0]!.key == r##"\hat{x}"## &&
+    matchedVisibleTarget? visible r##"\hat x"## true == some child.target &&
+    matchedVisibleTarget? visible r##"\hat x"## false == some child.target
+
 private def windowAverageSetBuilder :=
   r##"V_t=\{j : -h\le j\le h,\ \mathtt{sm\_acquisitions}[t+j]\text{ is not NaN}\}"##
 
@@ -1255,10 +1302,13 @@ private def accentCommandNames :=
 
 #guard accentCommandNames.all fun command =>
   equationCheckSucceeds (command ++ " x = 1") [(command ++ "{x}", testEquationTarget)] &&
-  equationCheckSucceeds (command ++ "{x} = 1") [(command ++ " x", testEquationTarget)]
+  equationCheckSucceeds (command ++ "{x} = 1") [(command ++ " x", testEquationTarget)] &&
+  canonicalSymbolKey (command ++ " x") == canonicalSymbolKey (command ++ "{x}")
 
 #guard equationCheckFailsWith "x=1" [("\\hat{x}", testEquationTarget)] "unbound symbol 'x'"
 #guard equationCheckFailsWith "\\hat x=1" [("x", testEquationTarget)] "unbound symbol '\\hat{x}'"
+#guard equationCheckSucceeds "\\hat x=1"
+  [("\\hat{x}", .definition "accented symbol")]
 
 private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
 
@@ -1585,7 +1635,7 @@ def equationSectionBindingDomain : Name :=
   `LinkedEquations.equationSectionBinding
 
 private def equationSectionBindingKey (sectionTag key : String) : String :=
-  s!"{sectionTag}/{key}"
+  s!"{sectionTag}/{canonicalSymbolKey key}"
 
 private def noEquationForKey (sectionTag key : String) : String :=
   s!"eq: no equation in section '{sectionTag}' binds '{key}'"
@@ -1612,6 +1662,22 @@ private def getEquationSectionBindingData (state : TraverseState)
       (TraverseState.initialize ({} : HtmlAssets)) "missing-section" "x" with
   | .error error => error == noEquationForKey "missing-section" "x"
   | .ok _ => false
+
+#guard
+  let sectionTag := "accent-reference"
+  let data : EquationSectionBindingData := {
+    equationKey := "accent-equation"
+    bindingIndex := 0
+    target := .definition "accented symbol"
+  }
+  let domainKey := equationSectionBindingKey sectionTag r##"\hat{x}"##
+  let state := (TraverseState.initialize ({} : HtmlAssets))
+    |>.saveDomainObject equationSectionBindingDomain domainKey "accent-equation"
+    |>.saveDomainObjectData equationSectionBindingDomain domainKey (toJson data)
+  match getEquationSectionBindingData state sectionTag r##"\hat x"## with
+  | .ok found =>
+    found.equationKey == data.equationKey && found.bindingIndex == data.bindingIndex
+  | .error _ => false
 
 private partial def resolveTargetHref (state : TraverseState) (target : Target) :
     Except String String := do
