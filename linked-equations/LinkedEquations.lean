@@ -249,7 +249,8 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
               then max contentStart (argumentStop - 1) else argumentStop
             let content := charsToString chars contentStart contentStop
             tokens := tokens.push
-              { value := s!"\\{command}{{{content}}}", start := i, stop := argumentStop }
+              { value := "\\" ++ command ++ "{" ++ content ++ "}",
+                start := i, stop := argumentStop }
             i := argumentStop
           else
             i := commandEnd
@@ -264,7 +265,8 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
           | some groupEnd =>
             let contentStart := commandEnd + 1
             let innerOpen := contentStart + "\\mathrm".toList.length
-            if startsAt chars contentStart "\\mathrm{" &&
+            if charsToString chars contentStart (contentStart + "\\mathrm{".toList.length) ==
+                "\\mathrm{" &&
                 (matchingBraceEnd chars innerOpen).getD innerOpen == groupEnd - 1 then
               i := groupEnd
             else
@@ -1255,10 +1257,10 @@ private def accentCommandNames :=
   equationCheckSucceeds (command ++ " x = 1") [(command ++ "{x}", testEquationTarget)] &&
   equationCheckSucceeds (command ++ "{x} = 1") [(command ++ " x", testEquationTarget)]
 
-#guard equationCheckFailsWith "x=1" [("\\hat{x}", testEquationTarget)] "matches no symbol"
+#guard equationCheckFailsWith "x=1" [("\\hat{x}", testEquationTarget)] "unbound symbol 'x'"
 #guard equationCheckFailsWith "\\hat x=1" [("x", testEquationTarget)] "unbound symbol '\\hat{x}'"
 
-private def sumBoundTex (limits : String) := s!"\\sum_{{{limits}}} i"
+private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
 
 #guard equationCheckFailsWith (sumBoundTex "i\\le n")
   [("i", .bound "sum index"), ("n", .bound "free upper limit")] "is bound but no"
@@ -1279,7 +1281,7 @@ private def otherBinderOperators :=
     "\\operatorname*{arg\\,max}", "\\argmin", "\\argmax", "\\bigcup"]
 
 #guard otherBinderOperators.all fun operator =>
-  equationCheckFailsWith (s!"{operator}_{{i\\le n}} i")
+  equationCheckFailsWith (operator ++ "_{i\\le n} i")
     [("i", .bound "operator index"), ("n", .bound "free upper limit")] "is bound but no"
 
 #guard equationCheckSucceeds r##"\operatorname{arg\,min}_x f"##
