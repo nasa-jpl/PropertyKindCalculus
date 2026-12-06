@@ -273,7 +273,7 @@ private def dimensionCommands :=
 private def dimensionSpacingCommands := dimensionCommands.map ("\\" ++ ·)
 
 private def spacingCommands :=
-  ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "~"] ++ dimensionSpacingCommands
+  ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "\\ ", "~"] ++ dimensionSpacingCommands
 
 private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let argumentStart := skipTeXWhitespace chars start stop
@@ -1818,7 +1818,7 @@ x'_{\min} &= 0
 #guard (startsDefinition "x" "& x=1")
 #guard (startsDefinition "x" r##"&\quad x=1"##)
 #guard !(startsDefinition "x" r##"&\quad 2x=1"##)
-#guard ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "~", "\\hspace{1em}"].all
+#guard ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "\\ ", "~", "\\hspace{1em}"].all
   fun spacing => startsDefinition "x" ("&" ++ spacing ++ " x=1")
 #guard !(startsDefinition "x" "2x=1")
 #guard !(startsDefinition "x" r##"\begin{aligned}\substack{a \\ x &= 2} &= 1\end{aligned}"##)
@@ -2562,9 +2562,13 @@ private def readsAsDefinition (tex : String) (bindings : List (String × Binding
     | .states .. => false
   | _ => false
 
-#guard ["~x=1", r##"\hspace{1em} x=1"##].all fun tex =>
+#guard ["~x=1", r##"\hspace{1em} x=1"##, r##"\ x=1"##, r##"x\ =1"##].all fun tex =>
   let bindings := [("x", .definition "spacing")]
   equationCheckSucceeds tex bindings && readsAsDefinition tex bindings
+#guard [r##"\ x=1"##, r##"x\ =1"##].all fun tex =>
+  startsDefinition "x" tex &&
+    equationCheckSucceeds tex [("x", .definition "explicit space")] &&
+    readsAsDefinition tex [("x", .definition "explicit space")]
 
 def equationDirective (resolver : Resolver) : DirectiveExpanderOf Unit
   | _, contents => do
