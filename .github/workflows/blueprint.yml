@@ -394,13 +394,14 @@ jobs:
       - name: No new declaration that nothing reaches
         env:
           BASE_REF: ${{ github.base_ref }}
-        # On a pull request the baseline is also compared with the target branch's: a line the
-        # target lacks fails, so `--write-baseline` cannot admit a new finding unreviewed.
+        # A pull request's baseline is also compared with the target's at the merged commit (the
+        # merge commit's first parent, not a later tip): a line the target lacks fails the gate.
         run: |
           set -euo pipefail
           base=()
           if [ -n "$BASE_REF" ]; then
-            git fetch --no-tags --depth=1 origin "$BASE_REF"
+            base_sha=$(git cat-file -p HEAD | sed -n '/^parent /{s///p;q}')
+            git fetch --no-tags --depth=1 origin "$base_sha"
             if git cat-file -e FETCH_HEAD:tools/unused-audit.baseline; then
               git show FETCH_HEAD:tools/unused-audit.baseline > "$RUNNER_TEMP/unused-audit.base"
               base=(--base-baseline "$RUNNER_TEMP/unused-audit.base")
