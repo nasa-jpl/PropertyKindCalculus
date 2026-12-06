@@ -303,9 +303,6 @@ private def accentArgumentEnd (chars : Array Char) (start stop : Nat) : Nat := I
   while cursor < stop && isAsciiLetter chars[cursor]! do
     cursor := cursor + 1
   if cursor == argumentStart + 1 then return cursor
-  let groupStart := skipTeXWhitespace chars cursor stop
-  if chars[groupStart]? == some '{' then
-    return (matchingBraceEnd chars groupStart).getD groupStart
   return cursor
 
 private structure MappedTeXChar where
@@ -1596,6 +1593,8 @@ private def accentCommandNames :=
 #guard equationCheckFailsWith "\\hat x=1" [("x", testEquationTarget)] "unbound symbol '\\hat{x}'"
 #guard equationCheckSucceeds "\\hat x=1"
   [("\\hat{x}", .definition "accented symbol")]
+#guard equationCheckSucceeds r##"\hat\alpha {x}"##
+  [(r##"\hat{\alpha}"##, testEquationTarget), ("x", testEquationTarget)]
 
 private def styledGreekWrappers :=
   ["\\mathbf", "\\boldsymbol", "\\mathit", "\\mathsf", "\\mathcal", "\\mathbb", "\\mathrm"]

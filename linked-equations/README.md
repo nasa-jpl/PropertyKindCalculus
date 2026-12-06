@@ -23,9 +23,11 @@ accent and style spellings and removes insignificant whitespace between commands
 inside groups. Its source map keeps rendered link ranges on the original TeX.
 
 The accent is part of a symbol key for `\hat`, `\bar`, `\tilde`, `\dot`, `\ddot`, `\vec`,
-`\check`, `\breve`, `\overline`, `\widehat`, and `\widetilde`. Braced and unbraced arguments name
-the same accented symbol, and an accented symbol never matches its unaccented letter. An accented
-argument with no letter, such as `\overline{3}`, is not a symbol.
+`\check`, `\breve`, `\overline`, `\widehat`, and `\widetilde`. Braced and unbraced one-token
+arguments name the same accented symbol. An unbraced accent consumes exactly one letter, literal
+Greek character, or control word; a following group is separate. An accented symbol never matches
+its unaccented letter. An accented argument with no letter, such as `\overline{3}`, is not a
+symbol.
 
 The contents of `\operatorname{…}`, `\operatorname*{…}`, and `\mathop{\mathrm{…}}` are operator
 text, not symbol tokens; only the variables and values around the operator need bindings.
