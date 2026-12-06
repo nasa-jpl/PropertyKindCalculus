@@ -18,8 +18,9 @@ literal character.
 
 The wrappers `\mathbf`, `\boldsymbol`, `\mathit`, `\mathsf`, `\mathcal`, `\mathbb`, and `\mathrm`
 preserve Greek letters as styled symbols, whether the argument is a literal letter or a Greek
-command; the wrapper remains part of the binding key. Canonicalization recurses through these
-wrappers, ignores whitespace before the argument brace, and normalizes accents inside them.
+command; the wrapper remains part of the binding key. One `normalizeTeX` pass canonicalizes nested
+accent and style spellings and removes insignificant whitespace between commands and arguments and
+inside groups. Its source map keeps rendered link ranges on the original TeX.
 
 The accent is part of a symbol key for `\hat`, `\bar`, `\tilde`, `\dot`, `\ddot`, `\vec`,
 `\check`, `\breve`, `\overline`, `\widehat`, and `\widetilde`. Braced and unbraced arguments name

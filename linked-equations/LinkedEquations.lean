@@ -235,87 +235,169 @@ private def matchingBraceEnd (chars : Array Char) (braceStart : Nat) : Option Na
     i := i + 1
   return none
 
-private def skipAccentSpaces (chars : Array Char) (start : Nat) : Nat := Id.run do
-  let mut argumentStart := start
-  while argumentStart < chars.size &&
-      (chars[argumentStart]! == ' ' || chars[argumentStart]! == '\t') do
-    argumentStart := argumentStart + 1
-  return argumentStart
+private def isTeXWhitespace (char : Char) : Bool :=
+  char == ' ' || char == '\t' || char == '\n' || char == '\r'
 
-private def accentArgumentEnd (chars : Array Char) (start : Nat) : Nat := Id.run do
-  let argumentStart := skipAccentSpaces chars start
-  if argumentStart >= chars.size then return argumentStart
+private def skipTeXWhitespace (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let mut cursor := start
+  while cursor < stop && isTeXWhitespace chars[cursor]! do
+    cursor := cursor + 1
+  return cursor
+
+private def accentArgumentEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let argumentStart := skipTeXWhitespace chars start stop
+  if argumentStart >= stop then return argumentStart
   if chars[argumentStart]! == '{' then
     return (matchingBraceEnd chars argumentStart).getD (argumentStart + 1)
   if chars[argumentStart]! != '\\' then return argumentStart + 1
   let mut cursor := argumentStart + 1
-  while cursor < chars.size && isAsciiLetter chars[cursor]! do
+  while cursor < stop && isAsciiLetter chars[cursor]! do
     cursor := cursor + 1
   if cursor == argumentStart + 1 then return cursor
-  if chars[cursor]? == some '{' then
-    return (matchingBraceEnd chars cursor).getD cursor
+  let groupStart := skipTeXWhitespace chars cursor stop
+  if chars[groupStart]? == some '{' then
+    return (matchingBraceEnd chars groupStart).getD groupStart
   return cursor
 
-private def skipCanonicalSpaces (chars : Array Char) (start : Nat) : Nat := Id.run do
-  let mut cursor := start
-  while cursor < chars.size &&
-      (chars[cursor]! == ' ' || chars[cursor]! == '\t' ||
-        chars[cursor]! == '\n' || chars[cursor]! == '\r') do
-    cursor := cursor + 1
-  return cursor
+private structure MappedTeXChar where
+  value : Char
+  sourceStart : Nat
+  sourceStop : Nat
+deriving Inhabited
 
-private partial def canonicalSymbolKey (key : String) : String := Id.run do
-  let chars := key.toList.toArray
-  let mut result := ""
-  let mut index := 0
-  while index < chars.size do
-    if chars[index]! != '\\' then
-      result := result ++ charsToString chars index (index + 1)
+private structure NormalizedTeX where
+  text : String
+  chars : Array Char
+  sourceStarts : Array Nat
+  sourceStops : Array Nat
+  sourceLength : Nat
+deriving Inhabited
+
+private def appendSourceChars (source : Array Char) (output : Array MappedTeXChar)
+    (start stop : Nat) : Array MappedTeXChar := Id.run do
+  let mut output := output
+  for index in [start:stop] do
+    output := output.push
+      { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
+  return output
+
+private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
+    (insideGroup : Bool) : Array MappedTeXChar := Id.run do
+  let mut output := #[]
+  let mut index := start
+  while index < stop do
+    if insideGroup && isTeXWhitespace source[index]! then
       index := index + 1
-    else
+    else if source[index]! == '\\' then
       let mut commandEnd := index + 1
-      while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
+      while commandEnd < stop && isAsciiLetter source[commandEnd]! do
         commandEnd := commandEnd + 1
       if commandEnd == index + 1 then
-        result := result ++ "\\"
-        index := index + 1
+        output := appendSourceChars source output index (min stop (index + 2))
+        index := min stop (index + 2)
       else
-        let command := charsToString chars (index + 1) commandEnd
+        let command := charsToString source (index + 1) commandEnd
         if accentCommands.contains command then
-          let argumentStart := skipAccentSpaces chars commandEnd
-          let argumentStop := accentArgumentEnd chars argumentStart
-          if argumentStart < argumentStop then
-            let contentStart := if chars[argumentStart]? == some '{'
-              then argumentStart + 1 else argumentStart
-            let contentStop := if chars[argumentStart]? == some '{'
-              then max contentStart (argumentStop - 1) else argumentStop
-            let content := charsToString chars contentStart contentStop
-            result := result ++ "\\" ++ command ++ "{" ++ canonicalSymbolKey content ++ "}"
-            index := argumentStop
+          let argumentStart := skipTeXWhitespace source commandEnd stop
+          let argumentStop := accentArgumentEnd source argumentStart stop
+          if argumentStart < stop && argumentStop > argumentStart && argumentStop ≤ stop then
+            output := appendSourceChars source output index commandEnd
+            if source[argumentStart]? == some '{' then
+              match matchingBraceEnd source argumentStart with
+              | some groupEnd =>
+                output := output.push
+                  { value := '{', sourceStart := argumentStart, sourceStop := argumentStart + 1 }
+                output := output ++ normalizeTeXRange source (argumentStart + 1) (groupEnd - 1) true
+                output := output.push
+                  { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
+                index := groupEnd
+              | none =>
+                index := commandEnd
+            else
+              output := output.push
+                { value := '{', sourceStart := argumentStart, sourceStop := argumentStart }
+              output := output ++ normalizeTeXRange source argumentStart argumentStop true
+              output := output.push
+                { value := '}', sourceStart := argumentStop, sourceStop := argumentStop }
+              index := argumentStop
           else
-            result := result ++ charsToString chars index commandEnd
+            output := appendSourceChars source output index commandEnd
             index := commandEnd
         else if styledSymbolCommands.contains command then
-          let groupStart := skipCanonicalSpaces chars commandEnd
-          if chars[groupStart]? == some '{' then
-            match matchingBraceEnd chars groupStart with
+          let groupStart := skipTeXWhitespace source commandEnd stop
+          if source[groupStart]? == some '{' then
+            match matchingBraceEnd source groupStart with
             | some groupEnd =>
-              let content := charsToString chars (groupStart + 1) (groupEnd - 1)
-              result := result ++ "\\" ++ command ++ "{" ++ canonicalSymbolKey content ++ "}"
+              output := appendSourceChars source output index commandEnd
+              output := output.push
+                { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+              output := output ++ normalizeTeXRange source (groupStart + 1) (groupEnd - 1) true
+              output := output.push
+                { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
               index := groupEnd
             | none =>
-              result := result ++ charsToString chars index commandEnd
+              output := appendSourceChars source output index commandEnd
               index := commandEnd
           else
-            result := result ++ charsToString chars index commandEnd
+            output := appendSourceChars source output index commandEnd
             index := commandEnd
         else
-          result := result ++ charsToString chars index commandEnd
-          index := commandEnd
-  return result
+          let groupStart := skipTeXWhitespace source commandEnd stop
+          if source[groupStart]? == some '{' then
+            match matchingBraceEnd source groupStart with
+            | some groupEnd =>
+              output := appendSourceChars source output index commandEnd
+              output := output.push
+                { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+              output := output ++ normalizeTeXRange source (groupStart + 1) (groupEnd - 1) true
+              output := output.push
+                { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
+              index := groupEnd
+            | none =>
+              output := appendSourceChars source output index commandEnd
+              index := commandEnd
+          else
+            output := appendSourceChars source output index commandEnd
+            index := commandEnd
+    else if source[index]! == '{' then
+      match matchingBraceEnd source index with
+      | some groupEnd =>
+        output := output.push
+          { value := '{', sourceStart := index, sourceStop := index + 1 }
+        output := output ++ normalizeTeXRange source (index + 1) (groupEnd - 1) true
+        output := output.push
+          { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
+        index := groupEnd
+      | none =>
+        output := output.push
+          { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
+        index := index + 1
+    else
+      output := output.push
+        { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
+      index := index + 1
+  return output
 
-private def tokenize (source : String) : Array SymbolToken := Id.run do
-  let chars := source.toList.toArray
+private def normalizeTeX (source : String) : NormalizedTeX := Id.run do
+  let sourceChars := source.toList.toArray
+  let mapped := normalizeTeXRange sourceChars 0 sourceChars.size false
+  let chars := mapped.map (·.value)
+  return {
+    text := String.ofList chars.toList
+    chars
+    sourceStarts := mapped.map (·.sourceStart)
+    sourceStops := mapped.map (·.sourceStop)
+    sourceLength := sourceChars.size
+  }
+
+private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :=
+  source.sourceStarts[index]?.getD source.sourceLength
+
+private def normalizedSourceStop (source : NormalizedTeX) (stop : Nat) : Nat :=
+  if stop == 0 then 0 else source.sourceStops[stop - 1]?.getD source.sourceLength
+
+private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := Id.run do
+  let chars := source.chars
   let mut tokens := #[]
   let mut i := 0
   while i < chars.size do
@@ -332,8 +414,8 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
           | some groupEnd => i := groupEnd
           | none => i := commandEnd
         else if accentCommands.contains command then
-          let argumentStart := skipAccentSpaces chars commandEnd
-          let argumentStop := accentArgumentEnd chars argumentStart
+          let argumentStart := commandEnd
+          let argumentStop := accentArgumentEnd chars argumentStart chars.size
           if argumentStart < argumentStop then
             let contentStart := if chars[argumentStart]? == some '{'
               then argumentStart + 1 else argumentStart
@@ -342,8 +424,7 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
             let content := charsToString chars contentStart contentStop
             if content.toList.any fun char => isAsciiLetter char || isGreekLetter char then
               tokens := tokens.push
-                { value := "\\" ++ command ++ "{" ++ content ++ "}",
-                  start := i, stop := argumentStop }
+                { value := charsToString chars i argumentStop, start := i, stop := argumentStop }
             i := argumentStop
           else
             i := commandEnd
@@ -366,7 +447,7 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
               i := commandEnd
           | none => i := commandEnd
         else if (styledSymbolCommands ++ ["text"]).contains command then
-          let groupStart := skipCanonicalSpaces chars commandEnd
+          let groupStart := commandEnd
           if chars[groupStart]? != some '{' then
             i := commandEnd
           else
@@ -379,7 +460,7 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
                 !(isMathrmUnitContent content)
               if command != "text" && (command != "mathrm" || isMathrmSymbol) && hasSymbolChar then
                 tokens := tokens.push
-                  { value := canonicalSymbolKey (charsToString chars i groupEnd),
+                  { value := charsToString chars i groupEnd,
                     start := i, stop := groupEnd }
               i := groupEnd
             | none => i := commandEnd
@@ -397,13 +478,20 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
       i := i + 1
   return tokens
 
+private def tokenize (source : String) : Array SymbolToken := Id.run do
+  let normalized := normalizeTeX source
+  return (tokenizeNormalized normalized).map fun token =>
+    { token with
+      start := normalizedSourceStart normalized token.start
+      stop := normalizedSourceStop normalized token.stop }
+
 private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBinding) :
     Array ScopeBinding := Id.run do
-  let binding := { binding with key := canonicalSymbolKey binding.key }
+  let binding := { binding with key := (normalizeTeX binding.key).text }
   let mut visible := visible
   let mut existing? := none
   for index in [:visible.size] do
-    if canonicalSymbolKey visible[index]!.key == binding.key then
+    if (normalizeTeX visible[index]!.key).text == binding.key then
       existing? := some index
   if let some index := existing? then
     visible := visible.set! index binding
@@ -412,11 +500,12 @@ private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBin
   return visible
 
 private def keyPatternE (key : String) : Except String KeyPattern := do
-  let key := canonicalSymbolKey key
-  let tokens := tokenize key
+  let normalized := normalizeTeX key
+  let key := normalized.text
+  let tokens := tokenizeNormalized normalized
   if tokens.isEmpty then
     throw s!"equation: binding key '{key}' contains no identifier"
-  let chars := key.toList.toArray
+  let chars := normalized.chars
   let last := tokens[tokens.size - 1]!
   let mut gaps := #[]
   for index in [:tokens.size - 1] do
@@ -427,8 +516,9 @@ private def keyPatternE (key : String) : Except String KeyPattern := do
       suffix := charsToString chars last.stop chars.size }
   return pattern
 
-private def matchPattern (chars : Array Char) (tokens : Array SymbolToken)
+private def matchPattern (source : NormalizedTeX) (tokens : Array SymbolToken)
     (index : Nat) (pattern : KeyPattern) : Option Nat := do
+  let chars := source.chars
   if index + pattern.tokens.size > tokens.size then none else do
     for offset in [:pattern.tokens.size] do
       if tokens[index + offset]!.value != pattern.tokens[offset]! then none
@@ -445,54 +535,66 @@ private def matchPattern (chars : Array Char) (tokens : Array SymbolToken)
 private def matchSymbolKeyAt? (key : String) (chars : Array Char) (start stop : Nat) :
     Option Nat := do
   let pattern ← (keyPatternE key).toOption
-  let offsetTokens := (tokenize (charsToString chars start stop)).map fun token =>
-    { token with start := token.start + start, stop := token.stop + start }
-  if offsetTokens[0]?.map (·.start) != some start then
+  let source := normalizeTeX (charsToString chars start stop)
+  let tokens := tokenizeNormalized source
+  if tokens[0]?.map (·.start) != some 0 then
     none
   else
-    matchPattern chars offsetTokens 0 pattern
+    let normalizedStop ← matchPattern source tokens 0 pattern
+    some (start + normalizedSourceStop source normalizedStop)
 
 private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
-    (bindings : List EquationBinding) : Except String (List EquationMatch) := do
+  (bindings : List EquationBinding) : Except String (List EquationMatch) := do
   let bindingArray := bindings.toArray
   let mut patterns := #[]
+  let mut normalizedKeys := #[]
   for binding in bindings do
     patterns := patterns.push (← keyPatternE binding.key)
+    normalizedKeys := normalizedKeys.push (normalizeTeX binding.key).text
   let mut counts := Array.replicate bindings.length 0
   let mut ranges := #[]
   for lineIndex in [:lines.length] do
     let line := lines[lineIndex]!
-    let chars := line.toList.toArray
-    let tokens := tokenize line
+    let source := normalizeTeX line
+    let chars := source.chars
+    let tokens := tokenizeNormalized source
     let mut index := 0
     while index < tokens.size do
       let mut best : Option Nat := none
       for bindingIndex in [:patterns.size] do
-        if (matchPattern chars tokens index patterns[bindingIndex]!).isSome then
+        if (matchPattern source tokens index patterns[bindingIndex]!).isSome then
           match best with
           | none => best := some bindingIndex
           | some current =>
             let candidateLength := patterns[bindingIndex]!.tokens.size
             let currentLength := patterns[current]!.tokens.size
+            let candidateKeyLength := normalizedKeys[bindingIndex]!.length
+            let currentKeyLength := normalizedKeys[current]!.length
             if candidateLength > currentLength ||
                 (candidateLength == currentLength &&
-                  bindingArray[bindingIndex]!.key.length > bindingArray[current]!.key.length) then
+                  candidateKeyLength > currentKeyLength) then
               best := some bindingIndex
       match best with
       | none =>
         throw s!"equation: unbound symbol '{tokens[index]!.value}'"
       | some bindingIndex =>
         let pattern := patterns[bindingIndex]!
-        let some stop := matchPattern chars tokens index pattern
+        let some stop := matchPattern source tokens index pattern
           | throw "equation: internal symbol match failure"
         let key := bindingArray[bindingIndex]!.key
-        let keyEndsInDigit := key.toList.getLast?.any isAsciiDigit
+        let keyEndsInDigit := normalizedKeys[bindingIndex]!.toList.getLast?.any isAsciiDigit
         let nextIsDigit := (chars[stop]?).any isAsciiDigit
         if keyEndsInDigit && nextIsDigit then
-          let context := charsToString chars tokens[index]!.start (stop + 1)
+          let originalStart := normalizedSourceStart source tokens[index]!.start
+          let originalStop := normalizedSourceStop source stop
+          let originalChars := line.toList.toArray
+          let context := charsToString originalChars originalStart
+            (min originalChars.size (originalStop + 1))
           throw (s!"equation: binding '{key}' is followed by a digit in '{context}'; brace a multi-digit subscript, e.g. " ++ "x_{10}")
+        let originalStart := normalizedSourceStart source tokens[index]!.start
+        let originalStop := normalizedSourceStop source stop
         ranges := ranges.push
-          { lineIndex, start := tokens[index]!.start, stop, bindingIndex }
+          { lineIndex, start := originalStart, stop := originalStop, bindingIndex }
         counts := counts.set! bindingIndex (counts[bindingIndex]! + 1)
         index := index + pattern.tokens.size
   if requireAllBindings then
@@ -1155,7 +1257,7 @@ private def parseBinding (resolver : Resolver) (line : String) : DocElabM Equati
   let parts := line.splitOn " = "
   if parts.length < 2 then
     throwError s!"equation: malformed binding '{line}'; expected '<symbol> = <kind> <args>'"
-  let key := canonicalSymbolKey parts[0]!.trimAscii.copy
+  let key := (normalizeTeX parts[0]!.trimAscii.copy).text
   let rhs := String.intercalate " = " (parts.drop 1) |>.trimAscii.copy
   if key.isEmpty then throwError "equation: binding has an empty symbol key"
   let words := (rhs.splitOn " ").filter fun word => !word.isEmpty
@@ -1410,7 +1512,7 @@ private def accentCommandNames :=
 #guard accentCommandNames.all fun command =>
   equationCheckSucceeds (command ++ " x = 1") [(command ++ "{x}", testEquationTarget)] &&
   equationCheckSucceeds (command ++ "{x} = 1") [(command ++ " x", testEquationTarget)] &&
-  canonicalSymbolKey (command ++ " x") == canonicalSymbolKey (command ++ "{x}")
+  (normalizeTeX (command ++ " x")).text == (normalizeTeX (command ++ "{x}")).text
 
 #guard equationCheckFailsWith "x=1" [("\\hat{x}", testEquationTarget)] "unbound symbol 'x'"
 #guard equationCheckFailsWith "\\hat x=1" [("x", testEquationTarget)] "unbound symbol '\\hat{x}'"
@@ -1429,12 +1531,23 @@ private def styledGreekWrappers :=
   equationCheckSucceeds ("x=" ++ wrapper ++ "{\\alpha}")
     [("x", testEquationTarget), (wrapper ++ "{\\alpha}", testEquationTarget)]
 
-#guard canonicalSymbolKey r##"\boldsymbol {\alpha}"## ==
-  canonicalSymbolKey r##"\boldsymbol{\alpha}"##
-#guard canonicalSymbolKey r##"\boldsymbol {\hat x}"## ==
-  canonicalSymbolKey r##"\boldsymbol{\hat{x}}"##
+#guard (normalizeTeX r##"\boldsymbol {\alpha}"##).text ==
+  (normalizeTeX r##"\boldsymbol{\alpha}"##).text
+#guard (normalizeTeX r##"\boldsymbol {\hat x}"##).text ==
+  (normalizeTeX r##"\boldsymbol{\hat{x}}"##).text
 #guard equationCheckSucceeds r##"x=\boldsymbol {\hat x}"##
   [("x", testEquationTarget), (r##"\boldsymbol{\hat{x}}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"\hat{\boldsymbol {\alpha}}=1"##
+  [(r##"\hat{\boldsymbol {\alpha}}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"\hat{\boldsymbol {\alpha}}=1"##
+  [(r##"\hat{\boldsymbol{\alpha}}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"x_{\mathbf {1}}=1"##
+  [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
+#guard
+  let tex := r##"x_{\mathbf {1}}"##
+  match matchInlineSymbolsE tex [{ key := r##"x_{\mathbf{1}}"##, target := testEquationTarget }] with
+  | .ok [range] => range.start == 0 && range.stop == tex.length
+  | _ => false
 #guard equationCheckFailsWith r##"x=\boldsymbol{\alpha}"##
   [("x", testEquationTarget), (r##"\alpha"##, testEquationTarget)] "unbound symbol"
 
@@ -1672,7 +1785,8 @@ private def parseEquation (resolver : Resolver) (contents : Array VersoBlock) :
     let line := rawLine.trimAscii.copy
     if !line.isEmpty then
       let binding ← parseBinding resolver line
-      if bindings.any (·.key == binding.key) then
+      if bindings.any fun existing =>
+          (normalizeTeX existing.key).text == (normalizeTeX binding.key).text then
         throwError s!"equation: duplicate binding key '{binding.key}'"
       bindings := bindings ++ [binding]
   if bindings.isEmpty then throwError "equation: binding block has no bindings"
@@ -1718,7 +1832,8 @@ def symbolsDirective (resolver : Resolver) : DirectiveExpanderOf Unit
       let line := rawLine.trimAscii.copy
       if !line.isEmpty then
         let binding ← parseBinding resolver line
-        if bindings.any (·.key == binding.key) then
+        if bindings.any fun existing =>
+            (normalizeTeX existing.key).text == (normalizeTeX binding.key).text then
           throwError s!"symbols: duplicate binding key '{binding.key}'"
         if bindingHasSectionRef binding.target then
           throwError s!"symbols: '{binding.key}' links a section with prose; link the declaration, or use eq <tag>"
@@ -1790,7 +1905,7 @@ def equationSectionBindingDomain : Name :=
   `LinkedEquations.equationSectionBinding
 
 private def equationSectionBindingKey (sectionTag key : String) : String :=
-  s!"{sectionTag}/{canonicalSymbolKey key}"
+  s!"{sectionTag}/{(normalizeTeX key).text}"
 
 private def noEquationForKey (sectionTag key : String) : String :=
   s!"eq: no equation in section '{sectionTag}' binds '{key}'"
