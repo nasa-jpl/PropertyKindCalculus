@@ -401,15 +401,15 @@ theorem drift_clean_iff (findings baseline : List String) :
 def version : String := "unused-audit 1"
 
 def usage : String := "\n".intercalate [
-  "usage: unused-audit [-r|--root DIR] [-g|--gate [-b|--base-baseline FILE]] [-w|--write-baseline] [-q|--quiet]",
+  "usage: unused-audit [-r|--root DIR] [-g|--gate] [-w|--write-baseline] [-b|--base-baseline FILE] [-q|--quiet]",
   "  (no option)            report: counts, then every finding as path:line: kind name",
   "  -g, --gate             exit 1 unless the findings are exactly tools/unused-audit.baseline,",
   "                         or a source file of the package has no build output",
   "  -w, --write-baseline   rewrite tools/unused-audit.baseline from the current findings",
   "  -q, --quiet            counts only",
   "  -r, --root DIR         the package root (default: the current directory)",
-  "  -b, --base-baseline FILE  with --gate: the baseline of the target branch; exit 1 if the",
-  "                         committed baseline has a line that one lacks (it only shrinks)",
+  "  -b, --base-baseline FILE  the baseline of the target branch; --gate exits 1 if the committed",
+  "                         baseline has a line it lacks, and --write-baseline writes no such line",
   "  -h, --help             this text",
   "  -V, --version          the tool's version",
   "Run it after the build (`bash scripts/build-all-libs-examples.sh`): it reads the build output."]
@@ -469,6 +469,14 @@ def main (args : List String) : IO UInt32 := do
     return 1
   if o.write then
     let sorted := names.mergeSort (· ≤ ·)
+    -- writing is held to the same rule as the gate: no line the target branch's baseline lacks
+    if let some p := o.base then
+      let g := grown sorted (parseBaseline (← IO.FS.readFile p))
+      unless g.isEmpty do
+        for n in g do
+          IO.eprintln s!"unused-audit: '{n}' is not in the target branch's baseline: not written. \
+            State its law or register it with `#api_surface`; see AGENTS.md."
+        return 1
     IO.FS.writeFile file (baselineHeader ++ "\n".intercalate sorted ++ (if sorted.isEmpty then "" else "\n"))
     IO.println s!"wrote {file}: {sorted.length} lines"
     return 0

@@ -299,7 +299,8 @@ about 10 s with Lake's start-up.
 
 The gate also fails when two registry modules register one declaration (`#api_surface` refuses
 the second entry only where it can see the first), and, given `--base-baseline FILE`, when the
-baseline has a line that the target branch's baseline lacks (`grown_nil_iff`). CI passes the
+baseline has a line that the target branch's baseline lacks (`grown_nil_iff`); `--write-baseline`
+with that option refuses to write such a line. CI passes the
 target branch's file on a pull request, so `--write-baseline` cannot admit a new finding: growing
 the baseline takes a change to the gate itself, which a reviewer sees.
 
