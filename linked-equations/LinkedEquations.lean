@@ -282,7 +282,7 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
             let hasSymbolChar := content.toList.any fun char =>
               isAsciiLetter char || isGreekLetter char
             let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
-              !(content.toList.all isAsciiLetter && stdUnitWords.contains content)
+              !(content.toList.all isAsciiLetter && mathrmUnitWords.contains content)
             if command != "text" && (command != "mathrm" || isMathrmSymbol) && hasSymbolChar then
               tokens := tokens.push
                 { value := charsToString chars i groupEnd, start := i, stop := groupEnd }
@@ -445,7 +445,7 @@ private def texArgumentEnd (chars : Array Char) (index : Nat) : Nat := Id.run do
     return (matchingBraceEnd chars cursor).getD cursor
   return cursor
 
-private def binderRelations : Array String :=
+private def binderRelations : List String :=
   ["\\leqslant", "\\geqslant", "\\subseteq", "\\supseteq", "\\notin", "\\neq",
    "\\leq", "\\geq", "\\subset", "\\supset", "\\ni", "\\ne", "\\le", "\\ge", "\\in",
    "\\mid", ":", "=", "<", ">"]
@@ -1260,9 +1260,9 @@ private def matchedVisibleTarget? (visible : Array ScopeBinding) (source : Strin
     (inline : Bool) : Option BindingTarget := do
   let bindings := visible.toList.map fun binding =>
     { key := binding.key, target := binding.target : EquationBinding }
-  let matches ← if inline then (matchInlineSymbolsE source bindings).toOption
+  let foundMatches ← if inline then (matchInlineSymbolsE source bindings).toOption
     else (matchSymbolsE [source] bindings).toOption
-  let matchInfo ← matches.head?
+  let matchInfo ← foundMatches.head?
   (bindings[matchInfo.bindingIndex]?).map (·.target)
 
 #guard
@@ -1330,7 +1330,7 @@ private def styledGreekWrappers :=
 #guard equationCheckSucceeds "0.\\overline{3}=1" []
 
 private def binderStopsAtRelation (relation : String) : Bool := Id.run do
-  let chars := ("i" ++ relation ++ "S").toList.toArray
+  let chars := ("i" ++ relation ++ " S").toList.toArray
   return binderSegmentEnd chars 0 chars.size == 1
 
 #guard ["\\notin", "\\ni", "\\subset", "\\subseteq", "\\supset", "\\supseteq",
@@ -1703,8 +1703,10 @@ private def getEquationSectionBindingData (state : TraverseState)
     target := .definition "accented symbol"
   }
   let domainKey := equationSectionBindingKey sectionTag r##"\hat{x}"##
-  let state := (TraverseState.initialize ({} : HtmlAssets))
-    |>.saveDomainObject equationSectionBindingDomain domainKey "accent-equation"
+  let action : StateM TraverseState Tag :=
+    Verso.Genre.Manual.externalTag (default : InternalId) default "accent-equation"
+  let (_, state) := action.run (TraverseState.initialize ({} : HtmlAssets))
+  let state := state.saveDomainObject equationSectionBindingDomain domainKey (default : InternalId)
     |>.saveDomainObjectData equationSectionBindingDomain domainKey (toJson data)
   match getEquationSectionBindingData state sectionTag r##"\hat x"## with
   | .ok found =>
