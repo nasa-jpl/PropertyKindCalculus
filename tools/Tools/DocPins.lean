@@ -17,6 +17,7 @@ Eight checks, each a predicate over a `Snapshot` of what was read, decided in `f
 
 1. **Machine pins.** `blueprint/lean-toolchain` equals `lean-toolchain`, and every `inputRev` in
    either `lake-manifest.json` shaped like a release tag (`vX.Y.Z`) names the pinned version.
+   The standalone linked-equations toolchain and its Verso pins match the blueprint stack.
 2. **Curated prose sites.** Each `site` is a file, a sentence with `{VER}` for the pinned version,
    and how many times it must occur. The count is the point: a grep that finds nothing proves
    nothing, so a claim silently deleted or reworded out of the pattern's reach fails as loudly as
@@ -245,6 +246,9 @@ file by its repository-relative path; `scan` the tracked text files discovery wa
 structure Snapshot where
   toolchain : String
   bpToolchain : String
+  linkedToolchain : String
+  blueprintRequires : List (String × String)
+  linkedRequires : List (String × String)
   /-- Per manifest: `(package name, inputRev)` for every package. -/
   manifests : List (String × List (String × String))
   files : List (String × String)
@@ -303,6 +307,76 @@ theorem pinFails_nil_iff (s : Snapshot) (ver : String) : pinFails s ver = [] ↔
     by_cases hrel : isReleaseTag p.2 = true
     · simp [h.2 m hm p hp hrel]
     · simp [hrel]
+
+/-! ## Standalone linked-equations pins -/
+
+def standalonePinNames : List String := ["verso", "VersoBlueprint", "subverso"]
+
+def findRequireRev (pins : List (String × String)) (name : String) : Option String :=
+  (pins.find? (·.1 == name)).map (·.2)
+
+def blueprintStackRev (s : Snapshot) (name : String) : Option String :=
+  if name == "subverso" then
+    (s.manifests.find? (·.1 == "blueprint/lake-manifest.json")).bind fun manifest =>
+      (manifest.2.find? (·.1 == name)).map (·.2)
+  else
+    findRequireRev s.blueprintRequires name
+
+def StandalonePinMatches (s : Snapshot) (name : String) : Prop :=
+  findRequireRev s.linkedRequires name = blueprintStackRev s name ∧
+  (findRequireRev s.linkedRequires name).isSome
+
+instance (s : Snapshot) (name : String) : Decidable (StandalonePinMatches s name) := by
+  unfold StandalonePinMatches
+  infer_instance
+
+def standalonePinIssue (s : Snapshot) (name : String) : List String :=
+  match findRequireRev s.linkedRequires name, blueprintStackRev s name with
+  | some actual, some expected =>
+    if actual == expected then [] else
+      [s!"linked-equations/lakefile.toml: {name} rev is '{actual}', blueprint stack expects '{expected}'"]
+  | none, some expected =>
+    [s!"linked-equations/lakefile.toml: missing {name} rev; blueprint stack expects '{expected}'"]
+  | some actual, none =>
+    [s!"blueprint pin for {name} is missing; linked-equations/lakefile.toml pins '{actual}'"]
+  | none, none =>
+    [s!"linked-equations/lakefile.toml: missing {name} rev; blueprint stack pin is missing"]
+
+theorem standalonePinIssue_nil_iff (s : Snapshot) (name : String) :
+    standalonePinIssue s name = [] ↔ StandalonePinMatches s name := by
+  unfold standalonePinIssue StandalonePinMatches
+  cases hLinked : findRequireRev s.linkedRequires name <;>
+    cases hBlueprint : blueprintStackRev s name <;>
+    simp [beq_iff_eq]
+
+def linkedPinFails (s : Snapshot) : List String :=
+  (if s.linkedToolchain == s.bpToolchain then [] else
+    [s!"linked-equations/lean-toolchain is '{s.linkedToolchain}', blueprint/lean-toolchain is '{s.bpToolchain}'"]) ++
+  standalonePinNames.flatMap (standalonePinIssue s)
+
+def LinkedPins (s : Snapshot) : Prop :=
+  s.linkedToolchain = s.bpToolchain ∧
+  ∀ name ∈ standalonePinNames, StandalonePinMatches s name
+
+instance (s : Snapshot) : Decidable (LinkedPins s) := by
+  unfold LinkedPins
+  infer_instance
+
+theorem linkedPinFails_nil_iff (s : Snapshot) : linkedPinFails s = [] ↔ LinkedPins s := by
+  unfold linkedPinFails LinkedPins
+  rw [List.append_eq_nil_iff, List.flatMap_eq_nil_iff]
+  constructor
+  · rintro ⟨hToolchain, hPins⟩
+    refine ⟨?_, ?_⟩
+    · by_cases h : (s.linkedToolchain == s.bpToolchain) = true
+      · exact beq_iff_eq.mp h
+      · simp [h] at hToolchain
+    · intro name hname
+      exact (standalonePinIssue_nil_iff s name).mp (hPins name hname)
+  · rintro ⟨hToolchain, hPins⟩
+    refine ⟨by simp [hToolchain], ?_⟩
+    intro name hname
+    exact (standalonePinIssue_nil_iff s name).mpr (hPins name hname)
 
 /-! ## Check 2: curated prose sites -/
 
@@ -858,13 +932,13 @@ theorem terminologyFails_nil_iff (s : Snapshot) : terminologyFails s = [] ↔ Te
 
 /-- The eight checks, over a snapshot whose toolchain names the version `ver`. -/
 def Ok (s : Snapshot) (ver : String) : Prop :=
-  Pins s ver ∧ Sites s ver ∧ Discovery s ver ∧ Status s ∧ PkgVersion s ∧ PlainTerms s ∧
-  Rubrics s ∧ Terminology s
+  Pins s ver ∧ LinkedPins s ∧ Sites s ver ∧ Discovery s ver ∧ Status s ∧ PkgVersion s ∧
+  PlainTerms s ∧ Rubrics s ∧ Terminology s
 
 instance (s : Snapshot) (ver : String) : Decidable (Ok s ver) := by unfold Ok; infer_instance
 
 def failures (s : Snapshot) (ver : String) : List String :=
-  pinFails s ver ++ siteFails s ver ++
+  pinFails s ver ++ linkedPinFails s ++ siteFails s ver ++
   (if unclassified s ver = [] then [] else [s!"{(unclassified s ver).length} unclassified version claim(s)"]) ++
   statusFails s ++ pkgVersionFails s ++ plainTermsFails s ++ rubricFails s ++ terminologyFails s
 
@@ -872,17 +946,18 @@ def failures (s : Snapshot) (ver : String) : List String :=
 pin, site, claim, status, version, gloss, rubric and term holds as stated above. -/
 theorem failures_nil_iff (s : Snapshot) (ver : String) : failures s ver = [] ↔ Ok s ver := by
   unfold failures Ok
-  simp only [List.append_eq_nil_iff, pinFails_nil_iff, siteFails_nil_iff, statusFails_nil_iff,
+  simp only [List.append_eq_nil_iff, pinFails_nil_iff, linkedPinFails_nil_iff,
+    siteFails_nil_iff, statusFails_nil_iff,
     pkgVersionFails_nil_iff, plainTermsFails_nil_iff, rubricFails_nil_iff, terminologyFails_nil_iff,
     ← unclassified_nil_iff]
   constructor
-  · rintro ⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩
-    refine ⟨h1, h2, ?_, h4, h5, h6, h7, h8⟩
+  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩
+    refine ⟨h1, h2, h3, ?_, h5, h6, h7, h8, h9⟩
     by_cases h : unclassified s ver = []
     · exact h
-    · simp [h] at h3
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
-    exact ⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, by simp [h3]⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩
+    · simp [h] at h4
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+    exact ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, by simp [h4]⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩
 
 /-! ## Reading the snapshot (the trusted base) -/
 
@@ -922,14 +997,46 @@ def manifestRevs (text : String) : Except String (List (String × String)) := do
     pure (name, rev)
   pure (revs.filter (·.1 != "floatlib"))
 
+def tomlStringField (line key : String) : Option String :=
+  let fieldPrefix := key ++ " = \""
+  if line.startsWith fieldPrefix then
+    ((line.drop fieldPrefix.length).toString.splitOn "\"").head?
+  else
+    none
+
+def requireRevs (text : String) : List (String × String) := Id.run do
+  let mut revs := #[]
+  let mut inRequire := false
+  let mut name? : Option String := none
+  let mut rev? : Option String := none
+  for raw in lines text do
+    let line := trim raw
+    if line.startsWith "[[" && line.endsWith "]]" then
+      if let (some name, some rev) := (name?, rev?) then
+        revs := revs.push (name, rev)
+      name? := none
+      rev? := none
+      inRequire := line == "[[require]]"
+    else if inRequire then
+      if let some name := tomlStringField line "name" then name? := some name
+      if let some rev := tomlStringField line "rev" then rev? := some rev
+  if let (some name, some rev) := (name?, rev?) then
+    revs := revs.push (name, rev)
+  return revs.toList
+
 def Snapshot.read (root : System.FilePath) : IO Snapshot := do
   let toolchain := trim (← readReq root "lean-toolchain")
   let bpToolchain := trim (← readReq root "blueprint/lean-toolchain")
+  let linkedToolchain := trim (← readReq root "linked-equations/lean-toolchain")
+  let blueprintRequires := requireRevs (← readReq root "blueprint/lakefile.toml")
+  let linkedRequires := requireRevs (← readReq root "linked-equations/lakefile.toml")
   let manifests ← ["lake-manifest.json", "blueprint/lake-manifest.json"].mapM fun m => do
     match manifestRevs (← readReq root m) with
     | .ok revs => pure (m, revs)
     | .error e => throw <| IO.userError s!"{m}: {e}"
-  let curated := (sites.map (·.file)) ++ [bpReadme, bpCatalogueRefs, reqCatalogue, plainTermsFile,
+  let curated := (sites.map (·.file)) ++
+    ["linked-equations/lean-toolchain", "linked-equations/lakefile.toml", "blueprint/lakefile.toml",
+     bpReadme, bpCatalogueRefs, reqCatalogue, plainTermsFile,
     rubricCatalogue, termDictionary] ++ (bpCatalogueSites.map (·.file)) ++ (pkgSites.map (·.file)) ++
     (rubricChapters.map (·.2)) ++ termGatedDocs
   let curated := curated.foldl (fun acc f => if acc.contains f then acc else acc ++ [f]) []
@@ -944,7 +1051,19 @@ def Snapshot.read (root : System.FilePath) : IO Snapshot := do
   let bpChapters ← leanFiles root bpChaptersDir (direct := true)
   let bpSources ← leanFiles root bpSourceDir
   let libFiles ← termLibraryDirs.flatMapM (leanFiles root)
-  return { toolchain, bpToolchain, manifests, files, scan, bpChapters, bpSources, libFiles }
+  return {
+    toolchain := toolchain
+    bpToolchain := bpToolchain
+    linkedToolchain := linkedToolchain
+    blueprintRequires := blueprintRequires
+    linkedRequires := linkedRequires
+    manifests := manifests
+    files := files
+    scan := scan
+    bpChapters := bpChapters
+    bpSources := bpSources
+    libFiles := libFiles
+  }
 
 /-! ## The command line -/
 
@@ -989,6 +1108,8 @@ def gate (root : System.FilePath) (quiet : Bool) : IO UInt32 := do
     | IO.println s!"FAIL  lean-toolchain is not a pinned release: '{s.toolchain}'"; return 1
   IO.println s!"lean-toolchain: {s.toolchain}  (version {ver})"
   let say (l : String) : IO Unit := if quiet then pure () else IO.println l
+  if linkedPinFails s == [] then
+    say "ok    linked-equations toolchain and verso, VersoBlueprint and subverso pins match the blueprint stack"
   for (ok, l) in siteLines s ver do if ok then say l
   for c in claims s ver do if isExempt c.file then say s!"note  {c.render}"
   let uncl := unclassified s ver
@@ -1014,7 +1135,7 @@ def gate (root : System.FilePath) (quiet : Bool) : IO UInt32 := do
   IO.println "the plain-terms bullets name every catalogued requirement; the"
   IO.println "application-template chapters gloss every catalogued rubric; every"
   IO.println "dictionary term is defined once and no retired phrasing survives where"
-  IO.println "the gate reads."
+  IO.println "the gate reads; linked-equations pins match the blueprint stack."
   return 0
 
 /-- The package root: `PKC_ROOT`, else the current directory. -/
