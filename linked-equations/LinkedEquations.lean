@@ -445,24 +445,30 @@ private def texArgumentEnd (chars : Array Char) (index : Nat) : Nat := Id.run do
     return (matchingBraceEnd chars cursor).getD cursor
   return cursor
 
+private def binderRelations : Array String :=
+  ["\\leqslant", "\\geqslant", "\\subseteq", "\\supseteq", "\\notin", "\\neq",
+   "\\leq", "\\geq", "\\subset", "\\supset", "\\ni", "\\ne", "\\le", "\\ge", "\\in",
+   "\\mid", ":", "=", "<", ">"]
+
+private def binderRelationAt (chars : Array Char) (index stop : Nat) : Option String := Id.run do
+  for relation in binderRelations do
+    if startsAt chars index relation then
+      let relationLength := relation.toList.length
+      if relation.startsWith "\\" && index + relationLength < stop &&
+          isAsciiLetter chars[index + relationLength]! then
+        continue
+      return some relation
+  return none
+
 private def binderSegmentEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let mut depth := 0
   let mut index := start
   while index < stop do
-    let commandRelation (command : String) : Bool :=
-      startsAt chars index command &&
-        !(index + command.toList.length < stop &&
-          isAsciiLetter chars[index + command.toList.length]!)
     if chars[index]! == '{' then
       depth := depth + 1
     else if chars[index]! == '}' && depth > 0 then
       depth := depth - 1
-    else if depth == 0 &&
-        (chars[index]! == ':' || chars[index]! == '=' ||
-          chars[index]! == '<' || chars[index]! == '>' ||
-          (startsAt chars index "\\mid" &&
-            !(index + 4 < stop && isAsciiLetter chars[index + 4]!)) ||
-          ["\\leq", "\\le", "\\geq", "\\ge", "\\in"].any commandRelation) then
+    else if depth == 0 && (binderRelationAt chars index stop).isSome then
       return index
     index := index + 1
   return stop
@@ -525,15 +531,13 @@ private def setBuilderHeadEnd (chars : Array Char) (start stop : Nat) :
       index := index + 1
     else if braceDepth == 0 && nestedSetDepth == 0 && parenDepth == 0 &&
         bracketDepth == 0 &&
-        (chars[index]! == ':' || chars[index]! == '|' ||
-          (startsAt chars index "\\mid" &&
-            !(index + 4 < stop && isAsciiLetter chars[index + 4]!))) then
+        ((binderRelationAt chars index stop == some ":") || chars[index]! == '|' ||
+          binderRelationAt chars index stop == some "\\mid") then
       return some index
     else if braceDepth == 0 && nestedSetDepth == 0 && parenDepth == 0 &&
-        bracketDepth == 0 && startsAt chars index "\\in" &&
-        !(index + 3 < stop && isAsciiLetter chars[index + 3]!) then
+        bracketDepth == 0 && binderRelationAt chars index stop == some "\\in" then
       hasDomain := true
-      index := index + 3
+      index := index + "\\in".toList.length
     else if chars[index]! == '\\' && index + 1 < stop &&
         !isAsciiLetter chars[index + 1]! then
       index := index + 2
@@ -649,8 +653,7 @@ private def setBuilderItemVariableRange (chars : Array Char) (start stop : Nat) 
       bracketDepth := bracketDepth - 1
       index := index + 1
     else if braceDepth == 0 && nestedSetDepth == 0 && parenDepth == 0 &&
-        bracketDepth == 0 && startsAt chars index "\\in" &&
-        !(index + 3 < itemStop && isAsciiLetter chars[index + 3]!) then
+        bracketDepth == 0 && binderRelationAt chars index itemStop == some "\\in" then
       variableStop := index
       foundDomain := true
     else if chars[index]! == '\\' && index + 1 < itemStop &&
@@ -1325,6 +1328,19 @@ private def styledGreekWrappers :=
     [("x", testEquationTarget), (wrapper ++ "{\\alpha}", testEquationTarget)]
 
 #guard equationCheckSucceeds "0.\\overline{3}=1" []
+
+private def binderStopsAtRelation (relation : String) : Bool := Id.run do
+  let chars := ("i" ++ relation ++ "S").toList.toArray
+  return binderSegmentEnd chars 0 chars.size == 1
+
+#guard ["\\notin", "\\ni", "\\subset", "\\subseteq", "\\supset", "\\supseteq",
+  "\\ne", "\\neq", "\\leqslant", "\\geqslant"].all binderStopsAtRelation
+
+#guard equationCheckFailsWith "\\bigcup_{i\\notin S} x"
+  [("i", testEquationTarget), ("S", .bound "not a binder"), ("x", testEquationTarget)]
+  "is bound but no"
+#guard equationCheckSucceeds "\\bigcup_{i\\notin S} x"
+  [("i", .bound "big union index"), ("S", testEquationTarget), ("x", testEquationTarget)]
 
 private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
 
