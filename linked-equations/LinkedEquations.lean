@@ -191,6 +191,37 @@ private def styledSymbolCommands : List String :=
 private def charsToString (chars : Array Char) (start stop : Nat) : String :=
   String.ofList (chars.extract start stop).toList
 
+private def isMathrmUnitContent (content : String) : Bool := Id.run do
+  let chars := content.toList.toArray
+  let mut index := 0
+  let mut unitCount := 0
+  let mut braceDepth := 0
+  while index < chars.size do
+    if isAsciiLetter chars[index]! then
+      let start := index
+      while index < chars.size && isAsciiLetter chars[index]! do
+        index := index + 1
+      let word := charsToString chars start index
+      if !mathrmUnitWords.contains word then return false
+      unitCount := unitCount + 1
+    else if index + 5 <= chars.size &&
+        charsToString chars index (index + 5) == "\\cdot" then
+      index := index + 5
+    else if chars[index]! == '{' then
+      braceDepth := braceDepth + 1
+      index := index + 1
+    else if chars[index]! == '}' then
+      if braceDepth == 0 then return false
+      braceDepth := braceDepth - 1
+      index := index + 1
+    else if isAsciiDigit chars[index]! || chars[index]! == '/' || chars[index]! == '^' ||
+        chars[index]! == '-' || chars[index]! == '.' || chars[index]! == ' ' ||
+        chars[index]! == '\t' || chars[index]! == '\n' || chars[index]! == '\r' then
+      index := index + 1
+    else
+      return false
+  return unitCount > 0 && braceDepth == 0
+
 private def matchingBraceEnd (chars : Array Char) (braceStart : Nat) : Option Nat := Id.run do
   if chars[braceStart]? != some '{' then return none
   let mut depth := 0
@@ -344,8 +375,8 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
               let content := charsToString chars (groupStart + 1) (groupEnd - 1)
               let hasSymbolChar := content.toList.any fun char =>
                 isAsciiLetter char || isGreekLetter char
-              let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
-                !(content.toList.all isAsciiLetter && mathrmUnitWords.contains content)
+            let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
+              !(isMathrmUnitContent content)
               if command != "text" && (command != "mathrm" || isMathrmSymbol) && hasSymbolChar then
                 tokens := tokens.push
                   { value := canonicalSymbolKey (charsToString chars i groupEnd),
@@ -1389,6 +1420,14 @@ private def styledGreekWrappers :=
   [("x", testEquationTarget), (r##"\boldsymbol{\hat{x}}"##, testEquationTarget)]
 #guard equationCheckFailsWith r##"x=\boldsymbol{\alpha}"##
   [("x", testEquationTarget), (r##"\alpha"##, testEquationTarget)] "unbound symbol"
+
+#guard equationCheckSucceeds r##"x=3\,\mathrm{m/s}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=3\,\mathrm{m^{-1}}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=3\,\mathrm{dB/K}"## [("x", testEquationTarget)]
+#guard equationCheckFailsWith r##"x=\mathrm{m/foo}"## [("x", testEquationTarget)]
+  "unbound symbol '\\mathrm{m/foo}'"
+#guard equationCheckSucceeds r##"x=\mathrm{m/foo}"##
+  [("x", testEquationTarget), (r##"\mathrm{m/foo}"##, testEquationTarget)]
 
 #guard equationCheckSucceeds "0.\\overline{3}=1" []
 
