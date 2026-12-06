@@ -47,9 +47,8 @@ structure ApiSurfaceEntry where
   module : Name
   deriving Repr, Inhabited, BEq
 
-/-- Environment extension collecting every `#api_surface` entry, local and imported. Two modules
-that do not import each other can each hold an entry for one declaration: importing cannot fail,
-so `lake exe unused-audit`, which imports every registry module, refuses the pair. -/
+/-- Every `#api_surface` entry, local and imported. Importing cannot fail, so two modules that do
+not import each other can hold one declaration twice: `lake exe unused-audit` refuses the pair. -/
 initialize apiSurfaceExt :
     SimplePersistentEnvExtension ApiSurfaceEntry (Array ApiSurfaceEntry) ←
   registerSimplePersistentEnvExtension {
