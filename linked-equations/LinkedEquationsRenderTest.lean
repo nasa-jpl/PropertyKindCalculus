@@ -5,11 +5,14 @@ import VersoManual
 open Verso
 open Verso.Genre
 open Verso.Genre.Manual
+open Verso.Output
 open LinkedEquations
 
 private def testResolver : Resolver :=
   { resolve := fun kind args => do
       match kind, args with
+      | "api", ["X"] => pure <| some <| .url "api/X.html#X" "X"
+      | "kind", ["K"] => pure <| some <| .url "api/K.html#K" "K"
       | "kind", ["A"] => pure <| some <| .url "api/A.html#A" "A"
       | "kind", ["B"] => pure <| some <| .url "api/B.html#B" "B"
       | _, _ => pure none }
@@ -18,25 +21,246 @@ private def testResolver : Resolver :=
 def equation : DirectiveExpanderOf Unit :=
   equationDirective testResolver
 
+@[directive]
+def symbols : DirectiveExpanderOf Unit :=
+  symbolsDirective testResolver
+
 @[role]
 def m : RoleExpanderOf Unit :=
   inlineMathRole
 
-#docs (Verso.Genre.Manual) oneOfKindTest "Resolver-backed kind targets in oneOf" :=
+#docs (Verso.Genre.Manual) linkedEquationRenderFixture "Linked equation render fixture" :=
 :::::::
-# Kind target alternatives
+# Parent
 %%%
-tag := "one-of-kind-test"
+tag := "render-parent"
+%%%
+:::symbols
+```
+p = api X
+```
+:::
+## Child
+CHILD-MATH-MARKER {m}`p`
+
+# Forward reference
+%%%
+tag := "render-forward"
+%%%
+:::symbols
+```
+x = eq future-equation
+```
+:::
+FORWARD-MATH-MARKER {m}`x`
+
+# Future equation
+%%%
+tag := "future-equation"
 %%%
 :::equation
 ```
 x = 1
 ```
 ```
-x = oneOf kind A | kind B
+x = kind K
+```
+:::
+
+# oneOf kind targets
+%%%
+tag := "one-of-kind-render"
+%%%
+:::equation
+```
+z = 1
+```
+```
+z = oneOf kind A | kind B
 ```
 :::
 :::::::
 
-def main : IO Unit :=
-  pure ()
+private abbrev ManualPart :=
+  Lean.Doc.Part Verso.Genre.Manual.Inline Verso.Genre.Manual.Block
+    Verso.Genre.Manual.PartMetadata
+
+private def recordingLogger (messages : IO.Ref (Array LogMessage)) : Logger IO :=
+  { log severity text loc := messages.modify (·.push { severity, text, loc })
+    errors := do
+      pure ((← messages.get).filter fun message =>
+        match message.severity with
+        | .error => true
+        | .warning => false)
+    warnings := do
+      pure ((← messages.get).filter fun message =>
+        match message.severity with
+        | .error => false
+        | .warning => true) }
+
+private def renderMultiDocument
+    (doc : ManualPart) (check : System.FilePath → Array LogMessage → IO Unit) : IO Unit := do
+  IO.FS.withTempDir fun destination => do
+    let messages ← IO.mkRef #[]
+    let logger := recordingLogger messages
+    let cfg : RenderConfig := { destination, htmlDepth := 3, features := {} }
+    let (part, state) ← (traverseHtmlMulti cfg doc).run extension_impls% |>.run logger
+    let site := destination / "html-multi"
+    emitXrefsJson site state
+    let exitCode ← (emitHtmlMulti cfg part state).run extension_impls% |>.run logger
+    unless exitCode == 0 do
+      throw <| IO.userError "multi-page linked-equation render reported errors"
+    check site (← messages.get)
+
+private def hasSubstring (text needle : String) : Bool :=
+  (text.splitOn needle).length > 1
+
+private def textAfter (text marker : String) : Option String := do
+  let parts := text.splitOn marker
+  if parts.length ≤ 1 then none
+  else some <| String.intercalate marker (parts.drop 1)
+
+private def textBefore (text marker : String) : Option String :=
+  (text.splitOn marker).head?
+
+private partial def htmlFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
+  let mut files := #[]
+  for entry in ← dir.readDir do
+    if ← entry.path.isDir then
+      files := files ++ (← htmlFiles entry.path)
+    else if entry.path.extension == some "html" then
+      files := files.push entry.path
+  return files
+
+private def pageWithMarker (site : System.FilePath) (marker : String) :
+    IO (System.FilePath × String) := do
+  for path in ← htmlFiles site do
+    let html ← IO.FS.readFile path
+    if hasSubstring html marker then return (path, html)
+  throw <| IO.userError s!"rendered page does not contain marker '{marker}'"
+
+private def inlineHref (html tex : String) : Option String := do
+  let inline ← textAfter html s!"class=\"smm-m\" data-tex=\"{tex}\""
+  let inline ← textBefore inline "</span>"
+  let target ← textAfter inline "<a class=\"smm-eq-target\""
+  let afterHref ← textAfter target "href=\""
+  textBefore afterHref "\""
+
+private def elementIds (html : String) : Array String := Id.run do
+  let mut ids := #[]
+  for element in (html.splitOn "<").drop 1 do
+    let some tag := textBefore element ">"
+      | continue
+    let firstChar := tag.toList.head?
+    if firstChar == some '/' || firstChar == some '!' || firstChar == some '?' then
+      continue
+    for idAttribute in (tag.splitOn " id=\"").drop 1 do
+      let some id := textBefore idAttribute "\""
+        | continue
+      ids := ids.push id
+  return ids
+
+private def whereRows (html : String) : Array (String × String) := Id.run do
+  let mut rows := #[]
+  for whereList in (html.splitOn "<ul class=\"smm-eq-where\">").drop 1 do
+    let some contents := textBefore whereList "</ul>"
+      | continue
+    for row in (contents.splitOn "<li").drop 1 do
+      let some opening := textBefore row ">"
+        | continue
+      let some rowId := textAfter opening "id=\""
+        | continue
+      let some rowId := textBefore rowId "\""
+        | continue
+      let some rowContents := textAfter row ">"
+        | continue
+      let some rowContents := textBefore rowContents "</li>"
+        | continue
+      rows := rows.push (rowId, rowContents)
+  return rows
+
+private def whereRowId (html key : String) : Except String String := do
+  let rows := whereRows html |>.filter fun (_, contents) =>
+    hasSubstring contents s!"<span class=\"smm-eq-symbol\">{key}</span>"
+  if rows.isEmpty then throw s!"no where-list row lists symbol '{key}'"
+  if rows.size > 1 then throw s!"more than one where-list row lists symbol '{key}'"
+  let rowId := rows[0]!.1
+  if (elementIds html |>.filter (· == rowId)).size != 1 then
+    throw "duplicate where-list row id"
+  pure rowId
+
+private def hrefForWhereRow
+    (whereHtml linkHtml key expectedPagePath : String) : Except String (String × String) := do
+  let some href := inlineHref linkHtml key
+    | throw "no anchor inside the math span"
+  let rowId ← whereRowId whereHtml key
+  let some actualPagePath := textBefore href "#"
+    | throw s!"fragment mismatch: expected row id '{rowId}', got '<none>'"
+  let some actualFragment := textAfter href "#"
+    | throw s!"fragment mismatch: expected row id '{rowId}', got '<none>'"
+  unless actualPagePath == expectedPagePath do
+    throw s!"page path mismatch: expected '{expectedPagePath}', got '{actualPagePath}'"
+  unless actualFragment == rowId do
+    throw s!"fragment mismatch: expected row id '{rowId}', got '{actualFragment}'"
+  pure (rowId, href)
+
+private def expectError (result : Except String α) (expected : String) : IO Unit := do
+  match result with
+  | .error message =>
+    unless message == expected do
+      throw <| IO.userError s!"expected '{expected}', got '{message}'"
+  | .ok _ =>
+    throw <| IO.userError s!"expected '{expected}', but the check accepted the link"
+
+private def checkSelfDiagnostics : IO Unit := do
+  let wrongRowHtml :=
+    "<ul class=\"smm-eq-where\">" ++
+    "<li id=\"eq-row-1\"><span class=\"smm-eq-symbol\">x</span> — target</li>" ++
+    "</ul><span class=\"smm-m\" data-tex=\"x\">" ++
+    "<a class=\"smm-eq-target\" href=\"#eq-row-0\"></a>x</span>"
+  expectError (hrefForWhereRow wrongRowHtml wrongRowHtml "x" "")
+    "fragment mismatch: expected row id 'eq-row-1', got 'eq-row-0'"
+  IO.println "PASS wrong-row self-check reports exact fragment mismatch"
+  let missingTargetHtml :=
+    "<ul class=\"smm-eq-where\">" ++
+    "<li id=\"eq-row-1\"><span class=\"smm-eq-symbol\">x</span> — target</li>" ++
+    "</ul><span class=\"smm-m\" data-tex=\"x\">x</span>"
+  expectError (hrefForWhereRow missingTargetHtml missingTargetHtml "x" "")
+    "no anchor inside the math span"
+  IO.println "PASS missing-target self-check reports exact diagnostic"
+
+private def assertFixture (site : System.FilePath) (messages : Array LogMessage) : IO Unit := do
+  let errors := messages.filterMap fun message =>
+    if message.severity == .error then some message.text else none
+  unless errors.isEmpty do
+    throw <| IO.userError s!"render fixture has errors: {String.intercalate "\n" errors.toList}"
+
+  let (_, childHtml) ← pageWithMarker site "CHILD-MATH-MARKER"
+  let some inheritedHref := inlineHref childHtml "p"
+    | throw <| IO.userError "inherited parent binding has no anchor inside child math"
+  unless inheritedHref == "api/X.html#X" do
+    throw <| IO.userError s!"inherited API binding expected 'api/X.html#X', got '{inheritedHref}'"
+  IO.println "PASS parent-section API binding links from child math to api/X.html#X"
+
+  let (forwardPage, forwardHtml) ← pageWithMarker site "FORWARD-MATH-MARKER"
+  let (targetPage, targetHtml) ← pageWithMarker site "<span class=\"smm-eq-symbol\">x</span>"
+  unless targetPage != forwardPage do
+    throw <| IO.userError "forward equation and reference rendered on the same page"
+  let (rowId, href) ← match hrefForWhereRow targetHtml forwardHtml "x" "Future-equation/" with
+    | .ok result => pure result
+    | .error message => throw <| IO.userError s!"forward equation href failed: {message}"
+  unless hasSubstring targetHtml s!"<li id=\"{rowId}\"" do
+    throw <| IO.userError s!"forward target page has no where-list row id '{rowId}'"
+  unless href == s!"Future-equation/#{rowId}" do
+    throw <| IO.userError s!"forward equation expected href 'Future-equation/#{rowId}', got '{href}'"
+  IO.println s!"PASS forward eq reference targets unique where-list row {href}"
+
+  let some apiHref := inlineHref targetHtml "x"
+    | throw <| IO.userError "kind-target equation symbol has no anchor inside math"
+  unless apiHref == "api/K.html#K" do
+    throw <| IO.userError s!"kind target expected 'api/K.html#K', got '{apiHref}'"
+  IO.println "PASS kind target uses resolver URL inside the math span"
+
+def main : IO Unit := do
+  checkSelfDiagnostics
+  renderMultiDocument linkedEquationRenderFixture.toPart assertFixture

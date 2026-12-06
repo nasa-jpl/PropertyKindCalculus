@@ -180,6 +180,10 @@ jobs:
         working-directory: linked-equations
         run: lake build
 
+      - name: Test linked-equations rendered links
+        working-directory: linked-equations
+        run: lake exe linked-equations-render-test
+
       # -------------------------------------------------------
       # Phase 1b: Build every library and executable the package declares.
       # -------------------------------------------------------
