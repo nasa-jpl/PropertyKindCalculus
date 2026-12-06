@@ -272,16 +272,17 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
             else
               i := commandEnd
           | none => i := commandEnd
-        else if ["mathtt", "mathit", "mathbf", "text", "mathrm", "textsf"].contains command
+        else if ["mathtt", "mathit", "mathbf", "boldsymbol", "mathsf", "mathcal", "mathbb",
+            "text", "mathrm", "textsf"].contains command
             && chars[commandEnd]? == some '{' then
           match matchingBraceEnd chars commandEnd with
           | some groupEnd =>
             let content := charsToString chars (commandEnd + 1) (groupEnd - 1)
-            let isMathrmSymbol := command == "mathrm" &&
-              !content.isEmpty && content.toList.all isAsciiLetter &&
-              !mathrmUnitWords.contains content
-            if command != "text" && (command != "mathrm" || isMathrmSymbol) &&
-                content.toList.any isAsciiLetter then
+            let hasSymbolChar := content.toList.any fun char =>
+              isAsciiLetter char || isGreekLetter char
+            let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
+              !(content.toList.all isAsciiLetter && stdUnitWords.contains content)
+            if command != "text" && (command != "mathrm" || isMathrmSymbol) && hasSymbolChar then
               tokens := tokens.push
                 { value := charsToString chars i groupEnd, start := i, stop := groupEnd }
             i := groupEnd
@@ -1309,6 +1310,18 @@ private def accentCommandNames :=
 #guard equationCheckFailsWith "\\hat x=1" [("x", testEquationTarget)] "unbound symbol '\\hat{x}'"
 #guard equationCheckSucceeds "\\hat x=1"
   [("\\hat{x}", .definition "accented symbol")]
+
+private def styledGreekWrappers :=
+  ["\\mathbf", "\\boldsymbol", "\\mathit", "\\mathsf", "\\mathcal", "\\mathbb", "\\mathrm"]
+
+#guard styledGreekWrappers.all fun wrapper =>
+  equationCheckFailsWith ("x=" ++ wrapper ++ "{α}") [("x", testEquationTarget)] "unbound symbol" &&
+  equationCheckFailsWith ("x=" ++ wrapper ++ "{\\alpha}")
+    [("x", testEquationTarget)] "unbound symbol" &&
+  equationCheckSucceeds ("x=" ++ wrapper ++ "{α}")
+    [("x", testEquationTarget), (wrapper ++ "{α}", testEquationTarget)] &&
+  equationCheckSucceeds ("x=" ++ wrapper ++ "{\\alpha}")
+    [("x", testEquationTarget), (wrapper ++ "{\\alpha}", testEquationTarget)]
 
 private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
 
