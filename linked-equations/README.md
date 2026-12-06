@@ -18,7 +18,8 @@ literal character.
 
 The wrappers `\mathbf`, `\boldsymbol`, `\mathit`, `\mathsf`, `\mathcal`, `\mathbb`, and `\mathrm`
 preserve Greek letters as styled symbols, whether the argument is a literal letter or a Greek
-command; the wrapper remains part of the binding key.
+command; the wrapper remains part of the binding key. Canonicalization recurses through these
+wrappers, ignores whitespace before the argument brace, and normalizes accents inside them.
 
 The accent is part of a symbol key for `\hat`, `\bar`, `\tilde`, `\dot`, `\ddot`, `\vec`,
 `\check`, `\breve`, `\overline`, `\widehat`, and `\widetilde`. Braced and unbraced arguments name

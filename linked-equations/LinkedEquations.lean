@@ -185,6 +185,9 @@ private def isAsciiDigit (c : Char) : Bool :=
 private def mathrmUnitWords : List String :=
   ["m", "cm", "km", "s", "Hz", "MHz", "GHz", "dB", "K", "rad", "deg"]
 
+private def styledSymbolCommands : List String :=
+  ["mathtt", "mathit", "mathbf", "boldsymbol", "mathsf", "mathcal", "mathbb", "mathrm", "textsf"]
+
 private def charsToString (chars : Array Char) (start stop : Nat) : String :=
   String.ofList (chars.extract start stop).toList
 
@@ -221,6 +224,64 @@ private def accentArgumentEnd (chars : Array Char) (start : Nat) : Nat := Id.run
   if chars[cursor]? == some '{' then
     return (matchingBraceEnd chars cursor).getD cursor
   return cursor
+
+private def skipCanonicalSpaces (chars : Array Char) (start : Nat) : Nat := Id.run do
+  let mut cursor := start
+  while cursor < chars.size &&
+      (chars[cursor]! == ' ' || chars[cursor]! == '\t' ||
+        chars[cursor]! == '\n' || chars[cursor]! == '\r') do
+    cursor := cursor + 1
+  return cursor
+
+private partial def canonicalSymbolKey (key : String) : String := Id.run do
+  let chars := key.toList.toArray
+  let mut result := ""
+  let mut index := 0
+  while index < chars.size do
+    if chars[index]! != '\\' then
+      result := result ++ charsToString chars index (index + 1)
+      index := index + 1
+    else
+      let mut commandEnd := index + 1
+      while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
+        commandEnd := commandEnd + 1
+      if commandEnd == index + 1 then
+        result := result ++ "\\"
+        index := index + 1
+      else
+        let command := charsToString chars (index + 1) commandEnd
+        if accentCommands.contains command then
+          let argumentStart := skipAccentSpaces chars commandEnd
+          let argumentStop := accentArgumentEnd chars argumentStart
+          if argumentStart < argumentStop then
+            let contentStart := if chars[argumentStart]? == some '{'
+              then argumentStart + 1 else argumentStart
+            let contentStop := if chars[argumentStart]? == some '{'
+              then max contentStart (argumentStop - 1) else argumentStop
+            let content := charsToString chars contentStart contentStop
+            result := result ++ "\\" ++ command ++ "{" ++ canonicalSymbolKey content ++ "}"
+            index := argumentStop
+          else
+            result := result ++ charsToString chars index commandEnd
+            index := commandEnd
+        else if styledSymbolCommands.contains command then
+          let groupStart := skipCanonicalSpaces chars commandEnd
+          if chars[groupStart]? == some '{' then
+            match matchingBraceEnd chars groupStart with
+            | some groupEnd =>
+              let content := charsToString chars (groupStart + 1) (groupEnd - 1)
+              result := result ++ "\\" ++ command ++ "{" ++ canonicalSymbolKey content ++ "}"
+              index := groupEnd
+            | none =>
+              result := result ++ charsToString chars index commandEnd
+              index := commandEnd
+          else
+            result := result ++ charsToString chars index commandEnd
+            index := commandEnd
+        else
+          result := result ++ charsToString chars index commandEnd
+          index := commandEnd
+  return result
 
 private def tokenize (source : String) : Array SymbolToken := Id.run do
   let chars := source.toList.toArray
@@ -273,21 +334,24 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
             else
               i := commandEnd
           | none => i := commandEnd
-        else if ["mathtt", "mathit", "mathbf", "boldsymbol", "mathsf", "mathcal", "mathbb",
-            "text", "mathrm", "textsf"].contains command
-            && chars[commandEnd]? == some '{' then
-          match matchingBraceEnd chars commandEnd with
-          | some groupEnd =>
-            let content := charsToString chars (commandEnd + 1) (groupEnd - 1)
-            let hasSymbolChar := content.toList.any fun char =>
-              isAsciiLetter char || isGreekLetter char
-            let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
-              !(content.toList.all isAsciiLetter && mathrmUnitWords.contains content)
-            if command != "text" && (command != "mathrm" || isMathrmSymbol) && hasSymbolChar then
-              tokens := tokens.push
-                { value := charsToString chars i groupEnd, start := i, stop := groupEnd }
-            i := groupEnd
-          | none => i := commandEnd
+        else if (styledSymbolCommands ++ ["text"]).contains command then
+          let groupStart := skipCanonicalSpaces chars commandEnd
+          if chars[groupStart]? != some '{' then
+            i := commandEnd
+          else
+            match matchingBraceEnd chars groupStart with
+            | some groupEnd =>
+              let content := charsToString chars (groupStart + 1) (groupEnd - 1)
+              let hasSymbolChar := content.toList.any fun char =>
+                isAsciiLetter char || isGreekLetter char
+              let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
+                !(content.toList.all isAsciiLetter && mathrmUnitWords.contains content)
+              if command != "text" && (command != "mathrm" || isMathrmSymbol) && hasSymbolChar then
+                tokens := tokens.push
+                  { value := canonicalSymbolKey (charsToString chars i groupEnd),
+                    start := i, stop := groupEnd }
+              i := groupEnd
+            | none => i := commandEnd
         else if greekCommands.contains ("\\" ++ command) then
           tokens := tokens.push
             { value := charsToString chars i commandEnd, start := i, stop := commandEnd }
@@ -301,16 +365,6 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
     else
       i := i + 1
   return tokens
-
-private def canonicalSymbolKey (key : String) : String := Id.run do
-  let chars := key.toList.toArray
-  let tokens := tokenize key
-  let mut cursor := 0
-  let mut result := ""
-  for token in tokens do
-    result := result ++ charsToString chars cursor token.start ++ token.value
-    cursor := token.stop
-  return result ++ charsToString chars cursor chars.size
 
 private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBinding) :
     Array ScopeBinding := Id.run do
@@ -1326,6 +1380,15 @@ private def styledGreekWrappers :=
     [("x", testEquationTarget), (wrapper ++ "{α}", testEquationTarget)] &&
   equationCheckSucceeds ("x=" ++ wrapper ++ "{\\alpha}")
     [("x", testEquationTarget), (wrapper ++ "{\\alpha}", testEquationTarget)]
+
+#guard canonicalSymbolKey r##"\boldsymbol {\alpha}"## ==
+  canonicalSymbolKey r##"\boldsymbol{\alpha}"##
+#guard canonicalSymbolKey r##"\boldsymbol {\hat x}"## ==
+  canonicalSymbolKey r##"\boldsymbol{\hat{x}}"##
+#guard equationCheckSucceeds r##"x=\boldsymbol {\hat x}"##
+  [("x", testEquationTarget), (r##"\boldsymbol{\hat{x}}"##, testEquationTarget)]
+#guard equationCheckFailsWith r##"x=\boldsymbol{\alpha}"##
+  [("x", testEquationTarget), (r##"\alpha"##, testEquationTarget)] "unbound symbol"
 
 #guard equationCheckSucceeds "0.\\overline{3}=1" []
 
