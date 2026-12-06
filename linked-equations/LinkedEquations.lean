@@ -431,6 +431,7 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
             index := prefixStop
         else if styledSymbolCommands.contains command then
           let groupStart := skipTeXWhitespace source commandEnd stop
+          let groupPreservesWhitespace := preserveWhitespace || command == "mathrm"
           if source[groupStart]? == some '{' then
             match matchingBraceEnd source groupStart with
             | some groupEnd =>
@@ -438,7 +439,7 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
               output := output.push
                 { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
               output := output ++ normalizeTeXRange source (groupStart + 1)
-                (groupEnd - 1) true preserveWhitespace
+                (groupEnd - 1) true groupPreservesWhitespace
               output := output.push
                 { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
               index := groupEnd
@@ -1686,6 +1687,14 @@ private def styledGreekWrappers :=
 #guard equationCheckSucceeds r##"x=3\,\mathrm{m^{-1}}"## [("x", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=3\,\mathrm{m\,s^{-1}}"## [("x", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=3\,\mathrm{dB/K}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=3\,\mathrm{m s^{-1}}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=3\,\mathrm{dB\,K^{-1}}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=3\,\mathrm{m\;s^{-1}}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=3\,\mathrm{m\cdot s^{-1}}"## [("x", testEquationTarget)]
+#guard equationCheckFailsWith r##"x=\mathrm{ms x}"## [("x", testEquationTarget)]
+  "unbound symbol '\\mathrm{ms x}'"
+#guard equationCheckSucceeds r##"x=\mathrm{ms x}"##
+  [("x", testEquationTarget), (r##"\mathrm{ms x}"##, testEquationTarget)]
 #guard equationCheckFailsWith r##"x=\mathrm{m - s}"## [("x", testEquationTarget)]
   "unbound symbol '\\mathrm{m-s}'"
 #guard equationCheckFailsWith r##"x=\mathrm{m-s}"## [("x", testEquationTarget)]
