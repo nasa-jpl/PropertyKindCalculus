@@ -17,7 +17,7 @@ Eight checks, each a predicate over a `Snapshot` of what was read, decided in `f
 
 1. **Machine pins.** `blueprint/lean-toolchain` equals `lean-toolchain`, and every `inputRev` in
    either `lake-manifest.json` shaped like a release tag (`vX.Y.Z`) names the pinned version.
-   The standalone linked-equations toolchain and its Verso pins match the blueprint stack.
+   The standalone linked-equations toolchain, Verso pins and lock revisions match the blueprint.
 2. **Curated prose sites.** Each `site` is a file, a sentence with `{VER}` for the pinned version,
    and how many times it must occur. The count is the point: a grep that finds nothing proves
    nothing, so a claim silently deleted or reworded out of the pattern's reach fails as loudly as
@@ -251,6 +251,8 @@ structure Snapshot where
   linkedRequires : List (String × String)
   /-- Per manifest: `(package name, inputRev)` for every package. -/
   manifests : List (String × List (String × String))
+  /-- Per manifest: `(package name, rev)` for every package. -/
+  manifestRevisions : List (String × List (String × String))
   files : List (String × String)
   scan : List (String × String)
   bpChapters : List (String × String)
@@ -267,6 +269,10 @@ def version (s : Snapshot) : Option String :=
   match s.toolchain.splitOn "leanprover/lean4:v" with
   | ["", v] => if (v.splitOn ".").length == 3 && (v.splitOn ".").all String.isNat then some v else none
   | _ => none
+
+def manifestRevision (s : Snapshot) (manifest name : String) : Option String :=
+  (s.manifestRevisions.find? (·.1 == manifest)).bind fun entry =>
+    (entry.2.find? (·.1 == name)).map (·.2)
 
 end Snapshot
 
@@ -342,6 +348,36 @@ def standalonePinIssue (s : Snapshot) (name : String) : List String :=
   | none, none =>
     [s!"linked-equations/lakefile.toml: missing {name} rev; blueprint stack pin is missing"]
 
+def StandaloneManifestMatches (s : Snapshot) (name : String) : Prop :=
+  match s.manifestRevision "linked-equations/lake-manifest.json" name,
+      s.manifestRevision "blueprint/lake-manifest.json" name with
+  | some actual, some expected => actual = expected ∧ actual ≠ ""
+  | _, _ => False
+
+instance (s : Snapshot) (name : String) : Decidable (StandaloneManifestMatches s name) := by
+  unfold StandaloneManifestMatches
+  infer_instance
+
+def standaloneManifestIssue (s : Snapshot) (name : String) : List String :=
+  match s.manifestRevision "linked-equations/lake-manifest.json" name,
+      s.manifestRevision "blueprint/lake-manifest.json" name with
+  | some actual, some expected =>
+    if actual == expected && actual != "" then [] else
+      [s!"linked-equations/lake-manifest.json: {name} rev is '{actual}', blueprint/lake-manifest.json expects '{expected}'"]
+  | none, some expected =>
+    [s!"linked-equations/lake-manifest.json: missing {name} rev; blueprint/lake-manifest.json expects '{expected}'"]
+  | some actual, none =>
+    [s!"blueprint/lake-manifest.json: missing {name} rev; linked-equations/lake-manifest.json locks '{actual}'"]
+  | none, none =>
+    [s!"linked-equations/lake-manifest.json and blueprint/lake-manifest.json: missing {name} rev"]
+
+theorem standaloneManifestIssue_nil_iff (s : Snapshot) (name : String) :
+    standaloneManifestIssue s name = [] ↔ StandaloneManifestMatches s name := by
+  unfold standaloneManifestIssue StandaloneManifestMatches
+  cases hLinked : s.manifestRevision "linked-equations/lake-manifest.json" name <;>
+    cases hBlueprint : s.manifestRevision "blueprint/lake-manifest.json" name <;>
+    simp [hLinked, hBlueprint, beq_iff_eq]
+
 theorem standalonePinIssue_nil_iff (s : Snapshot) (name : String) :
     standalonePinIssue s name = [] ↔ StandalonePinMatches s name := by
   unfold standalonePinIssue StandalonePinMatches
@@ -352,11 +388,13 @@ theorem standalonePinIssue_nil_iff (s : Snapshot) (name : String) :
 def linkedPinFails (s : Snapshot) : List String :=
   (if s.linkedToolchain == s.bpToolchain then [] else
     [s!"linked-equations/lean-toolchain is '{s.linkedToolchain}', blueprint/lean-toolchain is '{s.bpToolchain}'"]) ++
-  standalonePinNames.flatMap (standalonePinIssue s)
+  (standalonePinNames.flatMap (standalonePinIssue s) ++
+    standalonePinNames.flatMap (standaloneManifestIssue s))
 
 def LinkedPins (s : Snapshot) : Prop :=
   s.linkedToolchain = s.bpToolchain ∧
-  ∀ name ∈ standalonePinNames, StandalonePinMatches s name
+  ∀ name ∈ standalonePinNames,
+    StandalonePinMatches s name ∧ StandaloneManifestMatches s name
 
 instance (s : Snapshot) : Decidable (LinkedPins s) := by
   unfold LinkedPins
@@ -364,19 +402,23 @@ instance (s : Snapshot) : Decidable (LinkedPins s) := by
 
 theorem linkedPinFails_nil_iff (s : Snapshot) : linkedPinFails s = [] ↔ LinkedPins s := by
   unfold linkedPinFails LinkedPins
-  rw [List.append_eq_nil_iff, List.flatMap_eq_nil_iff]
+  rw [List.append_eq_nil_iff, List.append_eq_nil_iff,
+    List.flatMap_eq_nil_iff, List.flatMap_eq_nil_iff]
   constructor
-  · rintro ⟨hToolchain, hPins⟩
+  · rintro ⟨hToolchain, hPins, hManifests⟩
     refine ⟨?_, ?_⟩
     · by_cases h : (s.linkedToolchain == s.bpToolchain) = true
       · exact beq_iff_eq.mp h
       · simp [h] at hToolchain
     · intro name hname
-      exact (standalonePinIssue_nil_iff s name).mp (hPins name hname)
+      exact ⟨(standalonePinIssue_nil_iff s name).mp (hPins name hname),
+        (standaloneManifestIssue_nil_iff s name).mp (hManifests name hname)⟩
   · rintro ⟨hToolchain, hPins⟩
-    refine ⟨by simp [hToolchain], ?_⟩
-    intro name hname
-    exact (standalonePinIssue_nil_iff s name).mpr (hPins name hname)
+    refine ⟨by simp [hToolchain], ?_, ?_⟩
+    · intro name hname
+      exact (standalonePinIssue_nil_iff s name).mpr (hPins name hname).1
+    · intro name hname
+      exact (standaloneManifestIssue_nil_iff s name).mpr (hPins name hname).2
 
 /-! ## Check 2: curated prose sites -/
 
@@ -997,6 +1039,15 @@ def manifestRevs (text : String) : Except String (List (String × String)) := do
     pure (name, rev)
   pure (revs.filter (·.1 != "floatlib"))
 
+def manifestCommitRevs (text : String) : Except String (List (String × String)) := do
+  let j ← Json.parse text
+  let pkgs ← (j.getObjVal? "packages").toOption.getD (Json.arr #[]) |>.getArr?
+  let revs ← pkgs.toList.mapM fun p => do
+    let name := ((p.getObjVal? "name").bind Json.getStr?).toOption.getD "?"
+    let rev := ((p.getObjVal? "rev").bind Json.getStr?).toOption.getD ""
+    pure (name, rev)
+  pure revs
+
 def tomlStringField (line key : String) : Option String :=
   let fieldPrefix := key ++ " = \""
   if line.startsWith fieldPrefix then
@@ -1034,6 +1085,10 @@ def Snapshot.read (root : System.FilePath) : IO Snapshot := do
     match manifestRevs (← readReq root m) with
     | .ok revs => pure (m, revs)
     | .error e => throw <| IO.userError s!"{m}: {e}"
+  let manifestRevisions ← ["blueprint/lake-manifest.json", "linked-equations/lake-manifest.json"].mapM fun m => do
+    match manifestCommitRevs (← readReq root m) with
+    | .ok revs => pure (m, revs)
+    | .error e => throw <| IO.userError s!"{m}: {e}"
   let curated := (sites.map (·.file)) ++
     ["linked-equations/lean-toolchain", "linked-equations/lakefile.toml", "blueprint/lakefile.toml",
      bpReadme, bpCatalogueRefs, reqCatalogue, plainTermsFile,
@@ -1058,6 +1113,7 @@ def Snapshot.read (root : System.FilePath) : IO Snapshot := do
     blueprintRequires := blueprintRequires
     linkedRequires := linkedRequires
     manifests := manifests
+    manifestRevisions := manifestRevisions
     files := files
     scan := scan
     bpChapters := bpChapters

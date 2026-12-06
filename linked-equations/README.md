@@ -16,16 +16,23 @@ alternatives may use `plane`, `api`, or `kind`; the resolver decides which targe
 Literal Greek letters in U+0370–U+03FF and U+1F00–U+1FFF are symbols and must be bound by their
 literal character.
 
+The wrappers `\mathbf`, `\boldsymbol`, `\mathit`, `\mathsf`, `\mathcal`, `\mathbb`, and `\mathrm`
+preserve Greek letters as styled symbols, whether the argument is a literal letter or a Greek
+command; the wrapper remains part of the binding key.
+
 The accent is part of a symbol key for `\hat`, `\bar`, `\tilde`, `\dot`, `\ddot`, `\vec`,
 `\check`, `\breve`, `\overline`, `\widehat`, and `\widetilde`. Braced and unbraced arguments name
-the same accented symbol, and an accented symbol never matches its unaccented letter.
+the same accented symbol, and an accented symbol never matches its unaccented letter. An accented
+argument with no letter, such as `\overline{3}`, is not a symbol.
 
 The contents of `\operatorname{…}`, `\operatorname*{…}`, and `\mathop{\mathrm{…}}` are operator
 text, not symbol tokens; only the variables and values around the operator need bindings.
 
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
 `\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, or `\forall`; in an operator limit, only
-variables before its first relation are bound, so limits and superscripts remain free. Use `index`
+variables before its first relation are bound, so limits and superscripts remain free. Binder
+relations include `=`, `<`, `>`, `\le`, `\leq`, `\leqslant`, `\ge`, `\geq`, `\geqslant`, `\in`,
+`\notin`, `\ni`, `\subset`, `\subseteq`, `\supset`, `\supseteq`, `\ne`, and `\neq`. Use `index`
 only when every occurrence is inside `[...]` or a subscript. `def` may bind the head of an indexed
 left side (`x[t]` or `x_{t}`) or each symbol in a tuple left side; its indices still need their
 own valid binding. A symbol must link to a checked target, not an unchecked prose stand-in.
