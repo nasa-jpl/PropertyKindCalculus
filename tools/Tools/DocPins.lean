@@ -318,6 +318,17 @@ theorem pinFails_nil_iff (s : Snapshot) (ver : String) : pinFails s ver = [] ↔
 
 def standalonePinNames : List String := ["verso", "VersoBlueprint", "subverso"]
 
+def sharedStandaloneManifestNames (s : Snapshot) : List String :=
+  let linked := (s.manifestRevisions.find? (·.1 == "linked-equations/lake-manifest.json"))
+    |>.map (·.2) |>.getD []
+  let blueprint := (s.manifestRevisions.find? (·.1 == "blueprint/lake-manifest.json"))
+    |>.map (·.2) |>.getD []
+  linked.filterMap fun (name, _) =>
+    if (blueprint.find? (·.1 == name)).isSome then some name else none
+
+def standaloneManifestCheckNames (s : Snapshot) : List String :=
+  (standalonePinNames ++ sharedStandaloneManifestNames s).eraseDups
+
 def findRequireRev (pins : List (String × String)) (name : String) : Option String :=
   (pins.find? (·.1 == name)).map (·.2)
 
@@ -389,12 +400,12 @@ def linkedPinFails (s : Snapshot) : List String :=
   (if s.linkedToolchain == s.bpToolchain then [] else
     [s!"linked-equations/lean-toolchain is '{s.linkedToolchain}', blueprint/lean-toolchain is '{s.bpToolchain}'"]) ++
   (standalonePinNames.flatMap (standalonePinIssue s) ++
-    standalonePinNames.flatMap (standaloneManifestIssue s))
+    (standaloneManifestCheckNames s).flatMap (standaloneManifestIssue s))
 
 def LinkedPins (s : Snapshot) : Prop :=
   s.linkedToolchain = s.bpToolchain ∧
-  ∀ name ∈ standalonePinNames,
-    StandalonePinMatches s name ∧ StandaloneManifestMatches s name
+  (∀ name ∈ standalonePinNames, StandalonePinMatches s name) ∧
+  (∀ name ∈ standaloneManifestCheckNames s, StandaloneManifestMatches s name)
 
 instance (s : Snapshot) : Decidable (LinkedPins s) := by
   unfold LinkedPins
@@ -406,19 +417,21 @@ theorem linkedPinFails_nil_iff (s : Snapshot) : linkedPinFails s = [] ↔ Linked
     List.flatMap_eq_nil_iff, List.flatMap_eq_nil_iff]
   constructor
   · rintro ⟨hToolchain, hPins, hManifests⟩
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, ?_, ?_⟩
     · by_cases h : (s.linkedToolchain == s.bpToolchain) = true
       · exact beq_iff_eq.mp h
       · simp [h] at hToolchain
     · intro name hname
-      exact ⟨(standalonePinIssue_nil_iff s name).mp (hPins name hname),
-        (standaloneManifestIssue_nil_iff s name).mp (hManifests name hname)⟩
+      exact (standalonePinIssue_nil_iff s name).mp (hPins name hname)
+    · intro name hname
+      exact (standaloneManifestIssue_nil_iff s name).mp (hManifests name hname)
   · rintro ⟨hToolchain, hPins⟩
+    rcases hPins with ⟨hRequirePins, hManifestPins⟩
     refine ⟨by simp [hToolchain], ?_, ?_⟩
     · intro name hname
-      exact (standalonePinIssue_nil_iff s name).mpr (hPins name hname).1
+      exact (standalonePinIssue_nil_iff s name).mpr (hRequirePins name hname)
     · intro name hname
-      exact (standaloneManifestIssue_nil_iff s name).mpr (hPins name hname).2
+      exact (standaloneManifestIssue_nil_iff s name).mpr (hManifestPins name hname)
 
 /-! ## Check 2: curated prose sites -/
 
