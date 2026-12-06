@@ -175,6 +175,10 @@ private def isAsciiLetter (c : Char) : Bool :=
 private def isGreekLetter (c : Char) : Bool :=
   (0x0370 ≤ c.val && c.val ≤ 0x03FF) || (0x1F00 ≤ c.val && c.val ≤ 0x1FFF)
 
+private def accentCommands : List String :=
+  ["hat", "bar", "tilde", "dot", "ddot", "vec", "check", "breve", "overline",
+   "widehat", "widetilde"]
+
 private def isAsciiDigit (c : Char) : Bool :=
   '0' ≤ c && c ≤ '9'
 
@@ -197,6 +201,27 @@ private def matchingBraceEnd (chars : Array Char) (braceStart : Nat) : Option Na
     i := i + 1
   return none
 
+private def skipAccentSpaces (chars : Array Char) (start : Nat) : Nat := Id.run do
+  let mut argumentStart := start
+  while argumentStart < chars.size &&
+      (chars[argumentStart]! == ' ' || chars[argumentStart]! == '\t') do
+    argumentStart := argumentStart + 1
+  return argumentStart
+
+private def accentArgumentEnd (chars : Array Char) (start : Nat) : Nat := Id.run do
+  let argumentStart := skipAccentSpaces chars start
+  if argumentStart >= chars.size then return argumentStart
+  if chars[argumentStart]! == '{' then
+    return (matchingBraceEnd chars argumentStart).getD (argumentStart + 1)
+  if chars[argumentStart]! != '\\' then return argumentStart + 1
+  let mut cursor := argumentStart + 1
+  while cursor < chars.size && isAsciiLetter chars[cursor]! do
+    cursor := cursor + 1
+  if cursor == argumentStart + 1 then return cursor
+  if chars[cursor]? == some '{' then
+    return (matchingBraceEnd chars cursor).getD cursor
+  return cursor
+
 private def tokenize (source : String) : Array SymbolToken := Id.run do
   let chars := source.toList.toArray
   let mut tokens := #[]
@@ -214,6 +239,20 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
           match matchingBraceEnd chars commandEnd with
           | some groupEnd => i := groupEnd
           | none => i := commandEnd
+        else if accentCommands.contains command then
+          let argumentStart := skipAccentSpaces chars commandEnd
+          let argumentStop := accentArgumentEnd chars argumentStart
+          if argumentStart < argumentStop then
+            let contentStart := if chars[argumentStart]? == some '{'
+              then argumentStart + 1 else argumentStart
+            let contentStop := if chars[argumentStart]? == some '{'
+              then max contentStart (argumentStop - 1) else argumentStop
+            let content := charsToString chars contentStart contentStop
+            tokens := tokens.push
+              { value := s!"\\{command}{{{content}}}", start := i, stop := argumentStop }
+            i := argumentStop
+          else
+            i := commandEnd
         else if ["mathtt", "mathit", "operatorname", "mathbf", "text", "mathrm", "textsf"].contains command
             && chars[commandEnd]? == some '{' then
           match matchingBraceEnd chars commandEnd with
@@ -1093,6 +1132,17 @@ private def windowAverageSetBuilder :=
 
 #guard equationCheckFailsWith "x=α" [("x", testEquationTarget)] "unbound symbol 'α'"
 #guard equationCheckSucceeds "x=α" [("x", testEquationTarget), ("α", testEquationTarget)]
+
+private def accentCommandNames :=
+  ["\\hat", "\\bar", "\\tilde", "\\dot", "\\ddot", "\\vec", "\\check", "\\breve",
+   "\\overline", "\\widehat", "\\widetilde"]
+
+#guard accentCommandNames.all fun command =>
+  equationCheckSucceeds (command ++ " x = 1") [(command ++ "{x}", testEquationTarget)] &&
+  equationCheckSucceeds (command ++ "{x} = 1") [(command ++ " x", testEquationTarget)]
+
+#guard equationCheckFailsWith "x=1" [("\\hat{x}", testEquationTarget)] "matches no symbol"
+#guard equationCheckFailsWith "\\hat x=1" [("x", testEquationTarget)] "unbound symbol '\\hat{x}'"
 
 private def decoratedSetBuilder := r##"A=\{x_i \in S : x_i > 0\}"##
 

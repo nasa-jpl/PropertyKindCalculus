@@ -15,6 +15,10 @@ where-list, but inline math rejects it with the diagnostic
 Literal Greek letters in U+0370–U+03FF and U+1F00–U+1FFF are symbols and must be bound by their
 literal character.
 
+The accent is part of a symbol key for `\hat`, `\bar`, `\tilde`, `\dot`, `\ddot`, `\vec`,
+`\check`, `\breve`, `\overline`, `\widehat`, and `\widetilde`. Braced and unbraced arguments name
+the same accented symbol, and an accented symbol never matches its unaccented letter.
+
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, set builder,
 or `\forall`; `index` only when every occurrence is inside `[...]` or a subscript; and `def` only
 when a line defines the symbol with `=`. A symbol must link to a checked target, not an unchecked
