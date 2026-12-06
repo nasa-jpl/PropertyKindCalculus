@@ -267,6 +267,11 @@ private def skipTeXWhitespace (chars : Array Char) (start stop : Nat) : Nat := I
 private def dimensionCommands :=
   ["hspace", "vspace", "kern", "mkern", "mspace", "hskip"]
 
+private def dimensionSpacingCommands := dimensionCommands.map ("\\" ++ ·)
+
+private def spacingCommands :=
+  ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "~"] ++ dimensionSpacingCommands
+
 private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let argumentStart := skipTeXWhitespace chars start stop
   if argumentStart >= stop then return argumentStart
@@ -292,6 +297,21 @@ private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat 
       cursor := cursor + 1
     return cursor
   return argumentStart + 1
+
+private def skipSpacingCommand? (chars : Array Char) (start stop : Nat) : Option Nat :=
+  Id.run do
+    for command in spacingCommands do
+      let commandEnd := start + command.toList.length
+      let needsWordBoundary := command.toList.any isAsciiLetter
+      if startsAt chars start command &&
+          (!needsWordBoundary || !((chars[commandEnd]?).any isAsciiLetter)) then
+        let argumentStart :=
+          if command == "\\hspace" && chars[commandEnd]? == some '*' then commandEnd + 1
+          else commandEnd
+        if dimensionSpacingCommands.contains command then
+          return some (max commandEnd (skipDimensionArgument chars argumentStart stop))
+        return some commandEnd
+    return none
 
 private def accentArgumentEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let argumentStart := skipTeXWhitespace chars start stop
@@ -1057,7 +1077,6 @@ private def occursInArrayOrSubscript (line : String) (matchInfo : EquationMatch)
   return false
 
 private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id.run do
-  let spacingCommands := ["\\;", "\\,", "\\:", "\\!", "\\quad", "\\qquad", "~"]
   let mut cursor := start
   let mut advanced := true
   while advanced do
@@ -1070,30 +1089,9 @@ private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id
       cursor := cursor + 1
       advanced := true
     else
-      let mut commandLength := 0
-      for command in spacingCommands do
-        if commandLength == 0 && startsAt chars cursor command then
-          commandLength := command.toList.length
-      if commandLength > 0 then
-        cursor := cursor + commandLength
+      if let some commandStop := skipSpacingCommand? chars cursor chars.size then
+        cursor := commandStop
         advanced := true
-      else
-        let mut dimensionCommand? : Option String := none
-        for command in dimensionCommands do
-          let commandText := "\\" ++ command
-          let commandEnd := cursor + commandText.toList.length
-          if dimensionCommand?.isNone && startsAt chars cursor commandText &&
-              !((chars[commandEnd]?).any isAsciiLetter) then
-            dimensionCommand? := some command
-        if let some command := dimensionCommand? then
-          let commandEnd := cursor + ("\\" ++ command).toList.length
-          let argumentStart :=
-            if command == "hspace" && chars[commandEnd]? == some '*' then commandEnd + 1
-            else commandEnd
-          let argumentStop := skipDimensionArgument chars argumentStart chars.size
-          if argumentStop > cursor then
-            cursor := argumentStop
-            advanced := true
   return cursor
 
 private def skipDefinitionWhitespace (chars : Array Char) (start : Nat) : Nat := Id.run do
@@ -2408,14 +2406,10 @@ private def leftSideIsBare (chars : Array Char) (equals : Nat)
       index := max (index + 1) (texArgumentEnd chars (skipTeXSpaces chars (index + 1)))
     else if startsAt chars index "\\forall" then
       index := index + "\\forall".length
-    else if startsAt chars index "\\qquad" then
-      index := index + "\\qquad".length
-    else if startsAt chars index "\\quad" then
-      index := index + "\\quad".length
+    else if let some spacingStop := skipSpacingCommand? chars index equals then
+      index := spacingStop
     else if startsAt chars index "\\begin{aligned}" then
       index := index + "\\begin{aligned}".length
-    else if char == '\\' && (chars[index + 1]?).any (fun next => ",;:! ".contains next) then
-      index := index + 2
     else if char == '(' then
       if seenSymbol then
         -- The argument list of a defined function holds bound variables only.
@@ -2494,6 +2488,20 @@ def readEquation (tex : String) (bindings : List EquationBinding) :
   let lines := (splitEquationLines tex).toList
   let ranges ← checkEquationBindings lines bindings
   return readLines { equationKey := "", lines, bindings, ranges }
+
+private def readsAsDefinition (tex : String) (bindings : List (String × BindingTarget)) : Bool :=
+  let equationBindings := bindings.map fun (key, target) =>
+    { key, target : EquationBinding }
+  match readEquation tex equationBindings with
+  | .ok [reading] =>
+    match reading with
+    | .defines .. => true
+    | .states .. => false
+  | _ => false
+
+#guard ["~x=1", r##"\hspace{1em} x=1"##].all fun tex =>
+  let bindings := [("x", .definition "spacing")]
+  equationCheckSucceeds tex bindings && readsAsDefinition tex bindings
 
 def equationDirective (resolver : Resolver) : DirectiveExpanderOf Unit
   | _, contents => do
