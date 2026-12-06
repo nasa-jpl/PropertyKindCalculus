@@ -268,7 +268,7 @@ private def skipTeXWhitespace (chars : Array Char) (start stop : Nat) : Nat := I
   return cursor
 
 private def dimensionCommands :=
-  ["hspace", "vspace", "kern", "mkern", "mspace", "hskip"]
+  ["hspace", "kern", "mkern", "hskip"]
 
 private def dimensionSpacingCommands := dimensionCommands.map ("\\" ++ ·)
 
@@ -1705,8 +1705,7 @@ private def styledGreekWrappers :=
 
 private def dimensionPrefixExamples :=
   [r##"\hspace{1em} x=1"##, r##"\hspace*{1em} x=1"##,
-   r##"\vspace{1em} x=1"##, r##"\kern1em x=1"##, r##"\mkern1mu x=1"##,
-   r##"\mspace{1mu} x=1"##, r##"\hskip1em x=1"##]
+   r##"\kern1em x=1"##, r##"\mkern1mu x=1"##, r##"\hskip1em x=1"##]
 
 #guard dimensionPrefixExamples.all fun tex =>
   equationCheckSucceeds tex [("x", .definition "definition head")]

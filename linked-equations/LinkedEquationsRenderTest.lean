@@ -72,12 +72,30 @@ KIND-MATH-MARKER {m}`r`
 %%%
 tag := "future-equation"
 %%%
+FUTURE-EQUATION-TARGET-MARKER
 :::equation
 ```
 x = 1
 ```
 ```
 x = def "future equation definition"
+```
+:::
+
+# Dimension spacing
+%%%
+tag := "dimension-spacing"
+%%%
+DIMENSION-SPACING-MARKER
+:::equation
+```
+\hspace{1em} x=1
+\kern1em x=1
+\mkern2mu x=1
+\hskip1em x=1
+```
+```
+x = def "dimension spacing"
 ```
 :::
 
@@ -229,6 +247,25 @@ private def expectError (result : Except String α) (expected : String) : IO Uni
   | .ok _ =>
     throw <| IO.userError s!"expected '{expected}', but the check accepted the link"
 
+private def checkUnsupportedDimensionLint : IO Unit := do
+  let nodeAvailable ←
+    try
+      let result ← IO.Process.output { cmd := "node", args := #["--version"] }
+      pure (result.exitCode == 0)
+    catch _ =>
+      pure false
+  if !nodeAvailable then
+    IO.println "SKIP KaTeX unsupported-dimension checks (node unavailable)"
+    return
+  for tex in #[r##"\vspace{1em} x=1"##, r##"\mspace{2mu} x=1"##] do
+    let failure? ← Informal.MathLint.lint? { mode := .display, source := tex }
+    let some failure := failure?
+      | throw <| IO.userError s!"KaTeX unexpectedly accepted '{tex}'"
+    unless hasSubstring failure.reason "Undefined control sequence" do
+      throw <| IO.userError
+        s!"expected a KaTeX undefined-control-sequence error for '{tex}', got '{failure.reason}'"
+    IO.println s!"PASS KaTeX rejects unsupported spacing in '{tex}'"
+
 private def checkSelfDiagnostics : IO Unit := do
   let wrongRowHtml :=
     "<ul class=\"smm-eq-where\">" ++
@@ -276,7 +313,7 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
   IO.println "PASS kind resolver URL is exact and anchored inside math"
 
   let (forwardPage, forwardHtml) ← pageWithMarker site "FORWARD-MATH-MARKER"
-  let (targetPage, targetHtml) ← pageWithMarker site "<span class=\"smm-eq-symbol\">x</span>"
+  let (targetPage, targetHtml) ← pageWithMarker site "FUTURE-EQUATION-TARGET-MARKER"
   unless targetPage != forwardPage do
     throw <| IO.userError "forward equation and reference rendered on the same page"
   let (rowId, href) ← match hrefForWhereRow targetHtml forwardHtml "x" "Future-equation/" with
@@ -288,6 +325,16 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
     throw <| IO.userError s!"forward equation expected href 'Future-equation/#{rowId}', got '{href}'"
   IO.println s!"PASS forward eq reference targets unique where-list row {href}"
 
+  let (_, dimensionHtml) ← pageWithMarker site "DIMENSION-SPACING-MARKER"
+  for tex in #[r##"\hspace{1em}"##, r##"\kern1em"##, r##"\mkern2mu"##, r##"\hskip1em"##] do
+    unless hasSubstring dimensionHtml tex do
+      throw <| IO.userError s!"rendered dimension equation does not contain '{tex}'"
+  match whereRowId dimensionHtml "x" with
+  | .ok _ => pure ()
+  | .error message => throw <| IO.userError s!"dimension equation did not render its x binding: {message}"
+  IO.println "PASS supported dimension spacing renders with only x bound as def"
+
 def main : IO Unit := do
   checkSelfDiagnostics
+  checkUnsupportedDimensionLint
   renderMultiDocument linkedEquationRenderFixture.toPart assertFixture
