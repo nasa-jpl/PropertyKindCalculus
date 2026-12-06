@@ -22,8 +22,9 @@ the same accented symbol, and an accented symbol never matches its unaccented le
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
 `\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, or `\forall`; in an operator limit, only
 variables before its first relation are bound, so limits and superscripts remain free. Use `index`
-only when every occurrence is inside `[...]` or a subscript, and `def` only when a line defines the
-symbol with `=`. A symbol must link to a checked target, not an unchecked prose stand-in.
+only when every occurrence is inside `[...]` or a subscript. `def` may bind the head of an indexed
+left side (`x[t]` or `x_{t}`) or each symbol in a tuple left side; its indices still need their
+own valid binding. A symbol must link to a checked target, not an unchecked prose stand-in.
 
 An equation makes its bindings visible after the block in the current section. Subsections inherit
 parent bindings, siblings do not, and later bindings shadow earlier ones. `:::symbols` introduces

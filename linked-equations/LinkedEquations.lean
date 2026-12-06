@@ -772,11 +772,101 @@ private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id
         advanced := true
   return cursor
 
+private def matchingBracketEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  if chars[start]? != some '[' then return start
+  let mut depth := 0
+  let mut cursor := start
+  while cursor < stop do
+    if chars[cursor]! == '[' then
+      depth := depth + 1
+    else if chars[cursor]! == ']' && depth > 0 then
+      depth := depth - 1
+      if depth == 0 then return cursor + 1
+    cursor := cursor + 1
+  return stop
+
+private def skipDefinitionIndices (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let mut cursor := skipDefinitionSpacing chars start
+  let mut advancing := true
+  while advancing do
+    advancing := false
+    if cursor < stop && chars[cursor]! == '[' then
+      cursor := matchingBracketEnd chars cursor stop
+      advancing := true
+    else if cursor < stop && chars[cursor]! == '_' then
+      let argumentStart := skipDefinitionSpacing chars (cursor + 1)
+      let argumentStop := texArgumentEnd chars argumentStart
+      if argumentStart < argumentStop then
+        cursor := argumentStop
+        advancing := true
+    cursor := skipDefinitionSpacing chars cursor
+  return cursor
+
+private def matchingParenEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  if chars[start]? != some '(' then return start
+  let mut depth := 0
+  let mut braces := 0
+  let mut cursor := start
+  while cursor < stop do
+    if chars[cursor]! == '{' then
+      braces := braces + 1
+    else if chars[cursor]! == '}' && braces > 0 then
+      braces := braces - 1
+    else if braces == 0 && chars[cursor]! == '(' then
+      depth := depth + 1
+    else if braces == 0 && chars[cursor]! == ')' && depth > 0 then
+      depth := depth - 1
+      if depth == 0 then return cursor + 1
+    cursor := cursor + 1
+  return stop
+
+private def tupleMembers (chars : Array Char) (start stop : Nat) :
+    Array (Nat × Nat) := Id.run do
+  let mut ranges := #[]
+  let mut braces := 0
+  let mut parens := 0
+  let mut brackets := 0
+  let mut itemStart := start + 1
+  let mut cursor := start + 1
+  while cursor + 1 < stop do
+    if chars[cursor]! == '{' then
+      braces := braces + 1
+    else if chars[cursor]! == '}' && braces > 0 then
+      braces := braces - 1
+    else if braces == 0 && chars[cursor]! == '(' then
+      parens := parens + 1
+    else if braces == 0 && chars[cursor]! == ')' && parens > 0 then
+      parens := parens - 1
+    else if braces == 0 && chars[cursor]! == '[' then
+      brackets := brackets + 1
+    else if braces == 0 && chars[cursor]! == ']' && brackets > 0 then
+      brackets := brackets - 1
+    else if braces == 0 && parens == 0 && brackets == 0 && chars[cursor]! == ',' then
+      ranges := ranges.push (itemStart, cursor)
+      itemStart := cursor + 1
+    cursor := cursor + 1
+  ranges := ranges.push (itemStart, stop - 1)
+  return ranges
+
+private def tupleMemberStartsDefinition (key : String) (chars : Array Char)
+    (start stop : Nat) : Bool := Id.run do
+  let memberStart := skipDefinitionSpacing chars start
+  if !startsAt chars memberStart key then return false
+  let keyEnd := memberStart + key.toList.length
+  return skipDefinitionIndices chars keyEnd stop == stop
+
 private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
   let rowStart := skipDefinitionSpacing chars rowStart
+  if chars[rowStart]? == some '(' then
+    let tupleStop := matchingParenEnd chars rowStart chars.size
+    if tupleStop ≤ rowStart + 1 then return false
+    let equalsStart := skipDefinitionSpacing chars tupleStop
+    if !startsAt chars equalsStart "=" then return false
+    return (tupleMembers chars rowStart tupleStop).any fun (start, stop) =>
+      tupleMemberStartsDefinition key chars start stop
   if !startsAt chars rowStart key then return false
   let keyEnd := rowStart + key.toList.length
-  let equalsStart := skipDefinitionSpacing chars keyEnd
+  let equalsStart := skipDefinitionIndices chars keyEnd chars.size
   return startsAt chars equalsStart "="
 
 private def startsDefinition (key line : String) : Bool := Id.run do
@@ -837,7 +927,7 @@ private def checkBindingKinds (lines : List String) (bindings : List EquationBin
         throw s!"equation: '{binding.key}' is index but not every occurrence is inside [...] or a _ subscript; bind it to a plane, api, ref or def"
     | .definition _ =>
       if !lines.any (startsDefinition binding.key) then
-        throw s!"equation: '{binding.key}' is def but no line starts with it followed by =; bind it to a plane, api, ref or oneOf"
+        throw s!"equation: '{binding.key}' is def but is not a symbol on the left of an equation definition; bind it to a plane, api, ref or oneOf"
     | _ => pure ()
 
 private def checkEquationBindings (lines : List String) (bindings : List EquationBinding) :
@@ -1235,6 +1325,20 @@ x'_{\min} &= 0
 #guard (startsDefinition "x" r##"\begin{array}{ll}x & = 1\end{array}"##)
 #guard (startsDefinition "x" r##"\begin{aligned}a &= 1 \\ x &= 2\end{aligned}"##)
 #guard !(startsDefinition "x" r##"\begin{aligned}\substack{a \\ x &= 2} &= 1\end{aligned}"##)
+
+#guard equationCheckSucceeds "x[t] = y"
+  [("x", .definition "indexed value"), ("t", .index "array index"), ("y", testEquationTarget)]
+#guard equationCheckFailsWith "x[t] = y"
+  [("x", .definition "indexed value"), ("t", .bound "array index"), ("y", testEquationTarget)]
+  "is bound but no"
+#guard equationCheckSucceeds "x_{t} = y"
+  [("x", .definition "indexed value"), ("t", .index "subscript index"), ("y", testEquationTarget)]
+#guard equationCheckFailsWith "x_{t} = y"
+  [("x", .definition "indexed value"), ("t", .bound "subscript index"), ("y", testEquationTarget)]
+  "is bound but no"
+#guard equationCheckSucceeds "(a,b) = c"
+  [("a", .definition "first tuple value"), ("b", .definition "second tuple value"),
+   ("c", testEquationTarget)]
 
 end LinkedEquationDefinitionChecks
 
