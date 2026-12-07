@@ -940,6 +940,40 @@ private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :
 private def normalizedSourceStop (source : NormalizedTeX) (stop : Nat) : Nat :=
   if stop == 0 then 0 else source.sourceStops[stop - 1]?.getD source.sourceLength
 
+private def widenMathAtomSourceRange (chars : Array Char) (start stop : Nat) :
+    Nat × Nat := Id.run do
+  let mut widenedStart := start
+  let mut widenedStop := stop
+  let mut changed := true
+  while changed do
+    changed := false
+    let mut index := 0
+    while index < chars.size do
+      if chars[index]! == '\\' then
+        let mut commandEnd := index + 1
+        while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
+          commandEnd := commandEnd + 1
+        if commandEnd > index + 1 then
+          let command := charsToString chars (index + 1) commandEnd
+          if mathAtomCommands.contains command then
+            let groupStart := skipTeXWhitespace chars commandEnd chars.size
+            if chars[groupStart]? == some '{' then
+              if let some groupEnd := matchingBraceEnd chars groupStart then
+                if groupStart < widenedStart && widenedStart < groupEnd &&
+                    groupEnd ≤ widenedStop then
+                  widenedStart := index
+                  changed := true
+                if widenedStart ≤ groupStart && groupStart < widenedStop &&
+                    widenedStop < groupEnd then
+                  widenedStop := groupEnd
+                  changed := true
+          index := commandEnd
+        else
+          index := min chars.size (index + 2)
+      else
+        index := index + 1
+  return (widenedStart, widenedStop)
+
 private def canonicalizeMathAtomKey (key : String) : String :=
   (normalizeTeX key).text
 
@@ -1049,6 +1083,7 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
     if let some error := source.error? then
       throw error
     let chars := source.chars
+    let originalChars := line.toList.toArray
     let tokens := tokenizeNormalized source
     let mut index := 0
     while index < tokens.size do
@@ -1082,12 +1117,13 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
         if keyEndsInDigit && nextIsDigit then
           let originalStart := normalizedSourceStart source tokens[index]!.start
           let originalStop := normalizedSourceStop source stop
-          let originalChars := line.toList.toArray
           let context := charsToString originalChars originalStart
             (min originalChars.size (originalStop + 1))
           throw (s!"equation: binding '{key}' is followed by a digit in '{context}'; brace a multi-digit subscript, e.g. " ++ "x_{10}")
-        let originalStart := normalizedSourceStart source tokens[index]!.start
-        let originalStop := normalizedSourceStop source stop
+        let mappedStart := normalizedSourceStart source tokens[index]!.start
+        let mappedStop := normalizedSourceStop source stop
+        let (originalStart, originalStop) :=
+          widenMathAtomSourceRange originalChars mappedStart mappedStop
         ranges := ranges.push
           { lineIndex, start := originalStart, stop := originalStop, bindingIndex }
         counts := counts.set! bindingIndex (counts[bindingIndex]! + 1)
@@ -2658,6 +2694,11 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
 #guard startsDefinition "f_i" r##"(\mathop{f}_i, g)=(1,2)"##
 #guard equationCheckSucceeds r##"\mathop{f}_i + x^{f_i}"##
   [("f_i", testEquationTarget), ("x", testEquationTarget)]
+#guard
+  let tex := r##"\mathop{f}_i"##
+  match matchSymbolsE [tex] [{ key := "f_i", target := testEquationTarget }] with
+  | .ok [range] => range.start == 0 && range.stop == tex.length
+  | _ => false
 #guard !startsDefinition "f_i" r##"\mathop{f}_i+g=1"##
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
   [("f", .definition "operator")]

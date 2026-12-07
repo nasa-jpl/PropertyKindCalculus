@@ -83,6 +83,17 @@ f = api X
 :::
 WRAPPED-MATH-ATOM-MARKER {m}`\mathop{f}`
 
+# Wrapped indexed math atom
+%%%
+tag := "render-wrapped-indexed-math-atom"
+%%%
+:::symbols
+```
+f_i = api X
+```
+:::
+WRAPPED-INDEXED-MATH-ATOM-MARKER {m}`\mathop{f}_i`
+
 # Future equation
 %%%
 tag := "future-equation"
@@ -819,6 +830,23 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
       s!"wrapped math atom expected 'api/X.html#X', got '{wrappedAtomHref}'"
   assertApiHrefTarget site wrappedAtomPage wrappedAtomHref "X"
   IO.println "PASS braced math-atom wrapper links its original symbol"
+
+  let (wrappedIndexedPage, wrappedIndexedHtml) ←
+    pageWithMarker site "WRAPPED-INDEXED-MATH-ATOM-MARKER"
+  let some (wrappedIndexedDataTex, wrappedIndexedContents) :=
+      inlineSpanWithDataTexPrefix wrappedIndexedHtml r##"{\href{#smm-eq-inline-"##
+    | throw <| IO.userError "wrapped indexed math atom has no linked data-tex span"
+  unless wrappedIndexedDataTex == r##"{\href{#smm-eq-inline-0}{\mathop{f}_i}}"## do
+    throw <| IO.userError
+      s!"wrapped indexed data-tex expected the subscript outside the operator, got '{wrappedIndexedDataTex}'"
+  let some wrappedIndexedHref :=
+      inlineHrefForFirstPlaceholder wrappedIndexedContents wrappedIndexedDataTex
+    | throw <| IO.userError "wrapped indexed math atom has no anchor inside its math span"
+  unless wrappedIndexedHref == "api/X.html#X" do
+    throw <| IO.userError
+      s!"wrapped indexed math atom expected 'api/X.html#X', got '{wrappedIndexedHref}'"
+  assertApiHrefTarget site wrappedIndexedPage wrappedIndexedHref "X"
+  IO.println "PASS indexed math-atom wrapper keeps its subscript outside the operator"
 
   let operatorSource := r##"\operatorname{arg\,min}"##
   let (operatorPage, operatorDataTex, operatorContents) ←
