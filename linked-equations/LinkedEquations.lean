@@ -853,6 +853,62 @@ private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
     else
       return some (start, firstStart)
 
+private def quantifierBinderEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let mut braceDepth := 0
+  let mut nestedSetDepth := 0
+  let mut parenDepth := 0
+  let mut bracketDepth := 0
+  let mut index := start
+  while index < stop do
+    if startsAt chars index "\\{" then
+      nestedSetDepth := nestedSetDepth + 1
+      index := index + 2
+    else if startsAt chars index "\\}" then
+      if nestedSetDepth > 0 then nestedSetDepth := nestedSetDepth - 1
+      index := index + 2
+    else if chars[index]! == '{' then
+      braceDepth := braceDepth + 1
+      index := index + 1
+    else if chars[index]! == '}' && braceDepth > 0 then
+      braceDepth := braceDepth - 1
+      index := index + 1
+    else if chars[index]! == '(' then
+      parenDepth := parenDepth + 1
+      index := index + 1
+    else if chars[index]! == ')' && parenDepth > 0 then
+      parenDepth := parenDepth - 1
+      index := index + 1
+    else if chars[index]! == '[' then
+      bracketDepth := bracketDepth + 1
+      index := index + 1
+    else if chars[index]! == ']' && bracketDepth > 0 then
+      bracketDepth := bracketDepth - 1
+      index := index + 1
+    else if braceDepth == 0 && nestedSetDepth == 0 &&
+        parenDepth == 0 && bracketDepth == 0 &&
+        (chars[index]! == ',' || chars[index]! == ':' || chars[index]! == '.') then
+      return index
+    else if braceDepth == 0 && nestedSetDepth == 0 &&
+        parenDepth == 0 && bracketDepth == 0 &&
+        ((startsAt chars index "\\colon" &&
+            !(index + 6 < stop && isAsciiLetter chars[index + 6]!)) ||
+          (startsAt chars index "\\mid" &&
+            !(index + 4 < stop && isAsciiLetter chars[index + 4]!)) ||
+          startsAt chars index "\\;" ||
+          (startsAt chars index "\\quad" &&
+            !(index + 5 < stop && isAsciiLetter chars[index + 5]!))) then
+      return index
+    else if chars[index]! == '\\' then
+      if index + 1 < stop && isAsciiLetter chars[index + 1]! then
+        index := index + 2
+        while index < stop && isAsciiLetter chars[index]! do
+          index := index + 1
+      else
+        index := min stop (index + 2)
+    else
+      index := index + 1
+  return stop
+
 private def matchingSetBraceEnd (chars : Array Char) (start : Nat) : Option Nat := Id.run do
   let mut braceDepth := 0
   let mut nestedSetDepth := 0
@@ -1122,29 +1178,34 @@ private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run 
         index := index + markerSize
       else
         index := index + 1
-  let marker := "\\forall"
-  let markerSize := marker.toList.length
-  let mut index := 0
-  while index + markerSize ≤ chars.size do
-    if startsAt chars index marker then
-      let start := skipBinderSpacing chars (index + markerSize) chars.size
-      if start < chars.size then
-        if chars[start]! == '{' then
-          let stop := (matchingBraceEnd chars start).getD (start + 1)
-          if let some (boundStart, boundStop) :=
-              binderSegmentRange chars (start + 1) (max (start + 1) (stop - 1)) then
-            if boundStart < boundStop then ranges := ranges.push (boundStart, boundStop)
-        else
-          if binderSegmentEnd chars start chars.size < chars.size then
+  for marker in ["\\forall", "\\exists"] do
+    let markerSize := marker.toList.length
+    let mut index := 0
+    while index + markerSize ≤ chars.size do
+      if startsAt chars index marker then
+        let start := skipBinderSpacing chars (index + markerSize) chars.size
+        if start < chars.size then
+          let groupArgument := chars[start]! == '{'
+          let argumentStop := if groupArgument
+            then (matchingBraceEnd chars start).getD (start + 1)
+            else chars.size
+          let bodyStart := if groupArgument then start + 1 else start
+          let bodyStop := if groupArgument
+            then max bodyStart (argumentStop - 1)
+            else argumentStop
+          let binderStop := quantifierBinderEnd chars bodyStart bodyStop
+          let hasSeparator := binderStop < bodyStop
+          let hasRelation := binderSegmentEnd chars bodyStart binderStop < binderStop
+          if groupArgument || hasSeparator || hasRelation then
             if let some (boundStart, boundStop) :=
-                binderSegmentRange chars start chars.size then
+                binderSegmentRange chars bodyStart binderStop then
               if boundStart < boundStop then ranges := ranges.push (boundStart, boundStop)
           else
-            let stop := texArgumentEnd chars start
-            if start < stop then ranges := ranges.push (start, stop)
-      index := index + markerSize
-    else
-      index := index + 1
+            let argumentEnd := texArgumentEnd chars start
+            if start < argumentEnd then ranges := ranges.push (start, argumentEnd)
+        index := index + markerSize
+      else
+        index := index + 1
   return ranges
 
 private def setBuilderBinderRanges (line : String) : Array (Nat × Nat) := Id.run do
@@ -1809,6 +1870,17 @@ private def binderStopsAtRelation (relation : String) : Bool := Id.run do
 #guard ["\\notin", "\\ni", "\\subset", "\\subseteq", "\\supset", "\\supseteq",
   "\\ne", "\\neq", "\\leqslant", "\\geqslant"].all binderStopsAtRelation
 
+private def stopsAtQuantifierSeparator (separator : String) : Bool := Id.run do
+  let chars := ("i" ++ separator ++ " P").toList.toArray
+  return quantifierBinderEnd chars 0 chars.size == 1
+
+#guard [",", ":", "\\colon", ".", "\\mid", "\\;", "\\quad"].all
+  stopsAtQuantifierSeparator
+#guard
+  let source := r##"f(i,j)"##
+  let chars := source.toList.toArray
+  quantifierBinderEnd chars 0 chars.size == chars.size
+
 #guard equationCheckFailsWith "\\bigcup_{i\\notin S} x"
   [("i", testEquationTarget), ("S", .bound "not a binder"), ("x", testEquationTarget)]
   "is bound but no"
@@ -1838,6 +1910,14 @@ private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
   [("k", .bound "sum index"), ("K", testEquationTarget)]
 #guard equationCheckSucceeds r##"\forall\, 0 \le i \le 3:\ L[i,i]"##
   [("i", .bound "universal index"), ("L", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall i,\, f(i)=0"##
+  [("i", .bound "universal index"), ("f", .bound "not a binder")] "is bound but no"
+#guard equationCheckSucceeds r##"\forall i,\, f(i)=0"##
+  [("i", .bound "universal index"), ("f", testEquationTarget)]
+#guard equationCheckSucceeds r##"\exists i,\, f(i)=0"##
+  [("i", .bound "existential index"), ("f", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall\, 0 \le i \le 3:\ L[i,i]"##
+  [("i", .bound "universal index"), ("L", .bound "predicate symbol")] "is bound but no"
 
 private def otherBinderOperators :=
   ["\\prod", "\\min", "\\max", "\\operatorname{arg\\,min}",

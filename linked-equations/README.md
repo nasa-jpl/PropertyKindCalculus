@@ -36,10 +36,12 @@ unlinked, and its letters are never separate symbols. Whitespace inside `\text`,
 `x_{\text{in situ}}` and `x_{\text{insitu}}` are distinct keys.
 
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
-`\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, or `\forall`; in an operator limit, only
-variables before its first relation are bound, so limits and superscripts remain free. If that
+`\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, `\forall`, or `\exists`; in an operator
+limit, only variables before its first relation are bound, so limits and superscripts remain free. If that
 prefix has no symbol, the variables between the first and second relations are bound instead:
 `\sum_{i \le n}` binds `i`, and `\min_{0 \le i \le 3}` binds `i` while keeping both limits free.
+For `\forall` and `\exists`, the binder segment ends at its first top-level comma, colon, `\colon`,
+period, `\mid`, `\;`, or `\quad`; relation rules apply only before that separator.
 Binder
 relations include `=`, `<`, `>`, `\le`, `\leq`, `\leqslant`, `\ge`, `\geq`, `\geqslant`, `\in`,
 `\notin`, `\ni`, `\subset`, `\subseteq`, `\supset`, `\supseteq`, `\ne`, and `\neq`. Use `index`
