@@ -110,6 +110,7 @@ private structure SymbolToken where
   value : String
   start : Nat
   stop : Nat
+  optional : Bool := false
 deriving Inhabited
 
 private structure KeyPattern where
@@ -543,6 +544,20 @@ private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := I
             i := argumentStop
           else
             i := commandEnd
+        else if command == "operatorname" then
+          let nameStart := if chars[commandEnd]? == some '*' then commandEnd + 1
+            else commandEnd
+          let groupStart := skipTeXWhitespace chars nameStart chars.size
+          if chars[groupStart]? == some '{' then
+            match matchingBraceEnd chars groupStart with
+            | some groupEnd =>
+              tokens := tokens.push
+                { value := charsToString chars i groupEnd,
+                  start := i, stop := groupEnd, optional := true }
+              i := groupEnd
+            | none => i := groupStart
+          else
+            i := groupStart
         else if textGroupCommands.contains command then
           let nameStart :=
             if command == "operatorname" && chars[commandEnd]? == some '*' then commandEnd + 1
@@ -560,6 +575,9 @@ private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := I
             if charsToString chars contentStart (contentStart + "\\mathrm{".toList.length) ==
                 "\\mathrm{" &&
                 (matchingBraceEnd chars innerOpen).getD innerOpen == groupEnd - 1 then
+              tokens := tokens.push
+                { value := charsToString chars i groupEnd,
+                  start := i, stop := groupEnd, optional := true }
               i := groupEnd
             else
               i := commandEnd
@@ -694,7 +712,10 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
               best := some bindingIndex
       match best with
       | none =>
-        throw s!"equation: unbound symbol '{tokens[index]!.value}'"
+        if tokens[index]!.optional then
+          index := index + 1
+        else
+          throw s!"equation: unbound symbol '{tokens[index]!.value}'"
       | some bindingIndex =>
         let pattern := patterns[bindingIndex]!
         let some stop := matchPattern source tokens index pattern
@@ -1717,6 +1738,17 @@ private def styledGreekWrappers :=
   (normalizeTeX ("\\" ++ command ++ "{in   situ}")).text == "\\" ++ command ++ "{in situ}"
 #guard (normalizeTeX r##"\operatorname*{arg   min}"##).text ==
   r##"\operatorname*{arg min}"##
+#guard equationCheckSucceeds r##"\operatorname{arg\,min} f"##
+  [(r##"\operatorname{arg\,min}"##, testEquationTarget), ("f", testEquationTarget)]
+#guard equationCheckSucceeds r##"\operatorname{arg\,min} f"## [("f", testEquationTarget)]
+#guard equationCheckSucceeds r##"\operatorname*{argmin} f"##
+  [(r##"\operatorname*{argmin}"##, testEquationTarget), ("f", testEquationTarget)]
+#guard equationCheckSucceeds r##"\operatorname*{argmin} f"## [("f", testEquationTarget)]
+#guard equationCheckSucceeds r##"\mathop{\mathrm{argmin}} f"##
+  [(r##"\mathop{\mathrm{argmin}}"##, testEquationTarget), ("f", testEquationTarget)]
+#guard equationCheckSucceeds r##"\mathop{\mathrm{argmin}} f"## [("f", testEquationTarget)]
+#guard equationCheckFailsWith r##"\operatorname{argmin}"##
+  [("a", testEquationTarget)] "binding 'a' matches no symbol"
 #guard
   let spaced : ScopeBinding := {
     key := r##"x_{\text{in situ}}"##
@@ -2660,7 +2692,7 @@ def equationDirective (resolver : Resolver) : DirectiveExpanderOf Unit
         $(quote equation)) #[])
 
 private def hasSymbolToken (tex : String) : Bool :=
-  !(tokenize tex).isEmpty
+  (tokenize tex).any fun token => !token.optional
 
 abbrev TechnicalPart :=
   Lean.Doc.Part Verso.Genre.Manual.Inline Verso.Genre.Manual.Block
@@ -2754,5 +2786,9 @@ def auditPlainMath (part : TechnicalPart)
 #guard (auditPlainMath
   { title := #[], titleString := "digit accent", metadata := none,
     content := #[.para #[.math .inline "0.\\overline{3}"]], subParts := #[] }).isEmpty
+
+#guard (auditPlainMath
+  { title := #[], titleString := "operator text", metadata := none,
+    content := #[.para #[.math .inline "\\operatorname{arg\\,min}"]], subParts := #[] }).isEmpty
 
 end LinkedEquations

@@ -82,6 +82,17 @@ x = def "future equation definition"
 ```
 :::
 
+# Operator symbol
+%%%
+tag := "operator-symbol"
+%%%
+:::symbols
+```
+\operatorname{arg\,min} = api X
+```
+:::
+OPERATOR-MATH-MARKER {m}`\operatorname{arg\,min}`
+
 # Dimension spacing
 %%%
 tag := "dimension-spacing"
@@ -228,6 +239,15 @@ private def inlineHref (html symbol : String) : Option String := do
     else
       none
   let target ← textAfter inline "<a class=\"smm-eq-target\""
+  let afterHref ← textAfter target "href=\""
+  textBefore afterHref "\""
+
+private def inlineHrefAfterMarker (html marker : String) : Option String := do
+  let rest ← textAfter html marker
+  let span ← textAfter rest "class=\"smm-m\""
+  let contents ← textAfter span ">"
+  let contents ← textBefore contents "</span>"
+  let target ← textAfter contents "<a class=\"smm-eq-target\""
   let afterHref ← textAfter target "href=\""
   textBefore afterHref "\""
 
@@ -494,6 +514,15 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
     throw <| IO.userError s!"kind target expected 'api/K.html#K', got '{kindHref}'"
   assertApiHrefTarget site kindPage kindHref "K"
   IO.println "PASS kind resolver URL and target anchor are exact"
+
+  let (operatorPage, operatorHtml) ← pageWithMarker site "OPERATOR-MATH-MARKER"
+  let some operatorHref := inlineHrefAfterMarker operatorHtml "OPERATOR-MATH-MARKER"
+    | throw <| IO.userError "bound operator has no anchor inside the math span"
+  unless operatorHref == "api/X.html#X" do
+    throw <| IO.userError
+      s!"operator target expected 'api/X.html#X', got '{operatorHref}'"
+  assertApiHrefTarget site operatorPage operatorHref "X"
+  IO.println "PASS bound operator symbol links to the exact API target"
 
   let (forwardPage, forwardHtml) ← pageWithMarker site "FORWARD-MATH-MARKER"
   let (targetPage, targetHtml) ← pageWithMarker site "FUTURE-EQUATION-TARGET-MARKER"

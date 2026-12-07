@@ -29,10 +29,11 @@ Greek character, or control word; a following group is separate. An accented sym
 its unaccented letter. An accented argument with no letter, such as `\overline{3}`, is not a
 symbol.
 
-The contents of `\operatorname{…}`, `\operatorname*{…}`, and `\mathop{\mathrm{…}}` are operator
-text, not symbol tokens; only the variables and values around the operator need bindings.
-Whitespace inside `\text`, `\textrm`, `\textit`, `\mbox`, and `\operatorname` groups is collapsed
-to one retained space, so `x_{\text{in situ}}` and `x_{\text{insitu}}` are distinct keys.
+The whole contents of `\operatorname{…}`, `\operatorname*{…}`, and `\mathop{\mathrm{…}}` form one
+optional operator symbol. Bind it to a declaration to link it; with no binding it is accepted
+unlinked, and its letters are never separate symbols. Whitespace inside `\text`, `\textrm`,
+`\textit`, `\mbox`, and `\operatorname` groups is collapsed to one retained space, so
+`x_{\text{in situ}}` and `x_{\text{insitu}}` are distinct keys.
 
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
 `\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, or `\forall`; in an operator limit, only
