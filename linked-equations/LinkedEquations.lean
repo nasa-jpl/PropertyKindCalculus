@@ -887,7 +887,10 @@ private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
 
 private def quantifierSeparatorAt (chars : Array Char) (index stop : Nat) : Bool := Id.run do
   if index >= stop then return false
-  return chars[index]! == ',' || chars[index]! == ':' || chars[index]! == '.' ||
+  return chars[index]! == ',' || chars[index]! == ':' ||
+    (chars[index]! == '.' &&
+      !(index > 0 && index + 1 < stop &&
+        isAsciiDigit chars[index - 1]! && isAsciiDigit chars[index + 1]!)) ||
     ((startsAt chars index "\\colon") &&
       !(index + 6 < stop && isAsciiLetter chars[index + 6]!)) ||
     ((startsAt chars index "\\mid") &&
@@ -1996,6 +1999,11 @@ private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.
 #guard equationCheckFailsWith r##"(\forall x\, P(x)), (\forall y\, Q(y))"##
   [("x", .bound "first quantifier"), ("P", testEquationTarget),
    ("y", .bound "second quantifier"), ("Q", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall 0.5 \le x \le 3: P(x)"##
+  [("x", .bound "quantified index"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall 0.5 \le x \le 3: P(x)"##
+  [("x", .bound "quantified index"), ("P", .bound "not a binder")]
   "is bound but no"
 #guard
   let source := r##"f(i,j)"##
