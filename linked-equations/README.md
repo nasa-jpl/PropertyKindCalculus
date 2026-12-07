@@ -36,7 +36,10 @@ to one retained space, so `x_{\text{in situ}}` and `x_{\text{insitu}}` are disti
 
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
 `\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, or `\forall`; in an operator limit, only
-variables before its first relation are bound, so limits and superscripts remain free. Binder
+variables before its first relation are bound, so limits and superscripts remain free. If that
+prefix has no symbol, the variables between the first and second relations are bound instead:
+`\sum_{i \le n}` binds `i`, and `\min_{0 \le i \le 3}` binds `i` while keeping both limits free.
+Binder
 relations include `=`, `<`, `>`, `\le`, `\leq`, `\leqslant`, `\ge`, `\geq`, `\geqslant`, `\in`,
 `\notin`, `\ni`, `\subset`, `\subseteq`, `\supset`, `\supseteq`, `\ne`, and `\neq`. Use `index`
 only when every occurrence is inside `[...]` or a subscript. `def` may bind the head of an indexed

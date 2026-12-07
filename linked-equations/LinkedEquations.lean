@@ -740,6 +740,22 @@ private def skipTeXSpaces (chars : Array Char) (index : Nat) : Nat := Id.run do
     index := index + 1
   return index
 
+private def skipBinderSpacing (chars : Array Char) (index stop : Nat) : Nat := Id.run do
+  let mut index := index
+  let mut skipping := true
+  while index < stop && skipping do
+    if chars[index]! == ' ' || chars[index]! == '\t' then
+      index := index + 1
+    else if startsAt chars index "\\," || startsAt chars index "\\;" ||
+        startsAt chars index "\\:" || startsAt chars index "\\!" ||
+        startsAt chars index "\\ " then
+      index := index + 2
+    else if chars[index]! == '~' then
+      index := index + 1
+    else
+      skipping := false
+  return index
+
 private def texArgumentEnd (chars : Array Char) (index : Nat) : Nat := Id.run do
   if index >= chars.size then return index
   if chars[index]! == '{' then
@@ -780,6 +796,41 @@ private def binderSegmentEnd (chars : Array Char) (start stop : Nat) : Nat := Id
       return index
     index := index + 1
   return stop
+
+private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
+    Option (Nat × Nat) := Id.run do
+  let mut depth := 0
+  let mut index := start
+  let mut firstRelation? : Option (Nat × String) := none
+  while index < stop do
+    if chars[index]! == '{' then
+      depth := depth + 1
+      index := index + 1
+    else if chars[index]! == '}' && depth > 0 then
+      depth := depth - 1
+      index := index + 1
+    else if depth == 0 then
+      if let some relation := binderRelationAt chars index stop then
+        match firstRelation? with
+        | none =>
+          firstRelation? := some (index, relation)
+          index := index + relation.length
+        | some (firstStart, firstRelation) =>
+          if (tokenize (charsToString chars start firstStart)).isEmpty then
+            return some (firstStart + firstRelation.length, index)
+          else
+            return some (start, firstStart)
+      else
+        index := index + 1
+    else
+      index := index + 1
+  match firstRelation? with
+  | none => return some (start, stop)
+  | some (firstStart, _) =>
+    if (tokenize (charsToString chars start firstStart)).isEmpty then
+      return none
+    else
+      return some (start, firstStart)
 
 private def matchingSetBraceEnd (chars : Array Char) (start : Nat) : Option Nat := Id.run do
   let mut braceDepth := 0
@@ -1044,8 +1095,9 @@ private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run 
             then argumentStart + 1 else argumentStart
           let bodyStop := if chars[argumentStart]? == some '{'
             then max bodyStart (argumentStop - 1) else argumentStop
-          let segmentStop := binderSegmentEnd chars bodyStart bodyStop
-          if bodyStart < segmentStop then ranges := ranges.push (bodyStart, segmentStop)
+          if let some (boundStart, boundStop) :=
+              binderSegmentRange chars bodyStart bodyStop then
+            if boundStart < boundStop then ranges := ranges.push (boundStart, boundStop)
         index := index + markerSize
       else
         index := index + 1
@@ -1054,15 +1106,21 @@ private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run 
   let mut index := 0
   while index + markerSize ≤ chars.size do
     if startsAt chars index marker then
-      let start := skipTeXSpaces chars (index + markerSize)
+      let start := skipBinderSpacing chars (index + markerSize) chars.size
       if start < chars.size then
         if chars[start]! == '{' then
           let stop := (matchingBraceEnd chars start).getD (start + 1)
-          let segmentStop := binderSegmentEnd chars (start + 1) (max (start + 1) (stop - 1))
-          if start + 1 < segmentStop then ranges := ranges.push (start + 1, segmentStop)
+          if let some (boundStart, boundStop) :=
+              binderSegmentRange chars (start + 1) (max (start + 1) (stop - 1)) then
+            if boundStart < boundStop then ranges := ranges.push (boundStart, boundStop)
         else
-          let stop := texArgumentEnd chars start
-          if start < stop then ranges := ranges.push (start, stop)
+          if binderSegmentEnd chars start chars.size < chars.size then
+            if let some (boundStart, boundStop) :=
+                binderSegmentRange chars start chars.size then
+              if boundStart < boundStop then ranges := ranges.push (boundStart, boundStop)
+          else
+            let stop := texArgumentEnd chars start
+            if start < stop then ranges := ranges.push (start, stop)
       index := index + markerSize
     else
       index := index + 1
@@ -1739,6 +1797,15 @@ private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
   [("i", .bound "sum index"), ("n", .bound "free upper limit")] "is bound but no"
 #guard equationCheckSucceeds (sumBoundTex "i=1}^{n")
   [("i", .bound "sum index"), ("n", testEquationTarget)]
+
+#guard equationCheckSucceeds r##"\min_{0 \le i \le 3} L[i,i]"##
+  [("i", .bound "minimum index"), ("L", testEquationTarget)]
+#guard equationCheckFailsWith r##"\min_{0 \le i \le n}"##
+  [("i", testEquationTarget), ("n", .bound "free upper limit")] "is bound but no"
+#guard equationCheckSucceeds r##"\sum_{1 \le k \le K} k"##
+  [("k", .bound "sum index"), ("K", testEquationTarget)]
+#guard equationCheckSucceeds r##"\forall\, 0 \le i \le 3:\ L[i,i]"##
+  [("i", .bound "universal index"), ("L", testEquationTarget)]
 
 private def otherBinderOperators :=
   ["\\prod", "\\min", "\\max", "\\operatorname{arg\\,min}",
