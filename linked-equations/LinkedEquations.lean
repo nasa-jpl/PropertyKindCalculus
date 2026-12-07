@@ -280,12 +280,15 @@ private def matchingBraceEnd (chars : Array Char) (braceStart : Nat) : Option Na
   let mut depth := 0
   let mut i := braceStart
   while i < chars.size do
-    if chars[i]! == '{' then
-      depth := depth + 1
-    else if chars[i]! == '}' then
-      depth := depth - 1
-      if depth == 0 then return some (i + 1)
-    i := i + 1
+    if chars[i]! == '\\' then
+      i := i + 2
+    else
+      if chars[i]! == '{' then
+        depth := depth + 1
+      else if chars[i]! == '}' then
+        depth := depth - 1
+        if depth == 0 then return some (i + 1)
+      i := i + 1
   return none
 
 private def isTeXWhitespace (char : Char) : Bool :=
@@ -2692,6 +2695,12 @@ private def controlWordWhitespaceMatch (source : String) : Bool :=
 #guard canonicalizeMathAtomKey r##"\mathbin{\mathop{f}}"## == "f"
 #guard canonicalizeMathAtomKey r##"\mathop{f_1 + g}"## ==
   (normalizeTeX r##"f_1 + g"##).text
+#guard canonicalizeMathAtomKey r##"\mathop{\operatorname{\{}}"## ==
+  (normalizeTeX r##"\operatorname{\{}"##).text
+#guard canonicalizeMathAtomKey r##"\mathop{\}}"## ==
+  (normalizeTeX r##"\}"##).text
+#guard canonicalizeMathAtomKey r##"\mathop{a\\}"## ==
+  (normalizeTeX r##"a\\"##).text
 private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
   let mut depth := 0
   for char in key.toList do
