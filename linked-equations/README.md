@@ -92,6 +92,9 @@ with no declaration.
 
 ## Using it
 
+Without JavaScript (for example, in a WeasyPrint PDF), the TeX source remains visible and each
+bound symbol links to its resolved target.
+
 Add the package as a dependency, pinning `rev` to a PKC commit that contains this directory:
 
 ```toml
