@@ -180,6 +180,12 @@ jobs:
         working-directory: linked-equations
         run: lake build
 
+      - name: Install pinned jsdom for linked-equations render tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/linked-equations-render-test" \
+            --no-save --package-lock=false jsdom@26.1.0
+          echo "NODE_PATH=$RUNNER_TEMP/linked-equations-render-test/node_modules" >> "$GITHUB_ENV"
+
       - name: Test linked-equations rendered links
         working-directory: linked-equations
         run: lake exe linked-equations-render-test

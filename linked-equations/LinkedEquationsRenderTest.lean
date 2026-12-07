@@ -631,6 +631,9 @@ global.document = dom.window.document;
 const katexModule = { exports: {} };
 Function("module", "exports", payload.katexSource)(katexModule, katexModule.exports);
 dom.window.katex = katexModule.exports.default ?? katexModule.exports;
+if (!dom.window.katex || typeof dom.window.katex.render !== "function") {
+  throw new Error("KaTeX renderer is unavailable");
+}
 const scripts = Array.from(dom.window.document.scripts).map(script => script.textContent);
 const script = scripts.find(source =>
   source.includes('document.querySelectorAll(".smm-eq-line, .smm-eq-symbol, .smm-m")')
@@ -702,6 +705,8 @@ private def checkLinkedEquationDom (nodeAvailable : Bool) (page : System.FilePat
     IO.println "SKIP linkedEquationJs nested-math DOM check (node unavailable)"
     return
   if !(← hasJsdom) then
+    if (← IO.getEnv "CI").isSome then
+      throw <| IO.userError "CI requires jsdom for linkedEquationJs nested-math DOM check"
     IO.println "SKIP linkedEquationJs nested-math DOM check (jsdom unavailable)"
     return
   let html ← IO.FS.readFile page
@@ -942,6 +947,8 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
 def main : IO Unit := do
   checkSelfDiagnostics
   let nodeAvailable ← hasNode
+  if !nodeAvailable && (← IO.getEnv "CI").isSome then
+    throw <| IO.userError "CI requires Node.js for KaTeX and linked-equation render checks"
   checkUnsupportedDimensionLint nodeAvailable
   checkGeneratedLintSelfCheck nodeAvailable
   renderMultiDocument linkedEquationRenderFixture.toPart (assertFixture nodeAvailable)
