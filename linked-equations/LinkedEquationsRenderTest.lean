@@ -130,14 +130,22 @@ private def recordingLogger (messages : IO.Ref (Array LogMessage)) : Logger IO :
         | .error => false
         | .warning => true) }
 
+private def writeApiFixturePages (site : System.FilePath) : IO Unit := do
+  IO.FS.createDirAll (site / "api")
+  for (page, anchor) in
+      #[("X.html", "X"), ("K.html", "K"), ("A.html", "A"), ("B.html", "B")] do
+    IO.FS.writeFile (site / "api" / page)
+      s!"<html><body><div id=\"{anchor}\"></div></body></html>"
+
 private def renderMultiDocument
     (doc : ManualPart) (check : System.FilePath → Array LogMessage → IO Unit) : IO Unit := do
   IO.FS.withTempDir fun destination => do
+    let site := destination / "html-multi"
+    writeApiFixturePages site
     let messages ← IO.mkRef #[]
     let logger := recordingLogger messages
     let cfg : RenderConfig := { destination, htmlDepth := 3, features := {} }
     let (part, state) ← (traverseHtmlMulti cfg doc).run extension_impls% |>.run logger
-    let site := destination / "html-multi"
     emitXrefsJson site state
     (emitHtmlMulti cfg part state).run extension_impls% |>.run logger
     check site (← messages.get)
@@ -238,23 +246,33 @@ private def elementIds (html : String) : Array String := Id.run do
   return ids
 
 private def checkApiHrefTarget
-    (sourcePage : System.FilePath) (href expectedAnchor : String) : IO Unit := do
+    (site sourcePage : System.FilePath) (href expectedAnchor : String) :
+    IO (Except String Unit) := do
   let some targetPage := textBefore href "#"
-    | throw <| IO.userError "API link has no target page"
+    | return .error "API link has no target page"
   let some targetAnchor := textAfter href "#"
-    | throw <| IO.userError "API link has no target fragment"
+    | return .error "API link has no target fragment"
   unless targetAnchor == expectedAnchor do
-    throw <| IO.userError
-      s!"API target expected anchor '{expectedAnchor}', got '{targetAnchor}'"
-  let targetPath := (sourcePage.parent.getD ".") / targetPage
-  if let some dir := targetPath.parent then IO.FS.createDirAll dir
-  IO.FS.writeFile targetPath
-    s!"<html><body><div id=\"{expectedAnchor}\"></div></body></html>"
+    return .error s!"API target expected anchor '{expectedAnchor}', got '{targetAnchor}'"
+  let targetPath := site / targetPage
+  unless ← targetPath.pathExists do
+    let sourceRelativePath := (sourcePage.parent.getD ".") / targetPage
+    if sourceRelativePath != targetPath && (← sourceRelativePath.pathExists) then
+      return .error
+        s!"API target page '{targetPage}' exists relative to the source page, but not at the site root"
+    return .error s!"API target page '{targetPage}' does not exist at the site root"
   let targetHtml ← IO.FS.readFile targetPath
   let matchingIds := elementIds targetHtml |>.filter (· == expectedAnchor)
   unless matchingIds.size == 1 do
-    throw <| IO.userError
+    return .error
       s!"API target anchor '#{expectedAnchor}' does not resolve to exactly one element"
+  return .ok ()
+
+private def assertApiHrefTarget
+    (site sourcePage : System.FilePath) (href expectedAnchor : String) : IO Unit := do
+  match ← checkApiHrefTarget site sourcePage href expectedAnchor with
+  | .ok _ => pure ()
+  | .error message => throw <| IO.userError message
 
 private def whereRows (html : String) : Array (String × String) := Id.run do
   let mut rows := #[]
@@ -377,6 +395,21 @@ private def checkUnsupportedDimensionLint : IO Unit := do
     IO.println s!"PASS KaTeX rejects unsupported spacing in '{tex}'"
 
 private def checkSelfDiagnostics : IO Unit := do
+  IO.FS.withTempDir fun temporary => do
+    let site := temporary / "site"
+    let sourcePage := site / "Nested" / "index.html"
+    IO.FS.createDirAll (sourcePage.parent.getD site)
+    IO.FS.writeFile sourcePage "<html></html>"
+    let absentPage ← checkApiHrefTarget site sourcePage "api/Absent.html#Absent" "Absent"
+    expectError absentPage "API target page 'api/Absent.html' does not exist at the site root"
+    let sourceRelativePage := (sourcePage.parent.getD site) / "api" / "X.html"
+    IO.FS.createDirAll (sourceRelativePage.parent.getD site)
+    IO.FS.writeFile sourceRelativePage "<html><body><div id=\"X\"></div></body></html>"
+    let sourceRelative ← checkApiHrefTarget site sourcePage "api/X.html#X" "X"
+    expectError sourceRelative
+      "API target page 'api/X.html' exists relative to the source page, but not at the site root"
+  IO.println "PASS API target self-check distinguishes absent and source-relative pages"
+
   let wrongRowHtml :=
     "<ul class=\"smm-eq-where\">" ++
     "<li id=\"eq-row-1\"><span class=\"smm-eq-symbol\">x</span> — target</li>" ++
@@ -427,7 +460,7 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
     | throw <| IO.userError "inherited parent binding has no anchor inside child math"
   unless inheritedHref == "api/X.html#X" do
     throw <| IO.userError s!"inherited API binding expected 'api/X.html#X', got '{inheritedHref}'"
-  checkApiHrefTarget childPage inheritedHref "X"
+  assertApiHrefTarget site childPage inheritedHref "X"
   IO.println "PASS parent-section API binding resolves to unique api/X.html#X anchor"
 
   let (apiPage, apiHtml) ← pageWithMarker site "API-MATH-MARKER"
@@ -435,7 +468,7 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
     | throw <| IO.userError "API symbol has no anchor inside the math span"
   unless apiHref == "api/X.html#X" do
     throw <| IO.userError s!"API target expected 'api/X.html#X', got '{apiHref}'"
-  checkApiHrefTarget apiPage apiHref "X"
+  assertApiHrefTarget site apiPage apiHref "X"
   IO.println "PASS API resolver URL and target anchor are exact"
 
   let (kindPage, kindHtml) ← pageWithMarker site "KIND-MATH-MARKER"
@@ -443,7 +476,7 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
     | throw <| IO.userError "kind symbol has no anchor inside the math span"
   unless kindHref == "api/K.html#K" do
     throw <| IO.userError s!"kind target expected 'api/K.html#K', got '{kindHref}'"
-  checkApiHrefTarget kindPage kindHref "K"
+  assertApiHrefTarget site kindPage kindHref "K"
   IO.println "PASS kind resolver URL and target anchor are exact"
 
   let (forwardPage, forwardHtml) ← pageWithMarker site "FORWARD-MATH-MARKER"
