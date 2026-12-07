@@ -194,24 +194,19 @@ private def isAsciiDigit (c : Char) : Bool :=
 private def mathrmUnitWords : List String :=
   ["m", "cm", "km", "s", "Hz", "MHz", "GHz", "dB", "K", "rad", "deg"]
 
-private def styledSymbolAliases : List (String × String) :=
-  [("textsf", "mathsf"), ("textbf", "mathbf"), ("textit", "mathit"),
-   ("texttt", "mathtt"), ("textrm", "mathrm"), ("textup", "mathrm")]
-
 private def mathStyleCommands : List String :=
   ["mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathscr",
    "mathfrak", "mathbb", "boldsymbol", "bm"]
 
 private def styledSymbolCommands : List String :=
-  mathStyleCommands ++ styledSymbolAliases.map Prod.fst
+  mathStyleCommands
 
 private def canonicalStyledSymbolCommand (command : String) : String :=
-  match styledSymbolAliases.find? (fun alias => alias.1 == command) with
-  | some (_, canonical) => canonical
-  | none => command
+  command
 
 private def textGroupCommands : List String :=
-  ["text", "mbox", "textnormal"]
+  ["text", "mbox", "textnormal", "textmd", "textup", "emph", "textrm",
+   "textsf", "texttt", "textbf", "textit"]
 
 private def texCommandArgumentArity (command : String) : Nat :=
   if ["frac", "dfrac", "tfrac"].contains command then 2
@@ -371,6 +366,7 @@ private structure NormalizedTeX where
   sourceLength : Nat
   tokens : Array SymbolToken
   error? : Option String
+  wholeTextGroup : Bool
 deriving Inhabited
 
 private def appendSourceChars (source : Array Char) (output : Array MappedTeXChar)
@@ -407,6 +403,7 @@ private structure TeXDescent where
   containsIdentifier : Bool := false
   hasOperator : Bool := false
   error? : Option String := none
+  wholeTextGroup : Bool := false
   next : Nat := 0
 deriving Inhabited
 
@@ -445,11 +442,14 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
   let mut containsIdentifier := false
   let mut hasOperator := false
   let mut error? := none
+  let mut wholeTextGroup := false
   let mut index := start
   let mut fuel := stop - start + 1
   while index < stop && fuel > 0 do
     fuel := fuel - 1
     let previousIndex := index
+    let previousOutputSize := output.size
+    let previousWholeTextGroup := wholeTextGroup
     let atStop :=
       match stopAt with
       | .rangeEnd => false
@@ -464,6 +464,7 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
         containsIdentifier
         hasOperator
         error?
+        wholeTextGroup
         next := index
       }
     else if mode == .text && source[index]! == '$' then
@@ -546,9 +547,35 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
         index := min stop (index + 2)
       else
         let command := charsToString source (index + 1) commandEnd
-        let fontAlias := (styledSymbolAliases.map Prod.fst).contains command
-        let knownTextCommand := textGroupCommands.contains command || fontAlias
-        if mode == .math && command == "operatorname" then
+        let knownTextCommand := textGroupCommands.contains command
+        let unknownTextCommand := command.startsWith "text" && !knownTextCommand
+        let textPrefixStop :=
+          if unknownTextCommand && source[commandEnd]? == some '*' then commandEnd + 1
+          else commandEnd
+        let textGroupStart := skipTeXWhitespace source textPrefixStop stop
+        if unknownTextCommand && source[textGroupStart]? == some '{' then
+          let groupOutputStart := output.size
+          error? := firstTeXError error? (some s!"equation: unknown text command '\\{command}'")
+          output := appendSourceChars source output index textPrefixStop
+          output := output.push
+            { value := '{', sourceStart := textGroupStart, sourceStop := textGroupStart + 1 }
+          let contentOffset := output.size
+          let child := descendTeXRange source (textGroupStart + 1) stop .text [] .brace
+          output := output ++ child.mapped
+          tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+          error? := firstTeXError error? child.error?
+          hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+          containsIdentifier := containsIdentifier || child.containsIdentifier
+          hasOperator := hasOperator || child.hasOperator
+          if child.next < stop && source[child.next]? == some '}' then
+            output := output.push
+              { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+            index := child.next + 1
+          else
+            index := child.next
+          wholeTextGroup := wholeTextGroup ||
+            (groupOutputStart == 0 && index == stop)
+        else if mode == .math && command == "operatorname" then
           let prefixStop :=
             if source[commandEnd]? == some '*' then commandEnd + 1 else commandEnd
           let groupStart := skipTeXWhitespace source prefixStop stop
@@ -600,40 +627,6 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
               panic! "TeX text group failed to advance"
           else
             output := appendSourceChars source output index commandEnd
-            index := commandEnd
-        else if mode == .math && fontAlias then
-          let canonicalCommand := canonicalStyledSymbolCommand command
-          let groupStart := skipTeXWhitespace source commandEnd stop
-          if source[groupStart]? == some '{' then
-            let groupOutputStart := output.size
-            output := appendMappedText output ("\\" ++ canonicalCommand) index commandEnd
-            output := output.push
-              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-            let contentOffset := output.size
-            let child := descendTeXRange source (groupStart + 1) stop .text [] .brace
-            output := output ++ child.mapped
-            error? := firstTeXError error? child.error?
-            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
-            containsIdentifier := containsIdentifier || child.containsIdentifier
-            hasOperator := hasOperator || child.hasOperator
-            if child.next < stop && source[child.next]? == some '}' then
-              output := output.push
-                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
-              index := child.next + 1
-            else
-              index := child.next
-            if child.hadEmbeddedMath then
-              tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
-            else if child.containsIdentifier then
-              let groupValue := mappedTeXText output groupOutputStart output.size
-              tokens := tokens.push
-                { value := styledTeXKey styles groupValue
-                  start := groupOutputStart
-                  stop := output.size
-                  styleDepth := styles.length + 1 }
-              containsIdentifier := true
-          else
-            output := appendMappedText output ("\\" ++ canonicalCommand) index commandEnd
             index := commandEnd
         else if mode == .text && knownTextCommand then
           let groupStart := skipTeXWhitespace source commandEnd stop
@@ -811,8 +804,9 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
           let groupStart := skipTeXWhitespace source commandEnd stop
           if mode == .math && mathOperatorCommands.contains command then
             hasOperator := true
-          if mode == .text && knownTextCommand then
+          if knownTextCommand then
             if source[groupStart]? == some '{' then
+              let groupOutputStart := output.size
               output := appendSourceChars source output index commandEnd
               output := output.push
                 { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
@@ -830,6 +824,8 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
                 index := child.next + 1
               else
                 index := child.next
+              wholeTextGroup := wholeTextGroup ||
+                (mode == .math && groupOutputStart == 0)
             else
               output := appendSourceChars source output index commandEnd
               index := commandEnd
@@ -877,6 +873,8 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
       index := index + 1
     if index ≤ previousIndex then
       panic! "TeX recursive descent failed to advance"
+    if previousWholeTextGroup && output.size > previousOutputSize then
+      wholeTextGroup := false
   if index < stop then
     error? := firstTeXError error? (some "TeX recursive descent exhausted its scan fuel")
     index := stop
@@ -887,6 +885,7 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
     containsIdentifier
     hasOperator
     error?
+    wholeTextGroup
     next := index
   }
 
@@ -903,6 +902,7 @@ private def normalizeTeX (source : String) : NormalizedTeX := Id.run do
     sourceLength := sourceChars.size
     tokens := descended.tokens
     error? := descended.error?
+    wholeTextGroup := descended.wholeTextGroup
   }
 
 private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :=
@@ -925,6 +925,7 @@ private def normalizedTeXSlice (source : NormalizedTeX) (start stop : Nat) : Nor
       else
         none
     error? := source.error?
+    wholeTextGroup := false
   }
 
 private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken :=
@@ -953,6 +954,10 @@ private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBin
 
 private def keyPatternE (key : String) : Except String KeyPattern := do
   let normalized := normalizeTeX key
+  if let some error := normalized.error? then
+    throw error
+  if normalized.wholeTextGroup then
+    throw "text groups are prose; use \\mathsf{…}/\\mathbf{…}/… for a symbol"
   let key := normalized.text
   let tokens := tokenizeNormalized normalized
   if tokens.isEmpty then
@@ -1008,6 +1013,8 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
   for lineIndex in [:lines.length] do
     let line := lines[lineIndex]!
     let source := normalizeTeX line
+    if let some error := source.error? then
+      throw error
     let chars := source.chars
     let tokens := tokenizeNormalized source
     let mut index := 0
@@ -2469,13 +2476,20 @@ private def styledGreekWrappers :=
   [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
 #guard textGroupCommands.all fun command =>
   (normalizeTeX ("\\" ++ command ++ "{in   situ}")).text == "\\" ++ command ++ "{in situ}"
-#guard styledSymbolAliases.all fun alias =>
-  equationCheckSucceeds ("x=\\" ++ alias.1 ++ "{R}")
-    [("x", testEquationTarget), ("\\" ++ alias.2 ++ "{R}", testEquationTarget)]
-#guard (normalizeTeX r##"\textsf{R}"##).text ==
-  (normalizeTeX r##"\mathsf{R}"##).text
-#guard equationCheckFailsWith r##"x=\textsf{R}"## [("x", testEquationTarget)]
+#guard mathStyleCommands.all fun command =>
+  equationCheckSucceeds ("x=\\" ++ command ++ "{R}")
+    [("x", testEquationTarget), ("\\" ++ command ++ "{R}", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=\textbf{otherwise}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=\textsf{R}"## [("x", testEquationTarget)]
+#guard textGroupCommands.all fun command =>
+  equationCheckFailsWith "x=1" [("\\" ++ command ++ "{R}", testEquationTarget)]
+    "text groups are prose; use"
+#guard equationCheckFailsWith r##"x=\mathsf{R}"## [("x", testEquationTarget)]
   "unbound symbol"
+#guard equationCheckSucceeds r##"x=\mathsf{R}"##
+  [("x", testEquationTarget), (r##"\mathsf{R}"##, testEquationTarget)]
+#guard equationCheckFailsWith r##"x=\textfoo{x}"## [("x", testEquationTarget)]
+  "unknown text command '\\textfoo'"
 #guard equationCheckSucceeds r##"x=3\,\textrm{m/s}"## [("x", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=3\,\textup{m/s}"## [("x", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=\text{for all}"## [("x", testEquationTarget)]
@@ -3054,6 +3068,9 @@ def symbolsDirective (resolver : Resolver) : DirectiveExpanderOf Unit
       let line := rawLine.trimAscii.copy
       if !line.isEmpty then
         let binding ← parseBinding resolver line
+        match keyPatternE binding.key with
+        | .ok _ => pure ()
+        | .error message => throwError message
         if bindings.any fun existing =>
             (normalizeTeX existing.key).text == (normalizeTeX binding.key).text then
           throwError s!"symbols: duplicate binding key '{binding.key}'"

@@ -31,11 +31,18 @@ symbol.
 
 The whole contents of `\operatorname{…}`, `\operatorname*{…}`, and `\mathop{\mathrm{…}}` form one
 optional operator symbol. Bind it to a declaration to link it; with no binding it is accepted
-unlinked, and its letters are never separate symbols. Whitespace inside `\text`, `\textrm`,
-`\textit`, `\mbox`, and `\operatorname` groups is collapsed to one retained space, so
-`x_{\text{in situ}}` and `x_{\text{insitu}}` are distinct keys. If a bound optional operator is
-followed by `\limits` or `\nolimits`, its link is wrapped in `\mathop` so the modifier stays on the
-operator; an unbound operator is left unchanged.
+unlinked, and its letters are never separate symbols. If a bound optional operator is followed by
+`\limits` or `\nolimits`, its link is wrapped in `\mathop` so the modifier stays on the operator;
+an unbound operator is left unchanged.
+
+`\text`, `\mbox`, `\textnormal`, `\textmd`, `\textup`, `\emph`, `\textrm`, `\textsf`, `\texttt`,
+`\textbf`, and `\textit` are prose commands. Their literal contents are never symbols; only
+`$…$` and `\(...\)` embedded in a text group are tokenized as math. Unknown `\text…` commands
+followed by a group fail with the command named. A binding cannot use a whole text group as its
+key: migrate symbol bindings to the corresponding `\math…` style, such as `\textsf{R}` to
+`\mathsf{R}` or `\textbf{x}` to `\mathbf{x}`. Text groups inside a larger key retain their
+whitespace collapsed to one space, so `x_{\textit{in situ}}` and `x_{\textit{insitu}}` remain
+distinct keys.
 
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
 `\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, `\forall`, or `\exists`; in an operator
