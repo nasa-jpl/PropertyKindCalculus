@@ -818,11 +818,16 @@ private def binderControlSequenceEnd (chars : Array Char) (index stop : Nat) : N
 private def binderSegmentEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let mut depth := 0
   let mut index := start
-  while index < stop do
+  let mut fuel := stop - start
+  while index < stop && fuel > 0 do
+    fuel := fuel - 1
+    let previousIndex := index
     if chars[index]! == '{' then
       depth := depth + 1
+      index := index + 1
     else if chars[index]! == '}' && depth > 0 then
       depth := depth - 1
+      index := index + 1
     else if depth == 0 then
       if (binderRelationAt chars index stop).isSome then
         return index
@@ -834,6 +839,10 @@ private def binderSegmentEnd (chars : Array Char) (start stop : Nat) : Nat := Id
         index := index + 1
     else
       index := index + 1
+    if index ≤ previousIndex then
+      panic! "binderSegmentEnd failed to advance"
+  if index < stop then
+    panic! "binderSegmentEnd exhausted its scan fuel"
   return stop
 
 private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
@@ -1885,6 +1894,8 @@ private def dimensionPrefixExamples :=
   equationCheckSucceeds tex [("x", .definition "definition head")]
 
 #guard equationCheckSucceeds "0.\\overline{3}=1" []
+#guard equationCheckSucceeds r##"\forall x_{1} \in S"##
+  [(r##"x_{1}"##, .bound "universal subscript"), ("S", testEquationTarget)]
 
 private def binderStopsAtRelation (relation : String) : Bool := Id.run do
   let chars := ("i" ++ relation ++ " S").toList.toArray
