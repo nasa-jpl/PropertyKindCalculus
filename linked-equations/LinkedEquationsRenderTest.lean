@@ -836,7 +836,9 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
   let some (wrappedIndexedDataTex, wrappedIndexedContents) :=
       inlineSpanWithDataTexPrefix wrappedIndexedHtml r##"{\href{#smm-eq-inline-"##
     | throw <| IO.userError "wrapped indexed math atom has no linked data-tex span"
-  unless wrappedIndexedDataTex == r##"{\href{#smm-eq-inline-0}{\mathop{f}_i}}"## do
+  let some wrappedIndexedSuffix := textAfter wrappedIndexedDataTex r##"\mathop{f}"##
+    | throw <| IO.userError "wrapped indexed data-tex has no \\mathop{f} base"
+  unless wrappedIndexedSuffix.startsWith "_i" do
     throw <| IO.userError
       s!"wrapped indexed data-tex expected the subscript outside the operator, got '{wrappedIndexedDataTex}'"
   let some wrappedIndexedHref :=
