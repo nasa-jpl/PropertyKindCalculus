@@ -45,9 +45,10 @@ prefix has no symbol, the variables between the first and second relations are b
 For `\forall` and `\exists`, segment `S` ends at the first top-level comma, colon, `\colon`, `\mid`,
 non-decimal period, closing `)`, `]`, or `}` for a group opened before the quantifier, or the end
 of the formula; spacing commands never end it. A period is decimal only between digits at the
-baseline, outside subscript and superscript arguments. Split `S` at top-level relations: with two
-relations, bind the middle part if it is exactly one symbol token; with one, bind the prefix if it
-is exactly one symbol token. Otherwise bind only the leading symbol token, including its indices.
+baseline, outside subscript and superscript arguments. Split `S` at top-level relations. With at
+least two relations, bind the middle part if it is exactly one symbol token; otherwise, if the
+prefix before the first relation is exactly one symbol token, bind it. If neither rule matches,
+bind only the leading symbol token, including its indices.
 Relation scans skip control sequences and spacing commands such as `\:` and `\,`; only bare
 relation characters and relation control words delimit operator binders.
 Binder

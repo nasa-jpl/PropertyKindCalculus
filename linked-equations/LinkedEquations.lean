@@ -1152,18 +1152,30 @@ private def quantifierSymbolTokenRanges (chars : Array Char) (start stop : Nat) 
     panic! "quantifierSymbolTokenRanges exhausted its token scan fuel"
   return ranges
 
+private def quantifierExactSymbolToken? (chars : Array Char) (start stop : Nat) :
+    Option (Nat × Nat) := Id.run do
+  let ranges := quantifierSymbolTokenRanges chars start stop
+  if ranges.size != 1 then return none
+  let (symbolStart, symbolStop) := ranges[0]!
+  if skipBinderSpacing chars start symbolStart != symbolStart ||
+      skipBinderSpacing chars symbolStop stop != stop then
+    return none
+  return some (symbolStart, symbolStop)
+
 private def quantifierBinderRange (chars : Array Char) (start stop : Nat) :
     Option (Nat × Nat) := Id.run do
   let relations := quantifierRelationRanges chars start stop
-  if relations.size == 1 then
-    let (relationStart, _) := relations[0]!
-    let prefixTokens := quantifierSymbolTokenRanges chars start relationStart
-    if prefixTokens.size == 1 then return prefixTokens[0]!
-  else if relations.size == 2 then
+  if relations.size >= 2 then
     let (_, firstRelationStop) := relations[0]!
     let (secondRelationStart, _) := relations[1]!
-    let middleTokens := quantifierSymbolTokenRanges chars firstRelationStop secondRelationStart
-    if middleTokens.size == 1 then return middleTokens[0]!
+    if let some middleToken :=
+        quantifierExactSymbolToken? chars firstRelationStop secondRelationStart then
+      return some middleToken
+  if relations.size >= 1 then
+    let (firstRelationStart, _) := relations[0]!
+    if let some prefixToken :=
+        quantifierExactSymbolToken? chars start firstRelationStart then
+      return some prefixToken
   return (quantifierSymbolTokenRanges chars start stop)[0]?
 
 private def matchingSetBraceEnd (chars : Array Char) (start : Nat) : Option Nat := Id.run do
@@ -2161,6 +2173,21 @@ private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.
   [("x", .bound "quantified index"), ("P", testEquationTarget)]
 #guard equationCheckFailsWith r##"\forall 0 \le x\,\le 3: P(x)"##
   [("x", testEquationTarget), ("P", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall x \in A \quad 0 < y"##
+  [("x", .bound "quantified variable"), ("A", testEquationTarget), ("y", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x \in A \quad 0 < y"##
+  [("x", testEquationTarget), ("A", .bound "not a binder"), ("y", testEquationTarget)]
+  "is bound but no"
+#guard equationCheckFailsWith r##"\forall x \in A \quad 0 < y"##
+  [("x", testEquationTarget), ("A", testEquationTarget), ("y", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall a \le x \le b: P(x)"##
+  [("a", testEquationTarget), ("x", .bound "quantified index"),
+   ("b", testEquationTarget), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall a \le x \le b: P(x)"##
+  [("a", .bound "not a binder"), ("x", testEquationTarget),
+   ("b", testEquationTarget), ("P", testEquationTarget)]
   "is bound but no"
 #guard equationCheckSucceeds r##"\forall\, 0 \le i \le 3:\ L[i,i]"##
   [("i", .bound "quantified index"), ("L", testEquationTarget)]
