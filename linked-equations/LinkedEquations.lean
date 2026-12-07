@@ -2020,6 +2020,38 @@ private def skipDefinitionIndices (chars : Array Char) (start stop : Nat) : Nat 
     cursor := skipDefinitionSpacing chars cursor
   return cursor
 
+private def skipDefinitionMathAtomOpeners (chars : Array Char) (start stop : Nat) :
+    Option (Nat × Nat) := Id.run do
+  let mut cursor := skipDefinitionSpacing chars start
+  let mut wrappers := 0
+  let mut searching := true
+  while searching && cursor < stop do
+    if chars[cursor]! != '\\' then
+      searching := false
+    else
+      let mut commandEnd := cursor + 1
+      while commandEnd < stop && isAsciiLetter chars[commandEnd]! do
+        commandEnd := commandEnd + 1
+      let command := charsToString chars (cursor + 1) commandEnd
+      if mathAtomCommands.contains command then
+        let groupStart := skipDefinitionSpacing chars commandEnd
+        if chars[groupStart]? != some '{' then return none
+        cursor := skipDefinitionSpacing chars (groupStart + 1)
+        wrappers := wrappers + 1
+      else
+        searching := false
+  return some (cursor, wrappers)
+
+private def skipDefinitionMathAtomClosers (chars : Array Char) (start stop wrappers : Nat) :
+    Option Nat := Id.run do
+  let mut cursor := skipDefinitionSpacing chars start
+  let mut remaining := wrappers
+  while remaining > 0 do
+    if cursor >= stop || chars[cursor]! != '}' then return none
+    cursor := skipDefinitionSpacing chars (cursor + 1)
+    remaining := remaining - 1
+  return some cursor
+
 private def matchingParenEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   if chars[start]? != some '(' then return start
   let mut depth := 0
@@ -2068,9 +2100,13 @@ private def tupleMembers (chars : Array Char) (start stop : Nat) :
 
 private def tupleMemberStartsDefinition (key : String) (chars : Array Char)
     (start stop : Nat) : Bool := Id.run do
-  let memberStart := skipDefinitionWhitespace chars start
-  let some keyEnd := matchSymbolKeyAt? key chars memberStart stop | return false
-  return skipDefinitionIndices chars keyEnd stop == stop
+  let some (headStart, wrappers) := skipDefinitionMathAtomOpeners chars start stop
+    | return false
+  let some keyEnd := matchSymbolKeyAt? key chars headStart stop | return false
+  let indexedEnd := skipDefinitionIndices chars keyEnd stop
+  let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd stop wrappers
+    | return false
+  return skipDefinitionSpacing chars headEnd == stop
 
 private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
   let rowStart := skipDefinitionHeadSpacing chars rowStart
@@ -2081,26 +2117,13 @@ private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : N
     if !startsAt chars equalsStart "=" then return false
     return (tupleMembers chars rowStart tupleStop).any fun (start, stop) =>
       tupleMemberStartsDefinition key chars start stop
-  if chars[rowStart]? == some '\\' then
-    let mut commandEnd := rowStart + 1
-    while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
-      commandEnd := commandEnd + 1
-    let command := charsToString chars (rowStart + 1) commandEnd
-    if mathAtomCommands.contains command then
-      let groupStart := skipDefinitionSpacing chars commandEnd
-      if chars[groupStart]? == some '{' then
-        match matchingBraceEnd chars groupStart with
-        | some groupEnd =>
-          let contentStart := groupStart + 1
-          let contentStop := groupEnd - 1
-          let some keyEnd := matchSymbolKeyAt? key chars contentStart contentStop
-            | return false
-          if skipDefinitionSpacing chars keyEnd != contentStop then return false
-          let equalsStart := skipDefinitionIndices chars groupEnd chars.size
-          return startsAt chars equalsStart "="
-        | none => return false
-  let some keyEnd := matchSymbolKeyAt? key chars rowStart chars.size | return false
-  let equalsStart := skipDefinitionIndices chars keyEnd chars.size
+  let some (headStart, wrappers) := skipDefinitionMathAtomOpeners chars rowStart chars.size
+    | return false
+  let some keyEnd := matchSymbolKeyAt? key chars headStart chars.size | return false
+  let indexedEnd := skipDefinitionIndices chars keyEnd chars.size
+  let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd chars.size wrappers
+    | return false
+  let equalsStart := skipDefinitionSpacing chars headEnd
   return startsAt chars equalsStart "="
 
 private def startsDefinition (key line : String) : Bool := Id.run do
@@ -2649,6 +2672,11 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
   return false
 #guard mathAtomCommands.all fun command =>
   !hasUnmatchedClosingBrace (canonicalizeMathAtomKey ("\\" ++ command ++ "{f_1}"))
+#guard equationCheckSucceeds r##"(\mathop{f}, g)=(1,2)"##
+  [("f", .definition "tuple member"), ("g", .definition "tuple member")]
+#guard equationCheckSucceeds r##"\mathop{f_i}=1"## [("f", .definition "indexed head")]
+#guard equationCheckSucceeds r##"\mathop{f_i}=1"## [("f_i", .definition "indexed head")]
+#guard !startsDefinition "f" r##"\mathop{f}+g=1"##
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
   [("f", .definition "operator")]
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
