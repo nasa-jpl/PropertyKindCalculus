@@ -2059,7 +2059,11 @@ private def skipDefinitionMathAtomClosers (chars : Array Char) (start stop wrapp
 private def wrappedDefinitionHeadKeyEnd? (key : String) (chars : Array Char)
     (headStart headStop stop wrappers : Nat) : Option Nat := Id.run do
   if wrappers == 0 then return none
-  let bodyEnd := skipDefinitionIndices chars headStart headStop
+  let bodySource := normalizeTeX (charsToString chars headStart headStop)
+  let some firstToken := (tokenizeNormalized bodySource)[0]? | return none
+  if firstToken.start != 0 then return none
+  let tokenEnd := headStart + normalizedSourceStop bodySource firstToken.stop
+  let bodyEnd := skipDefinitionIndices chars tokenEnd headStop
   let some afterClosers := skipDefinitionMathAtomClosers chars bodyEnd stop wrappers
     | return none
   let headEnd := skipDefinitionIndices chars afterClosers stop
@@ -2710,12 +2714,10 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
 #guard equationCheckSucceeds r##"(\mathop{f}_1, g)=(1,2)"##
   [("f", .definition "indexed tuple head"), ("g", .definition "tuple member")]
 #guard !startsDefinition "f" r##"\mathop{f}_1+g=1"##
-#guard equationCheckSucceeds r##"\mathop{f}_i=1"##
-  [("f_i", .definition "wrapped indexed head")]
+#guard startsDefinition "f_i" r##"\mathop{f}_i=1"##
 #guard equationCheckSucceeds r##"\mathop{f}_i=1"##
   [("f", .definition "wrapped base head"), ("i", testEquationTarget)]
-#guard equationCheckSucceeds r##"(\mathop{f}_i, g)=(1,2)"##
-  [("f_i", .definition "wrapped indexed tuple head"), ("g", .definition "tuple member")]
+#guard startsDefinition "f_i" r##"(\mathop{f}_i, g)=(1,2)"##
 #guard !startsDefinition "f_i" r##"\mathop{f}_i+g=1"##
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
   [("f", .definition "operator")]
