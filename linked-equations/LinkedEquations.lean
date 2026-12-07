@@ -64,6 +64,11 @@ structure EquationMatch where
   bindingIndex : Nat
 deriving Inhabited, ToJson, FromJson, BEq
 
+private structure EquationMatchSourceRange where
+  matchInfo : EquationMatch
+  sourceStart : Nat
+  sourceStop : Nat
+
 structure EquationData where
   equationKey : String
   sectionTag? : Option String := none
@@ -968,38 +973,62 @@ private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :
 private def normalizedSourceStop (source : NormalizedTeX) (stop : Nat) : Nat :=
   if stop == 0 then 0 else source.sourceStops[stop - 1]?.getD source.sourceLength
 
-private def widenMathAtomSourceRange (chars : Array Char) (start stop : Nat) :
+private structure MathAtomWrapperSpan where
+  start : Nat
+  groupStart : Nat
+  groupStop : Nat
+
+private def mathAtomWrapperSpans (chars : Array Char) : Array MathAtomWrapperSpan := Id.run do
+  let mut spans := #[]
+  let mut index := 0
+  while index < chars.size do
+    if chars[index]! == '\\' then
+      let mut commandEnd := index + 1
+      while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
+        commandEnd := commandEnd + 1
+      if commandEnd > index + 1 then
+        let command := charsToString chars (index + 1) commandEnd
+        if mathAtomCommands.contains command then
+          let groupStart := skipTeXWhitespace chars commandEnd chars.size
+          if chars[groupStart]? == some '{' then
+            if let some groupStop := matchingBraceEnd chars groupStart then
+              spans := spans.push { start := index, groupStart, groupStop }
+        index := commandEnd
+      else
+        index := min chars.size (index + 2)
+    else
+      index := index + 1
+  return spans
+
+private def partiallyIntersectsMathAtomWrapper (start stop : Nat)
+    (wrapper : MathAtomWrapperSpan) : Bool :=
+  (start < wrapper.start && wrapper.start < stop && stop < wrapper.groupStop) ||
+    (wrapper.start < start && start < wrapper.groupStop && wrapper.groupStop < stop)
+
+private def hasExternalIndexAfterWrapper (chars : Array Char) (sourceStop : Nat)
+    (wrapper : MathAtomWrapperSpan) : Bool := Id.run do
+  let indexStart := skipTeXWhitespace chars wrapper.groupStop sourceStop
+  if indexStart >= sourceStop then
+    return false
+  return chars[indexStart]! == '_' || chars[indexStart]! == '^' || chars[indexStart]! == '['
+
+private def widenMathAtomSourceRange (wrappers : Array MathAtomWrapperSpan)
+    (start stop : Nat) :
     Nat × Nat := Id.run do
   let mut widenedStart := start
   let mut widenedStop := stop
   let mut changed := true
   while changed do
     changed := false
-    let mut index := 0
-    while index < chars.size do
-      if chars[index]! == '\\' then
-        let mut commandEnd := index + 1
-        while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
-          commandEnd := commandEnd + 1
-        if commandEnd > index + 1 then
-          let command := charsToString chars (index + 1) commandEnd
-          if mathAtomCommands.contains command then
-            let groupStart := skipTeXWhitespace chars commandEnd chars.size
-            if chars[groupStart]? == some '{' then
-              if let some groupEnd := matchingBraceEnd chars groupStart then
-                if groupStart < widenedStart && widenedStart < groupEnd &&
-                    groupEnd ≤ widenedStop then
-                  widenedStart := index
-                  changed := true
-                if widenedStart ≤ groupStart && groupStart < widenedStop &&
-                    widenedStop < groupEnd then
-                  widenedStop := groupEnd
-                  changed := true
-          index := commandEnd
-        else
-          index := min chars.size (index + 2)
-      else
-        index := index + 1
+    for wrapper in wrappers do
+      if wrapper.groupStart < widenedStart && widenedStart < wrapper.groupStop &&
+          wrapper.groupStop ≤ widenedStop then
+        widenedStart := wrapper.start
+        changed := true
+      if widenedStart ≤ wrapper.groupStart && wrapper.groupStart < widenedStop &&
+          widenedStop < wrapper.groupStop then
+        widenedStop := wrapper.groupStop
+        changed := true
   return (widenedStart, widenedStop)
 
 private def canonicalizeMathAtomKey (key : String) : String :=
@@ -1112,9 +1141,10 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
       throw error
     let chars := source.chars
     let originalChars := line.toList.toArray
+    let wrapperSpans := mathAtomWrapperSpans originalChars
     let tokens := tokenizeNormalized source
     let mut index := 0
-    let mut lineRanges := #[]
+    let mut lineRanges : Array EquationMatchSourceRange := #[]
     while index < tokens.size do
       let mut best : Option Nat := none
       for bindingIndex in [:patterns.size] do
@@ -1152,15 +1182,44 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
         let mappedStart := normalizedSourceStart source tokens[index]!.start
         let mappedStop := normalizedSourceStop source stop
         let (originalStart, originalStop) :=
-          widenMathAtomSourceRange originalChars mappedStart mappedStop
+          if wrapperSpans.isEmpty then
+            (mappedStart, mappedStop)
+          else
+            widenMathAtomSourceRange wrapperSpans mappedStart mappedStop
         if let some overlapping := lineRanges.find? fun existing =>
-            originalStart < existing.stop && existing.start < originalStop then
-          let overlappingKey := bindingArray[overlapping.bindingIndex]!.key
-          throw s!"equation: binding `{key}` spans a math-atom wrapper that also contains `{overlappingKey}`; bind the whole wrapped expression or move the index inside the wrapper"
+            originalStart < existing.matchInfo.stop &&
+              existing.matchInfo.start < originalStop then
+          let overlappingKey := bindingArray[overlapping.matchInfo.bindingIndex]!.key
+          let currentCrossings := wrapperSpans.filter fun wrapper =>
+            partiallyIntersectsMathAtomWrapper mappedStart mappedStop wrapper
+          let previousCrossings := wrapperSpans.filter fun wrapper =>
+            partiallyIntersectsMathAtomWrapper
+              overlapping.sourceStart overlapping.sourceStop wrapper
+          let currentHasExternalIndex := currentCrossings.any fun wrapper =>
+            hasExternalIndexAfterWrapper originalChars mappedStop wrapper
+          let previousHasExternalIndex := previousCrossings.any fun wrapper =>
+            hasExternalIndexAfterWrapper originalChars overlapping.sourceStop wrapper
+          let bindingNames :=
+            if !currentCrossings.isEmpty && !previousCrossings.isEmpty then
+              if key == overlappingKey then s!"binding `{key}`"
+              else s!"bindings `{overlappingKey}` and `{key}`"
+            else if !currentCrossings.isEmpty then
+              s!"binding `{key}`"
+            else if !previousCrossings.isEmpty then
+              s!"binding `{overlappingKey}`"
+            else
+              s!"bindings `{overlappingKey}` and `{key}`"
+          let suggestion :=
+            if currentHasExternalIndex || previousHasExternalIndex then
+              "move the index inside the wrapper"
+            else
+              "bind the whole wrapped expression, or don't let a binding cross the `\\mathop{…}` boundary"
+          throw s!"equation: {bindingNames} partially intersects a math-atom wrapper; {suggestion}"
         let matchInfo : EquationMatch :=
           { lineIndex, start := originalStart, stop := originalStop, bindingIndex }
         ranges := ranges.push matchInfo
-        lineRanges := lineRanges.push matchInfo
+        lineRanges := lineRanges.push
+          { matchInfo, sourceStart := mappedStart, sourceStop := mappedStop }
         counts := counts.set! bindingIndex (counts[bindingIndex]! + 1)
         index := index + pattern.tokens.size
   if requireAllBindings then
@@ -2756,7 +2815,10 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
   | _ => false
 #guard equationCheckFailsWith r##"\mathop{f g}_i"##
   [("f", testEquationTarget), ("g_i", testEquationTarget)]
-  "binding `g_i` spans a math-atom wrapper that also contains `f`"
+  "equation: binding `g_i` partially intersects a math-atom wrapper; move the index inside the wrapper"
+#guard equationCheckFailsWith r##"f+\mathop{g+h}"##
+  [("f+g", testEquationTarget), ("h", testEquationTarget)]
+  "equation: binding `f+g` partially intersects a math-atom wrapper; bind the whole wrapped expression, or don't let a binding cross the `\\mathop{…}` boundary"
 #guard
   let tex := r##"\mathop{f}_i + g"##
   match matchSymbolsE [tex]
