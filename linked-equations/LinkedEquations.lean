@@ -515,6 +515,13 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
       let mut next := index + 1
       while next < stop && isTeXWhitespace source[next]! do
         next := next + 1
+      let mut wordStart := index
+      while wordStart > start && isAsciiLetter source[wordStart - 1]! do
+        wordStart := wordStart - 1
+      if wordStart > start && source[wordStart - 1]! == '\\' &&
+          next < stop && isAsciiLetter source[next]! then
+        output := output.push
+          { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
       index := next
     else if source[index]! == '{' then
       let groupStart := index
@@ -2484,6 +2491,12 @@ private def styledGreekWrappers :=
   [(r##"\hat{\boldsymbol{\alpha}}"##, testEquationTarget)]
 #guard equationCheckSucceeds r##"x_{\mathbf {1}}=1"##
   [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"x_{\alpha  i}=1"##
+  [(r##"x_{\alpha i}"##, testEquationTarget)]
+#guard (normalizeTeX r##"x_{\alpha}"##).text !=
+  (normalizeTeX r##"x_{\alpha i}"##).text
+#guard equationCheckFailsWith r##"x_{\alpha i}=1"## [(r##"x_{\alpha}"##, testEquationTarget)]
+  "unbound symbol"
 #guard textGroupCommands.all fun command =>
   (normalizeTeX ("\\" ++ command ++ "{in   situ}")).text == "\\" ++ command ++ "{in situ}"
 #guard mathStyleCommands.all fun command =>
