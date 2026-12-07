@@ -187,13 +187,16 @@ private def mathrmUnitWords : List String :=
   ["m", "cm", "km", "s", "Hz", "MHz", "GHz", "dB", "K", "rad", "deg"]
 
 private def styledSymbolCommands : List String :=
-  ["mathtt", "mathit", "mathbf", "boldsymbol", "mathsf", "mathcal", "mathbb", "mathrm", "textsf"]
+  ["mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathscr", "mathfrak",
+   "mathbb", "boldsymbol", "bm"]
 
 private def textGroupCommands : List String :=
-  ["text", "textrm", "textit", "mbox", "operatorname"]
+  ["text", "textrm", "textit", "textbf", "textsf", "texttt", "textnormal", "textup",
+   "textmd", "textsc", "mbox", "operatorname"]
 
 private def texCommandArgumentArity (command : String) : Nat :=
-  if command == "frac" then 2
+  if ["frac", "dfrac", "tfrac"].contains command then 2
+  else if command == "operatorname*" then 1
   else if accentCommands.contains command || styledSymbolCommands.contains command ||
       textGroupCommands.contains command then 1
   else 0
@@ -2147,6 +2150,12 @@ private def styledGreekWrappers :=
   [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
 #guard textGroupCommands.all fun command =>
   (normalizeTeX ("\\" ++ command ++ "{in   situ}")).text == "\\" ++ command ++ "{in situ}"
+#guard (styledSymbolCommands ++ accentCommands).all fun command =>
+  texCommandArgumentArity command ≥ 1
+#guard textGroupCommands.all fun command => texCommandArgumentArity command ≥ 1
+#guard texCommandArgumentArity "operatorname*" == 1
+#guard ["frac", "dfrac", "tfrac"].all fun command =>
+  texCommandArgumentArity command == 2
 #guard (normalizeTeX r##"\operatorname*{arg   min}"##).text ==
   r##"\operatorname*{arg min}"##
 #guard equationCheckSucceeds r##"\operatorname{arg\,min} f"##
@@ -2210,6 +2219,8 @@ private def dimensionPrefixExamples :=
 
 #guard dimensionPrefixExamples.all fun tex =>
   equationCheckSucceeds tex [("x", .definition "definition head")]
+#guard equationCheckSucceeds r##"A_\mathfrak{i} = 0"##
+  [(r##"A_\mathfrak{i}"##, .definition "fraktur variable")]
 
 #guard equationCheckSucceeds "0.\\overline{3}=1" []
 #guard equationCheckSucceeds r##"\forall x_{1} \in S"##
