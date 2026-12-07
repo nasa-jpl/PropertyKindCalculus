@@ -536,7 +536,17 @@ private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :
 private def normalizedSourceStop (source : NormalizedTeX) (stop : Nat) : Nat :=
   if stop == 0 then 0 else source.sourceStops[stop - 1]?.getD source.sourceLength
 
-private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := Id.run do
+private def normalizedTeXSlice (source : NormalizedTeX) (start stop : Nat) : NormalizedTeX :=
+  let chars := source.chars.extract start stop
+  {
+    text := String.ofList chars.toList
+    chars
+    sourceStarts := source.sourceStarts.extract start stop
+    sourceStops := source.sourceStops.extract start stop
+    sourceLength := source.sourceLength
+  }
+
+private partial def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := Id.run do
   let chars := source.chars
   let mut tokens := #[]
   let mut i := 0
@@ -619,11 +629,12 @@ private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := I
             match matchingBraceEnd chars groupStart with
             | some groupEnd =>
               let content := charsToString chars (groupStart + 1) (groupEnd - 1)
-              let hasSymbolChar := content.toList.any fun char =>
-                isAsciiLetter char || isGreekLetter char
-              let isMathrmSymbol := command == "mathrm" && hasSymbolChar &&
+              let innerTokens := tokenizeNormalized
+                (normalizedTeXSlice source (groupStart + 1) (groupEnd - 1))
+              let hasIdentifier := innerTokens.any fun token => !token.optional
+              let isMathrmSymbol := command == "mathrm" && hasIdentifier &&
                 !(isMathrmUnitContent content)
-              if command != "text" && (command != "mathrm" || isMathrmSymbol) && hasSymbolChar then
+              if (command != "mathrm" || isMathrmSymbol) && hasIdentifier then
                 tokens := tokens.push
                   { value := charsToString chars i groupEnd,
                     start := i, stop := groupEnd }
@@ -2185,6 +2196,12 @@ private def styledGreekWrappers :=
 #guard (styledSymbolCommands ++ accentCommands).all fun command =>
   texCommandArgumentArity command ≥ 1
 #guard textGroupCommands.all fun command => texCommandArgumentArity command ≥ 1
+#guard equationCheckSucceeds r##"x\bm{\times}y"##
+  [("x", testEquationTarget), ("y", testEquationTarget)]
+#guard equationCheckSucceeds r##"x\mathbf{+}y"##
+  [("x", testEquationTarget), ("y", testEquationTarget)]
+#guard equationCheckSucceeds r##"x\boldsymbol{\cdot}y"##
+  [("x", testEquationTarget), ("y", testEquationTarget)]
 #guard texCommandArgumentArity "operatorname*" == 1
 #guard ["frac", "dfrac", "tfrac"].all fun command =>
   texCommandArgumentArity command == 2
