@@ -802,8 +802,18 @@ private def binderRelationAt (chars : Array Char) (index stop : Nat) : Option St
       if relation.startsWith "\\" && index + relationLength < stop &&
           isAsciiLetter chars[index + relationLength]! then
         continue
+      if !relation.startsWith "\\" && index > 0 && chars[index - 1]! == '\\' then
+        continue
       return some relation
   return none
+
+private def binderControlSequenceEnd (chars : Array Char) (index stop : Nat) : Nat := Id.run do
+  if index + 1 < stop && isAsciiLetter chars[index + 1]! then
+    let mut commandEnd := index + 2
+    while commandEnd < stop && isAsciiLetter chars[commandEnd]! do
+      commandEnd := commandEnd + 1
+    return commandEnd
+  return min stop (index + 2)
 
 private def binderSegmentEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let mut depth := 0
@@ -813,9 +823,17 @@ private def binderSegmentEnd (chars : Array Char) (start stop : Nat) : Nat := Id
       depth := depth + 1
     else if chars[index]! == '}' && depth > 0 then
       depth := depth - 1
-    else if depth == 0 && (binderRelationAt chars index stop).isSome then
-      return index
-    index := index + 1
+    else if depth == 0 then
+      if (binderRelationAt chars index stop).isSome then
+        return index
+      else if let some spacingStop := skipSpacingCommand? chars index stop then
+        index := spacingStop
+      else if chars[index]! == '\\' then
+        index := binderControlSequenceEnd chars index stop
+      else
+        index := index + 1
+    else
+      index := index + 1
   return stop
 
 private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
@@ -842,7 +860,12 @@ private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
           else
             return some (start, firstStart)
       else
-        index := index + 1
+        if let some spacingStop := skipSpacingCommand? chars index stop then
+          index := spacingStop
+        else if chars[index]! == '\\' then
+          index := binderControlSequenceEnd chars index stop
+        else
+          index := index + 1
     else
       index := index + 1
   match firstRelation? with
@@ -1889,6 +1912,14 @@ private def stopsAtQuantifierSeparator (separator : String) : Bool := Id.run do
 
 private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
 
+private def binderRangeTokens (limits : String) : Array String := Id.run do
+  let chars := limits.toList.toArray
+  let some (start, stop) := binderSegmentRange chars 0 chars.size | return #[]
+  return (tokenize (charsToString chars start stop)).map (·.value)
+
+#guard binderRangeTokens r##"0\: \le i \le 3"## == #["i"]
+#guard binderRangeTokens r##"0\,\le\, i\,\le\,3"## == #["i"]
+
 #guard equationCheckFailsWith (sumBoundTex "i\\le n")
   [("i", .bound "sum index"), ("n", .bound "free upper limit")] "is bound but no"
 #guard equationCheckSucceeds (sumBoundTex "i\\le n")
@@ -1918,6 +1949,16 @@ private def sumBoundTex (limits : String) := "\\sum_{" ++ limits ++ "} i"
   [("i", .bound "existential index"), ("f", testEquationTarget)]
 #guard equationCheckFailsWith r##"\forall\, 0 \le i \le 3:\ L[i,i]"##
   [("i", .bound "universal index"), ("L", .bound "predicate symbol")] "is bound but no"
+#guard equationCheckSucceeds r##"\min_{0\: \le i \le 3} L[i,i]"##
+  [("i", .bound "minimum index"), ("L", testEquationTarget)]
+#guard equationCheckFailsWith r##"\min_{0\: \le i \le 3} L[i,i]"##
+  [("i", .bound "minimum index"), ("3", .bound "free upper limit"),
+   ("L", testEquationTarget)] "binding key '3' contains no identifier"
+#guard equationCheckSucceeds r##"\min_{0\,\le\, i\,\le\,3} L[i,i]"##
+  [("i", .bound "minimum index"), ("L", testEquationTarget)]
+#guard equationCheckFailsWith r##"\min_{0\,\le\, i\,\le\,3} L[i,i]"##
+  [("i", .bound "minimum index"), ("3", .bound "free upper limit"),
+   ("L", testEquationTarget)] "binding key '3' contains no identifier"
 
 private def otherBinderOperators :=
   ["\\prod", "\\min", "\\max", "\\operatorname{arg\\,min}",

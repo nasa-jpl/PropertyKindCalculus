@@ -42,6 +42,8 @@ prefix has no symbol, the variables between the first and second relations are b
 `\sum_{i \le n}` binds `i`, and `\min_{0 \le i \le 3}` binds `i` while keeping both limits free.
 For `\forall` and `\exists`, the binder segment ends at its first top-level comma, colon, `\colon`,
 period, `\mid`, `\;`, or `\quad`; relation rules apply only before that separator.
+Relation scans skip control sequences and spacing commands such as `\:` and `\,`; only bare
+relation characters and relation control words delimit operator binders.
 Binder
 relations include `=`, `<`, `>`, `\le`, `\leq`, `\leqslant`, `\ge`, `\geq`, `\geqslant`, `\in`,
 `\notin`, `\ni`, `\subset`, `\subseteq`, `\supset`, `\supseteq`, `\ne`, and `\neq`. Use `index`
