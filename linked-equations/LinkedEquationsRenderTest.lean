@@ -305,19 +305,25 @@ private def whereRowId (html key : String) : Except String String := do
 
 private def targetHrefForPlaceholder (html placeholder : String) : Except String String := do
   let mut targetHrefs := #[]
-  for element in (html.splitOn "<a").drop 1 do
-    let some tag := textBefore element ">"
+  for equation in (html.splitOn "<div class=\"smm-eq\"").drop 1 do
+    let some afterOpeningTag := textAfter equation ">"
       | continue
-    let some className := attributeValue tag "class"
+    let some contents := textBefore afterOpeningTag "</div>"
       | continue
-    if className != "smm-eq-target" then continue
-    let some equationId := attributeValue tag "data-eq"
-      | continue
-    let some bindingIndex := attributeValue tag "data-k"
-      | continue
-    if placeholder == s!"smm-eq-{equationId}-{bindingIndex}" then
-      if let some href := attributeValue tag "href" then
-        targetHrefs := targetHrefs.push href
+    if !hasSubstring contents placeholder then continue
+    for element in (contents.splitOn "<a").drop 1 do
+      let some tag := textBefore element ">"
+        | continue
+      let some className := attributeValue tag "class"
+        | continue
+      if className != "smm-eq-target" then continue
+      let some equationId := attributeValue tag "data-eq"
+        | continue
+      let some bindingIndex := attributeValue tag "data-k"
+        | continue
+      if placeholder == s!"smm-eq-{equationId}-{bindingIndex}" then
+        if let some href := attributeValue tag "href" then
+          targetHrefs := targetHrefs.push href
   if targetHrefs.isEmpty then
     throw "no target for linked display equation symbol"
   if targetHrefs.size > 1 then
@@ -436,16 +442,26 @@ private def checkSelfDiagnostics : IO Unit := do
   IO.println "PASS spacing self-check rejects fallback-only TeX"
   let missingDimensionTargetHtml :=
     "<p>DIMENSION-SPACING-MARKER</p>" ++
+    "<div class=\"smm-eq\" id=\"eq-eq\">" ++
     "<ul class=\"smm-eq-where\"><li id=\"eq-row-1\">" ++
     "<span class=\"smm-eq-symbol\">x</span> — target</li></ul>" ++
     "<span class=\"smm-eq-line\" data-tex=\"\\hspace{1em} {\\href{#smm-eq-eq-0}{x}}=1\">" ++
     "\\hspace{1em} x=1</span>" ++
-    "<a class=\"smm-eq-target\" data-eq=\"eq\" data-k=\"0\" href=\"#missing\" hidden=\"hidden\"></a>"
+    "<a class=\"smm-eq-target\" data-eq=\"eq\" data-k=\"0\" href=\"#missing\" hidden=\"hidden\"></a>" ++
+    "</div>"
   expectError
     (checkDimensionDataTex missingDimensionTargetHtml "DIMENSION-SPACING-MARKER"
       r##"\hspace{1em}"## "")
     "missing target id '#missing' on rendered page"
   IO.println "PASS dimension-link self-check reports missing target"
+  let outsideEquationTargetHtml :=
+    "<div class=\"smm-eq\" id=\"eq-eq\">" ++
+    "<span class=\"smm-eq-line\" data-tex=\"{\\href{#smm-eq-eq-0}{x}}=1\">x=1</span>" ++
+    "</div>" ++
+    "<a class=\"smm-eq-target\" data-eq=\"eq\" data-k=\"0\" href=\"#eq-row-1\" hidden=\"hidden\"></a>"
+  expectError (targetHrefForPlaceholder outsideEquationTargetHtml "smm-eq-eq-0")
+    "no target for linked display equation symbol"
+  IO.println "PASS equation target self-check ignores anchors after the equation boundary"
 
 private def assertFixture (site : System.FilePath) (messages : Array LogMessage) : IO Unit := do
   let errors := messages.filterMap fun message =>
