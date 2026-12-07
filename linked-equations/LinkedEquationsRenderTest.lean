@@ -1,7 +1,11 @@
+import Lean
+import Lean.Data.Json.FromToJson
+import Lean.Data.Json.Parser
 import LinkedEquations
 import Verso
 import VersoManual
 
+open Lean
 open Verso
 open Verso Doc Elab
 open Verso.Genre
@@ -580,6 +584,118 @@ private def checkGeneratedLintSelfCheck (nodeAvailable : Bool) : IO Unit := do
     throw <| IO.userError "expected a broken generated data-tex wrapper to fail KaTeX lint"
   IO.println "PASS generated data-tex wrapper lint self-check reports the distinct failure"
 
+private structure LinkedEquationDomPayload where
+  html : String
+  dataTex : String
+  removeTarget : Bool
+  katexSource : String
+deriving ToJson
+
+private structure LinkedEquationDomResult where
+  href : Option String
+  linkCount : Nat
+deriving FromJson
+
+private def linkedEquationDomWorker : String := r##"
+const fs = require("node:fs");
+const { JSDOM } = require("jsdom");
+const payload = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const dom = new JSDOM(payload.html, {
+  runScripts: "outside-only",
+  url: "https://fixture.test/Nested/index.html",
+});
+global.window = dom.window;
+global.document = dom.window.document;
+const katexModule = { exports: {} };
+Function("module", "exports", payload.katexSource)(katexModule, katexModule.exports);
+dom.window.katex = katexModule.exports.default ?? katexModule.exports;
+const scripts = Array.from(dom.window.document.scripts).map(script => script.textContent);
+const script = scripts.find(source =>
+  source.includes('document.querySelectorAll(".smm-eq-line, .smm-eq-symbol, .smm-m")')
+);
+if (!script) throw new Error("linkedEquationJs was not found in the generated page");
+const math = Array.from(dom.window.document.querySelectorAll(".smm-m[data-tex]"))
+  .find(element => element.getAttribute("data-tex") === payload.dataTex);
+if (!math) throw new Error("nested-math data-tex was not found in the generated page");
+if (payload.removeTarget) {
+  math.querySelectorAll(".smm-eq-target").forEach(target => target.remove());
+}
+dom.window.eval(script);
+dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
+const links = Array.from(math.querySelectorAll("a[href]"));
+const href = links.length === 1
+  ? (() => {
+      const target = new URL(links[0].getAttribute("href"), dom.window.document.URL);
+      return target.pathname + target.hash;
+    })()
+  : null;
+process.stdout.write(JSON.stringify({ href, linkCount: links.length }));
+"##
+
+private def hasJsdom : IO Bool := do
+  try
+    let result ← IO.Process.output {
+      cmd := "node"
+      args := #["--eval", "try { require.resolve('jsdom'); process.exit(0) } catch { process.exit(1) }"]
+    }
+    pure (result.exitCode == 0)
+  catch _ =>
+    pure false
+
+private def assertNestedMathDomLink (result : LinkedEquationDomResult) :
+    Except String Unit := do
+  unless result.linkCount == 1 do
+    throw s!"nested embedded-math render expected one linked symbol, got {result.linkCount}"
+  unless result.href == some "/api/X.html#X" do
+    throw "nested embedded-math link does not resolve to expected API target /api/X.html#X"
+
+private def runLinkedEquationDom (html dataTex : String) (removeTarget : Bool) :
+    IO (Except String LinkedEquationDomResult) := do
+  let payload := {
+    html
+    dataTex
+    removeTarget
+    katexSource := Verso.Output.Html.katex.js
+  : LinkedEquationDomPayload }
+  let payloadJson := Json.compress <| toJson payload
+  IO.FS.withTempDir fun temporary => do
+    let payloadPath := temporary / "payload.json"
+    IO.FS.writeFile payloadPath payloadJson
+    let output ← IO.Process.output {
+      cmd := "node"
+      args := #["--eval", linkedEquationDomWorker, payloadPath.toString]
+    }
+    if output.exitCode != 0 then
+      return .error s!"linkedEquationJs DOM execution failed: {output.stderr}"
+    match Json.parse output.stdout with
+    | .error message => return .error s!"linkedEquationJs DOM result was invalid JSON: {message}"
+    | .ok json =>
+      match fromJson? (α := LinkedEquationDomResult) json with
+      | .ok result => return .ok result
+      | .error message => return .error s!"linkedEquationJs DOM result had the wrong shape: {message}"
+
+private def checkLinkedEquationDom (nodeAvailable : Bool) (page : System.FilePath)
+    (dataTex : String) : IO Unit := do
+  if !nodeAvailable then
+    IO.println "SKIP linkedEquationJs nested-math DOM check (node unavailable)"
+    return
+  if !(← hasJsdom) then
+    IO.println "SKIP linkedEquationJs nested-math DOM check (jsdom unavailable)"
+    return
+  let html ← IO.FS.readFile page
+  let rendered ← match ← runLinkedEquationDom html dataTex false with
+    | .ok result => pure result
+    | .error message => throw <| IO.userError message
+  match assertNestedMathDomLink rendered with
+  | .ok () => pure ()
+  | .error message => throw <| IO.userError message
+  let targetRemoved ← match ← runLinkedEquationDom html dataTex true with
+    | .ok result => pure result
+    | .error message => throw <| IO.userError message
+  expectError (assertNestedMathDomLink targetRemoved)
+    "nested embedded-math link does not resolve to expected API target /api/X.html#X"
+  IO.println "PASS linkedEquationJs renders nested math and rewrites its API link"
+
 private def checkSelfDiagnostics : IO Unit := do
   IO.FS.withTempDir fun temporary => do
     let site := temporary / "site"
@@ -642,6 +758,10 @@ private def checkSelfDiagnostics : IO Unit := do
   expectError (targetHrefForPlaceholder outsideEquationTargetHtml "smm-eq-eq-0")
     "no target for linked display equation symbol"
   IO.println "PASS equation target self-check ignores anchors after the equation boundary"
+  expectError
+    (assertNestedMathDomLink { href := some "/Nested/index.html#smm-eq-inline-0", linkCount := 1 })
+    "nested embedded-math link does not resolve to expected API target /api/X.html#X"
+  IO.println "PASS missing nested-math API target fails its DOM-link assertion distinctly"
 
 private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
     (messages : Array LogMessage) : IO Unit := do
@@ -716,6 +836,7 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
       s!"nested embedded math expected 'api/X.html#X', got '{recursiveMathHref}'"
   assertApiHrefTarget site recursiveMathPage recursiveMathHref "X"
   IO.println "PASS nested text-group math renders exactly one t link"
+  checkLinkedEquationDom nodeAvailable recursiveMathPage recursiveMathDataTex
 
   let limitedSource := r##"\operatorname{arg\,min}\limits_{x} f"##
   let (limitedPage, limitedDataTex, limitedContents) ←
