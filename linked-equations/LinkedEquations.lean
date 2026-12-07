@@ -2517,7 +2517,10 @@ private def styledGreekWrappers :=
 #guard equationCheckSucceeds r##"x=\text{for $t>0$}"##
   [("x", testEquationTarget), ("t", testEquationTarget)]
 #guard (tokenize r##"\text{when \textbf{$t>0$}}"##).filter (·.value == "t") |>.size == 1
-#guard texCommandArgumentArity "operatorname*" == 1
+#guard
+  let source := r##"\operatorname*{arg\,min}x"##
+  texArgumentEnd source.toList.toArray "\\operatorname*".length ==
+    "\\operatorname*{arg\\,min}".length
 #guard ["frac", "dfrac", "tfrac"].all fun command =>
   texCommandArgumentArity command == 2
 #guard (normalizeTeX r##"\operatorname*{arg   min}"##).text ==
