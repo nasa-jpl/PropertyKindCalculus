@@ -72,6 +72,17 @@ r = kind K
 API-MATH-MARKER {m}`q`
 KIND-MATH-MARKER {m}`r`
 
+# Wrapped math atom
+%%%
+tag := "render-wrapped-math-atom"
+%%%
+:::symbols
+```
+f = api X
+```
+:::
+WRAPPED-MATH-ATOM-MARKER {m}`\mathop{f}`
+
 # Future equation
 %%%
 tag := "future-equation"
@@ -795,6 +806,19 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
     throw <| IO.userError s!"kind target expected 'api/K.html#K', got '{kindHref}'"
   assertApiHrefTarget site kindPage kindHref "K"
   IO.println "PASS kind resolver URL and target anchor are exact"
+
+  let (wrappedAtomPage, wrappedAtomHtml) ← pageWithMarker site "WRAPPED-MATH-ATOM-MARKER"
+  let some (wrappedAtomDataTex, wrappedAtomContents) :=
+      inlineSpanWithDataTexPrefix wrappedAtomHtml r##"\mathop{"##
+    | throw <| IO.userError "wrapped math atom has no linked data-tex span"
+  let some wrappedAtomHref :=
+      inlineHrefForFirstPlaceholder wrappedAtomContents wrappedAtomDataTex
+    | throw <| IO.userError "wrapped math atom has no anchor inside its math span"
+  unless wrappedAtomHref == "api/X.html#X" do
+    throw <| IO.userError
+      s!"wrapped math atom expected 'api/X.html#X', got '{wrappedAtomHref}'"
+  assertApiHrefTarget site wrappedAtomPage wrappedAtomHref "X"
+  IO.println "PASS braced math-atom wrapper links its original symbol"
 
   let operatorSource := r##"\operatorname{arg\,min}"##
   let (operatorPage, operatorDataTex, operatorContents) ←

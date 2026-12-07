@@ -672,23 +672,25 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
         else if mode == .math && mathAtomCommands.contains command then
           let groupStart := skipTeXWhitespace source commandEnd stop
           if source[groupStart]? == some '{' then
-            output := appendSourceChars source output index commandEnd
-            output := output.push
-              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-            let contentOffset := output.size
-            let child := descendTeXRange source (groupStart + 1) stop .math styles .brace
-            output := output ++ child.mapped
-            tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
-            error? := firstTeXError error? child.error?
-            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
-            containsIdentifier := containsIdentifier || child.containsIdentifier
-            hasOperator := hasOperator || child.hasOperator
-            if child.next < stop && source[child.next]? == some '}' then
-              output := output.push
-                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
-              index := child.next + 1
-            else
-              index := child.next
+            match matchingBraceEnd source groupStart with
+            | some groupEnd =>
+              if groupEnd ≤ stop then
+                let contentOffset := output.size
+                let child := descendTeXRange source (groupStart + 1) (groupEnd - 1)
+                  .math styles .rangeEnd
+                output := output ++ child.mapped
+                tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+                error? := firstTeXError error? child.error?
+                hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+                containsIdentifier := containsIdentifier || child.containsIdentifier
+                hasOperator := hasOperator || child.hasOperator
+                index := groupEnd
+              else
+                output := appendSourceChars source output index commandEnd
+                index := commandEnd
+            | none =>
+              output := appendSourceChars source output index commandEnd
+              index := commandEnd
           else
             output := appendSourceChars source output index commandEnd
             index := commandEnd
@@ -758,7 +760,14 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
           let argumentStop := skipDimensionArgument source argumentStart stop
           let next := max commandEnd argumentStop
           output := appendSourceChars source output index next
-          index := next
+          let spacingStop := skipTeXWhitespace source next stop
+          if spacingStop > next && spacingStop < stop &&
+              isAsciiLetter source[spacingStop]! then
+            output := output.push
+              { value := ' ', sourceStart := next, sourceStop := spacingStop }
+            index := spacingStop
+          else
+            index := next
         else if mode == .math && ["begin", "end"].contains command &&
             source[commandEnd]? == some '{' then
           let groupEnd := (matchingBraceEnd source commandEnd).getD commandEnd
@@ -931,22 +940,8 @@ private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :
 private def normalizedSourceStop (source : NormalizedTeX) (stop : Nat) : Nat :=
   if stop == 0 then 0 else source.sourceStops[stop - 1]?.getD source.sourceLength
 
-private def canonicalizeMathAtomKey (key : String) : String := Id.run do
-  let mut normalized := normalizeTeX key
-  let mut fuel := normalized.chars.size + 1
-  while fuel > 0 do
-    fuel := fuel - 1
-    let chars := normalized.chars
-    if chars[0]? != some '\\' then break
-    let mut commandEnd := 1
-    while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
-      commandEnd := commandEnd + 1
-    let command := charsToString chars 1 commandEnd
-    if !mathAtomCommands.contains command || chars[commandEnd]? != some '{' then break
-    let some wrapperEnd := matchingBraceEnd chars commandEnd | break
-    if wrapperEnd != chars.size then break
-    normalized := normalizeTeX (charsToString chars (commandEnd + 1) (wrapperEnd - 1))
-  return normalized.text
+private def canonicalizeMathAtomKey (key : String) : String :=
+  (normalizeTeX key).text
 
 private def normalizedTeXSlice (source : NormalizedTeX) (start stop : Nat) : NormalizedTeX :=
   let chars := source.chars.extract start stop
@@ -2023,59 +2018,6 @@ private def skipDefinitionIndices (chars : Array Char) (start stop : Nat) : Nat 
     cursor := skipDefinitionSpacing chars cursor
   return cursor
 
-private def skipDefinitionMathAtomOpeners (chars : Array Char) (start stop : Nat) :
-    Option (Nat × Nat × Nat) := Id.run do
-  let mut cursor := skipDefinitionSpacing chars start
-  let mut bodyStop := stop
-  let mut wrappers := 0
-  let mut searching := true
-  while searching && cursor < stop do
-    if chars[cursor]! != '\\' then
-      searching := false
-    else
-      let mut commandEnd := cursor + 1
-      while commandEnd < stop && isAsciiLetter chars[commandEnd]! do
-        commandEnd := commandEnd + 1
-      let command := charsToString chars (cursor + 1) commandEnd
-      if mathAtomCommands.contains command then
-        let groupStart := skipDefinitionSpacing chars commandEnd
-        if chars[groupStart]? != some '{' then return none
-        let some groupEnd := matchingBraceEnd chars groupStart | return none
-        if groupEnd > stop then return none
-        bodyStop := groupEnd - 1
-        cursor := skipDefinitionSpacing chars (groupStart + 1)
-        wrappers := wrappers + 1
-      else
-        searching := false
-  return some (cursor, bodyStop, wrappers)
-
-private def skipDefinitionMathAtomClosers (chars : Array Char) (start stop wrappers : Nat) :
-    Option Nat := Id.run do
-  let mut cursor := skipDefinitionSpacing chars start
-  let mut remaining := wrappers
-  while remaining > 0 do
-    if cursor >= stop || chars[cursor]! != '}' then return none
-    cursor := skipDefinitionSpacing chars (cursor + 1)
-    remaining := remaining - 1
-  return some cursor
-
-private def wrappedDefinitionHeadKeyEnd? (key : String) (chars : Array Char)
-    (headStart headStop stop wrappers : Nat) : Option Nat := Id.run do
-  if wrappers == 0 then return none
-  let bodySource := normalizeTeX (charsToString chars headStart headStop)
-  let some firstToken := (tokenizeNormalized bodySource)[0]? | return none
-  if firstToken.start != 0 then return none
-  let tokenEnd := headStart + normalizedSourceStop bodySource firstToken.stop
-  let bodyEnd := skipDefinitionIndices chars tokenEnd headStop
-  let some afterClosers := skipDefinitionMathAtomClosers chars bodyEnd stop wrappers
-    | return none
-  let headEnd := skipDefinitionIndices chars afterClosers stop
-  let bodyKey := charsToString chars headStart bodyEnd
-  let suffixKey := charsToString chars afterClosers headEnd
-  if canonicalizeMathAtomKey (bodyKey ++ suffixKey) == canonicalizeMathAtomKey key then
-    return some headEnd
-  return none
-
 private def matchingParenEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   if chars[start]? != some '(' then return start
   let mut depth := 0
@@ -2124,16 +2066,9 @@ private def tupleMembers (chars : Array Char) (start stop : Nat) :
 
 private def tupleMemberStartsDefinition (key : String) (chars : Array Char)
     (start stop : Nat) : Bool := Id.run do
-  let some (headStart, headStop, wrappers) := skipDefinitionMathAtomOpeners chars start stop
-    | return false
-  if let some keyEnd := matchSymbolKeyAt? key chars headStart headStop then
-    let indexedEnd := skipDefinitionIndices chars keyEnd headStop
-    let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd stop wrappers
-      | return false
-    let indexedHeadEnd := skipDefinitionIndices chars headEnd stop
-    return skipDefinitionSpacing chars indexedHeadEnd == stop
-  let some headEnd := wrappedDefinitionHeadKeyEnd? key chars headStart headStop stop wrappers
-    | return false
+  let headStart := skipDefinitionSpacing chars start
+  let some keyEnd := matchSymbolKeyAt? key chars headStart stop | return false
+  let headEnd := skipDefinitionIndices chars keyEnd stop
   return skipDefinitionSpacing chars headEnd == stop
 
 private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
@@ -2145,23 +2080,13 @@ private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : N
     if !startsAt chars equalsStart "=" then return false
     return (tupleMembers chars rowStart tupleStop).any fun (start, stop) =>
       tupleMemberStartsDefinition key chars start stop
-  let some (headStart, headStop, wrappers) :=
-      skipDefinitionMathAtomOpeners chars rowStart chars.size
-    | return false
-  if let some keyEnd := matchSymbolKeyAt? key chars headStart headStop then
-    let indexedEnd := skipDefinitionIndices chars keyEnd headStop
-    let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd chars.size wrappers
-      | return false
-    let indexedHeadEnd := skipDefinitionIndices chars headEnd chars.size
-    let equalsStart := skipDefinitionSpacing chars indexedHeadEnd
-    return startsAt chars equalsStart "="
-  let some headEnd := wrappedDefinitionHeadKeyEnd? key chars headStart headStop chars.size wrappers
-    | return false
+  let some keyEnd := matchSymbolKeyAt? key chars rowStart chars.size | return false
+  let headEnd := skipDefinitionIndices chars keyEnd chars.size
   let equalsStart := skipDefinitionSpacing chars headEnd
   return startsAt chars equalsStart "="
 
 private def startsDefinition (key line : String) : Bool := Id.run do
-  let chars := line.toList.toArray
+  let chars := (normalizeTeX line).chars
   let mut rowStarts := #[0]
   let mut environmentDepth := 0
   let mut braceDepth := 0
@@ -2689,6 +2614,8 @@ private def controlWordWhitespaceMatch (source : String) : Bool :=
 #guard equationCheckSucceeds r##"\mathop{f}(x)"##
   [("f", testEquationTarget), ("x", testEquationTarget)]
 #guard canonicalizeMathAtomKey r##"\mathop{f}"## == "f"
+#guard (normalizeTeX r##"\mathop f"##).text == r##"\mathop f"##
+#guard (normalizeTeX r##"\mathop {f}"##).text == "f"
 #guard equationCheckSucceeds r##"f_1"##
   [(r##"\mathop{f_1}"##, testEquationTarget)]
 #guard equationCheckSucceeds r##"\mathop{f_1}"## [("f_1", testEquationTarget)]
@@ -2725,8 +2652,12 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
 #guard !startsDefinition "f" r##"\mathop{f}_1+g=1"##
 #guard startsDefinition "f_i" r##"\mathop{f}_i=1"##
 #guard equationCheckSucceeds r##"\mathop{f}_i=1"##
+  [("f_i", .definition "wrapped indexed head")]
+#guard equationCheckSucceeds r##"\mathop{f}_i=1"##
   [("f", .definition "wrapped base head"), ("i", testEquationTarget)]
 #guard startsDefinition "f_i" r##"(\mathop{f}_i, g)=(1,2)"##
+#guard equationCheckSucceeds r##"\mathop{f}_i + x^{f_i}"##
+  [("f_i", testEquationTarget), ("x", testEquationTarget)]
 #guard !startsDefinition "f_i" r##"\mathop{f}_i+g=1"##
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
   [("f", .definition "operator")]
@@ -2761,6 +2692,14 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
   let tex := r##"x_{\mathbf {1}}"##
   match matchInlineSymbolsE tex [{ key := r##"x_{\mathbf{1}}"##, target := testEquationTarget }] with
   | .ok [range] => range.start == 0 && range.stop == tex.length
+  | _ => false
+#guard
+  let tex := r##"\mathop{f}"##
+  let chars := tex.toList.toArray
+  match matchSymbolsE [tex] [{ key := "f", target := testEquationTarget }] with
+  | .ok [range] =>
+      range.start == 8 && range.stop == 9 && range.stop ≤ chars.size &&
+        charsToString chars range.start range.stop == "f"
   | _ => false
 #guard equationCheckFailsWith r##"x=\boldsymbol{\alpha}"##
   [("x", testEquationTarget), (r##"\alpha"##, testEquationTarget)] "unbound symbol"
