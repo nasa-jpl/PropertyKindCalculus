@@ -153,6 +153,60 @@ private def textAfter (text marker : String) : Option String := do
 private def textBefore (text marker : String) : Option String :=
   (text.splitOn marker).head?
 
+private def replaceText (text marker replacement : String) : String :=
+  String.intercalate replacement (text.splitOn marker)
+
+private def htmlUnescape (text : String) : String :=
+  replaceText
+    (replaceText
+      (replaceText
+        (replaceText
+          (replaceText
+            (replaceText text "&quot;" "\"")
+            "&#39;" "'")
+          "&apos;" "'")
+        "&lt;" "<")
+      "&gt;" ">")
+    "&amp;" "&"
+
+private def attributeValue (tag name : String) : Option String := do
+  let value ← textAfter tag s!"{name}=\""
+  let value ← textBefore value "\""
+  pure (htmlUnescape value)
+
+private def equationDataTexAfterMarker (html marker : String) : Array String := Id.run do
+  let mut rest := (textAfter html marker).getD ""
+  let mut values := #[]
+  let mut searching := true
+  while searching do
+    match textAfter rest "<span class=\"smm-eq-line\"" with
+    | none => searching := false
+    | some afterStart =>
+      match textBefore afterStart ">" with
+      | none => searching := false
+      | some tag =>
+        if let some value := attributeValue tag "data-tex" then
+          values := values.push value
+        match textAfter afterStart "</span>" with
+        | none => searching := false
+        | some afterSpan => rest := afterSpan
+  values
+
+private def hasPrefix (text markerPrefix : String) : Bool :=
+  (text.splitOn markerPrefix).head? == some ""
+
+private def exactLinkedDimensionLine (dataTex spacing : String) : Bool := Id.run do
+  let markerPrefix := spacing ++ " {\\href{#"
+  if !hasPrefix dataTex markerPrefix then return false
+  let some rest := textAfter dataTex markerPrefix | return false
+  let some target := textBefore rest "}{x}}=1" | return false
+  return !target.isEmpty && dataTex == markerPrefix ++ target ++ "}{x}}=1"
+
+private def checkDimensionDataTex (html marker spacing : String) : Except String Unit := do
+  let dataTex := equationDataTexAfterMarker html marker
+  unless dataTex.any (fun value => exactLinkedDimensionLine value spacing) do
+    throw s!"dimension equation data-tex does not contain exact linked line '{spacing} x=1'; got {String.intercalate " | " dataTex.toList}"
+
 private partial def htmlFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
   let mut files := #[]
   for entry in ← dir.readDir do
@@ -282,6 +336,13 @@ private def checkSelfDiagnostics : IO Unit := do
   expectError (hrefForWhereRow missingTargetHtml missingTargetHtml "x" "")
     "no anchor inside the math span"
   IO.println "PASS missing-target self-check reports exact diagnostic"
+  let fallbackOnlySpacingHtml :=
+    "<p>DIMENSION-SPACING-MARKER</p><span class=\"smm-eq-line\" data-tex=\"x=1\">" ++
+    "\\hspace{1em} x=1</span>"
+  expectError
+    (checkDimensionDataTex fallbackOnlySpacingHtml "DIMENSION-SPACING-MARKER" r##"\hspace{1em}"##)
+    r##"dimension equation data-tex does not contain exact linked line '\hspace{1em} x=1'; got x=1"##
+  IO.println "PASS spacing self-check rejects fallback-only TeX"
 
 private def assertFixture (site : System.FilePath) (messages : Array LogMessage) : IO Unit := do
   let errors := messages.filterMap fun message =>
@@ -326,9 +387,13 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
   IO.println s!"PASS forward eq reference targets unique where-list row {href}"
 
   let (_, dimensionHtml) ← pageWithMarker site "DIMENSION-SPACING-MARKER"
+  let dataTex := equationDataTexAfterMarker dimensionHtml "DIMENSION-SPACING-MARKER"
+  unless dataTex.size == 4 do
+    throw <| IO.userError s!"expected 4 equation data-tex lines, got {dataTex.size}"
   for tex in #[r##"\hspace{1em}"##, r##"\kern1em"##, r##"\mkern2mu"##, r##"\hskip1em"##] do
-    unless hasSubstring dimensionHtml tex do
-      throw <| IO.userError s!"rendered dimension equation does not contain '{tex}'"
+    match checkDimensionDataTex dimensionHtml "DIMENSION-SPACING-MARKER" tex with
+    | .ok _ => pure ()
+    | .error message => throw <| IO.userError message
   match whereRowId dimensionHtml "x" with
   | .ok _ => pure ()
   | .error message => throw <| IO.userError s!"dimension equation did not render its x binding: {message}"
