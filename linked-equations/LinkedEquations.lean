@@ -1235,7 +1235,7 @@ private def quantifierSymbolTokenRanges (chars : Array Char) (start stop : Nat) 
     match keyPatternCoversSource keySource fullSource fullTokens
         (start + tokenStart) (start + tokenStop) with
     | .ok _ => pure ()
-    | .error message => panic! "{message}"
+    | .error message => panic! s!"{message}"
     ranges := ranges.push (start + tokenStart, start + tokenStop)
     tokenIndex := tokenIndex + 1
     if tokenIndex ≤ previousTokenIndex then
