@@ -186,17 +186,28 @@ private def isAsciiDigit (c : Char) : Bool :=
 private def mathrmUnitWords : List String :=
   ["m", "cm", "km", "s", "Hz", "MHz", "GHz", "dB", "K", "rad", "deg"]
 
+private def styledSymbolAliases : List (String × String) :=
+  [("textsf", "mathsf"), ("textbf", "mathbf"), ("textit", "mathit"),
+   ("texttt", "mathtt"), ("textrm", "mathrm"), ("textup", "mathrm")]
+
+private def mathStyleCommands : List String :=
+  ["mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathscr",
+   "mathfrak", "mathbb", "boldsymbol", "bm"]
+
 private def styledSymbolCommands : List String :=
-  ["mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathscr", "mathfrak",
-   "mathbb", "boldsymbol", "bm"]
+  mathStyleCommands ++ styledSymbolAliases.map Prod.fst
+
+private def canonicalStyledSymbolCommand (command : String) : String :=
+  match styledSymbolAliases.find? (fun alias => alias.1 == command) with
+  | some (_, canonical) => canonical
+  | none => command
 
 private def textGroupCommands : List String :=
-  ["text", "textrm", "textit", "textbf", "textsf", "texttt", "textnormal", "textup",
-   "textmd", "textsc", "mbox", "operatorname"]
+  ["text", "mbox", "textnormal"]
 
 private def texCommandArgumentArity (command : String) : Nat :=
   if ["frac", "dfrac", "tfrac"].contains command then 2
-  else if command == "operatorname*" then 1
+  else if command == "operatorname" || command == "operatorname*" then 1
   else if accentCommands.contains command || styledSymbolCommands.contains command ||
       textGroupCommands.contains command then 1
   else 0
@@ -360,6 +371,13 @@ private def appendSourceChars (source : Array Char) (output : Array MappedTeXCha
       { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
   return output
 
+private def appendMappedText (output : Array MappedTeXChar) (text : String)
+    (sourceStart sourceStop : Nat) : Array MappedTeXChar := Id.run do
+  let mut output := output
+  for value in text.toList do
+    output := output.push { value, sourceStart, sourceStop }
+  return output
+
 private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
     (insideGroup preserveWhitespace : Bool) : Array MappedTeXChar := Id.run do
   let mut output := #[]
@@ -417,7 +435,7 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
           else
             output := appendSourceChars source output index commandEnd
             index := commandEnd
-        else if textGroupCommands.contains command then
+        else if textGroupCommands.contains command || command == "operatorname" then
           let prefixStop :=
             if command == "operatorname" && source[commandEnd]? == some '*' then commandEnd + 1
             else commandEnd
@@ -441,11 +459,13 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
             index := prefixStop
         else if styledSymbolCommands.contains command then
           let groupStart := skipTeXWhitespace source commandEnd stop
-          let groupPreservesWhitespace := preserveWhitespace || command == "mathrm"
+          let canonicalCommand := canonicalStyledSymbolCommand command
+          let canonicalName := "\\" ++ canonicalCommand
+          let groupPreservesWhitespace := preserveWhitespace || canonicalCommand == "mathrm"
           if source[groupStart]? == some '{' then
             match matchingBraceEnd source groupStart with
             | some groupEnd =>
-              output := appendSourceChars source output index commandEnd
+              output := appendMappedText output canonicalName index commandEnd
               output := output.push
                 { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
               output := output ++ normalizeTeXRange source (groupStart + 1)
@@ -454,10 +474,10 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
                 { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
               index := groupEnd
             | none =>
-              output := appendSourceChars source output index commandEnd
+              output := appendMappedText output canonicalName index commandEnd
               index := commandEnd
           else
-            output := appendSourceChars source output index commandEnd
+            output := appendMappedText output canonicalName index commandEnd
             index := commandEnd
         else
           let groupStart := skipTeXWhitespace source commandEnd stop
@@ -2150,6 +2170,18 @@ private def styledGreekWrappers :=
   [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
 #guard textGroupCommands.all fun command =>
   (normalizeTeX ("\\" ++ command ++ "{in   situ}")).text == "\\" ++ command ++ "{in situ}"
+#guard styledSymbolAliases.all fun alias =>
+  equationCheckSucceeds ("x=\\" ++ alias.1 ++ "{R}")
+    [("x", testEquationTarget), ("\\" ++ alias.2 ++ "{R}", testEquationTarget)]
+#guard (normalizeTeX r##"\textsf{R}"##).text ==
+  (normalizeTeX r##"\mathsf{R}"##).text
+#guard equationCheckFailsWith r##"x=\textsf{R}"## [("x", testEquationTarget)]
+  "unbound symbol"
+#guard equationCheckSucceeds r##"x=3\,\textrm{m/s}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=3\,\textup{m/s}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=\text{for all}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=\mbox{for all}"## [("x", testEquationTarget)]
+#guard equationCheckSucceeds r##"x=\textnormal{for all}"## [("x", testEquationTarget)]
 #guard (styledSymbolCommands ++ accentCommands).all fun command =>
   texCommandArgumentArity command ≥ 1
 #guard textGroupCommands.all fun command => texCommandArgumentArity command ≥ 1
