@@ -2110,7 +2110,8 @@ private def tupleMemberStartsDefinition (key : String) (chars : Array Char)
   let indexedEnd := skipDefinitionIndices chars keyEnd headStop
   let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd stop wrappers
     | return false
-  return skipDefinitionSpacing chars headEnd == stop
+  let indexedHeadEnd := skipDefinitionIndices chars headEnd stop
+  return skipDefinitionSpacing chars indexedHeadEnd == stop
 
 private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
   let rowStart := skipDefinitionHeadSpacing chars rowStart
@@ -2128,7 +2129,8 @@ private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : N
   let indexedEnd := skipDefinitionIndices chars keyEnd headStop
   let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd chars.size wrappers
     | return false
-  let equalsStart := skipDefinitionSpacing chars headEnd
+  let indexedHeadEnd := skipDefinitionIndices chars headEnd chars.size
+  let equalsStart := skipDefinitionSpacing chars indexedHeadEnd
   return startsAt chars equalsStart "="
 
 private def startsDefinition (key line : String) : Bool := Id.run do
@@ -2683,6 +2685,11 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
   [("f", .definition "indexed head"), ("i", testEquationTarget)]
 #guard equationCheckSucceeds r##"\mathop{f_i}=1"## [("f_i", .definition "indexed head")]
 #guard !startsDefinition "f" r##"\mathop{f}+g=1"##
+#guard equationCheckSucceeds r##"\mathop{f}_1=1"## [("f", .definition "indexed head")]
+#guard equationCheckSucceeds r##"\mathop{f}[1]=1"## [("f", .definition "indexed head")]
+#guard equationCheckSucceeds r##"(\mathop{f}_1, g)=(1,2)"##
+  [("f", .definition "indexed tuple head"), ("g", .definition "tuple member")]
+#guard !startsDefinition "f" r##"\mathop{f}_1+g=1"##
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
   [("f", .definition "operator")]
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
