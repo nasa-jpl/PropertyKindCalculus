@@ -33,7 +33,9 @@ The whole contents of `\operatorname{…}`, `\operatorname*{…}`, and `\mathop{
 optional operator symbol. Bind it to a declaration to link it; with no binding it is accepted
 unlinked, and its letters are never separate symbols. Whitespace inside `\text`, `\textrm`,
 `\textit`, `\mbox`, and `\operatorname` groups is collapsed to one retained space, so
-`x_{\text{in situ}}` and `x_{\text{insitu}}` are distinct keys.
+`x_{\text{in situ}}` and `x_{\text{insitu}}` are distinct keys. If a bound optional operator is
+followed by `\limits` or `\nolimits`, its link is wrapped in `\mathop` so the modifier stays on the
+operator; an unbound operator is left unchanged.
 
 Use `bound` only for variables bound by a supported sum, product, min, max, argmin, argmax,
 `\bigcup`, `\bigcap`, `\bigvee`, `\bigwedge`, set builder, `\forall`, or `\exists`; in an operator

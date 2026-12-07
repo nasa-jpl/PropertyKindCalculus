@@ -2136,10 +2136,48 @@ private def wrapMatches (line : String) (lineMatches : Array EquationMatch)
   for matchInfo in lineMatches do
     output := output ++ charsToString chars cursor matchInfo.start
     let symbol := charsToString chars matchInfo.start matchInfo.stop
-    output := output ++ wrap matchInfo symbol
-    cursor := matchInfo.stop
+    let modifierStart := skipTeXWhitespace chars matchInfo.stop chars.size
+    let hasOptionalOperator := (tokenize symbol).any (·.optional)
+    let limited? :=
+      if startsAt chars modifierStart "\\limits" &&
+          !(modifierStart + 7 < chars.size && isAsciiLetter chars[modifierStart + 7]!) then
+        some ("\\limits", modifierStart + 7)
+      else if startsAt chars modifierStart "\\nolimits" &&
+          !(modifierStart + 9 < chars.size && isAsciiLetter chars[modifierStart + 9]!) then
+        some ("\\nolimits", modifierStart + 9)
+      else
+        none
+    if hasOptionalOperator then
+      match limited? with
+      | some (modifier, modifierStop) =>
+        output := output ++ "\\mathop{" ++ wrap matchInfo symbol ++ "}" ++ modifier
+        cursor := modifierStop
+      | none =>
+        output := output ++ wrap matchInfo symbol
+        cursor := matchInfo.stop
+    else
+      output := output ++ wrap matchInfo symbol
+      cursor := matchInfo.stop
   output := output ++ charsToString chars cursor chars.size
   return output
+
+private def wrapInlineForTest (source : String) (bindings : List EquationBinding) :
+    Option String := do
+  let foundRanges ← (matchInlineSymbolsE source bindings).toOption
+  pure <| wrapMatches source foundRanges.toArray fun matchInfo symbol =>
+    "{\\href{#smm-eq-inline-" ++ toString matchInfo.bindingIndex ++ "}{" ++ symbol ++ "}}"
+
+#guard wrapInlineForTest r##"\operatorname{arg\,min}\limits_{x} f"## [
+    { key := r##"\operatorname{arg\,min}"##, target := testEquationTarget },
+    { key := "x", target := testEquationTarget },
+    { key := "f", target := testEquationTarget }] ==
+  some r##"\mathop{{\href{#smm-eq-inline-0}{\operatorname{arg\,min}}}}\limits_{{\href{#smm-eq-inline-1}{x}}} {\href{#smm-eq-inline-2}{f}}"##
+#guard wrapInlineForTest r##"\operatorname{arg\,min}\nolimits_{x}"## [
+    { key := r##"\operatorname{arg\,min}"##, target := testEquationTarget },
+    { key := "x", target := testEquationTarget }] ==
+  some r##"\mathop{{\href{#smm-eq-inline-0}{\operatorname{arg\,min}}}}\nolimits_{{\href{#smm-eq-inline-1}{x}}}"##
+#guard wrapInlineForTest r##"\operatorname{arg\,min}\limits"## [] ==
+  some r##"\operatorname{arg\,min}\limits"##
 
 private def parseEquation (resolver : Resolver) (contents : Array VersoBlock) :
     DocElabM EquationData := do

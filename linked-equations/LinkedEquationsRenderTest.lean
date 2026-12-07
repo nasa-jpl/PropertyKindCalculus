@@ -91,7 +91,32 @@ tag := "operator-symbol"
 \operatorname{arg\,min} = api X
 ```
 :::
-OPERATOR-MATH-MARKER {m}`\operatorname{arg\,min}`
+{m}`\operatorname{arg\,min}`
+
+# Limited operator
+%%%
+tag := "limited-operator"
+%%%
+:::symbols
+```
+\operatorname{arg\,min} = api X
+x = kind K
+f = kind A
+```
+:::
+{m}`\operatorname{arg\,min}\limits_{x} f`
+
+# Unbound limited operator
+%%%
+tag := "unbound-limited-operator"
+%%%
+:::symbols
+```
+x = kind B
+g = kind A
+```
+:::
+{m}`\operatorname{arg\,min}\limits_{x} g`
 
 # Dimension spacing
 %%%
@@ -172,6 +197,17 @@ private def textAfter (text marker : String) : Option String := do
 private def textBefore (text marker : String) : Option String :=
   (text.splitOn marker).head?
 
+private def textBeforeTagEnd (text : String) : Option String := Id.run do
+  let mut insideQuotes := false
+  let mut result := #[]
+  for char in text.toList do
+    if char == '"' then
+      insideQuotes := !insideQuotes
+    else if char == '>' && !insideQuotes then
+      return some (String.ofList result.toList)
+    result := result.push char
+  return none
+
 private def replaceText (text marker replacement : String) : String :=
   String.intercalate replacement (text.splitOn marker)
 
@@ -201,7 +237,7 @@ private def equationDataTexAfterMarker (html marker : String) : Array String := 
     match textAfter rest "<span class=\"smm-eq-line\"" with
     | none => searching := false
     | some afterStart =>
-      match textBefore afterStart ">" with
+      match textBeforeTagEnd afterStart with
       | none => searching := false
       | some tag =>
         if let some value := attributeValue tag "data-tex" then
@@ -242,19 +278,44 @@ private def inlineHref (html symbol : String) : Option String := do
   let afterHref ← textAfter target "href=\""
   textBefore afterHref "\""
 
-private def inlineHrefAfterMarker (html marker : String) : Option String := do
-  let rest ← textAfter html marker
-  let span ← textAfter rest "class=\"smm-m\""
-  let contents ← textAfter span ">"
-  let contents ← textBefore contents "</span>"
-  let target ← textAfter contents "<a class=\"smm-eq-target\""
-  let afterHref ← textAfter target "href=\""
-  textBefore afterHref "\""
+private def inlineSpanWithTexPrefix (html source requiredPrefix : String) :
+    Option (String × String) := Id.run do
+  for rest in (html.splitOn "<span class=\"smm-m\"").drop 1 do
+    let some tag := textBeforeTagEnd rest | continue
+    let some afterTag := textAfter rest s!"{tag}>" | continue
+    let some contents := textBefore afterTag "</span>" | continue
+    let some tex := attributeValue tag "data-tex" | continue
+    let afterSource := String.ofList (contents.toList.drop source.length)
+    if contents.startsWith source &&
+        afterSource.startsWith "<a class=\"smm-eq-target\"" &&
+        tex.startsWith requiredPrefix then
+      return some (tex, contents)
+  return none
+
+private def inlineSpanWithTexPrefixOnSite
+    (site : System.FilePath) (source requiredPrefix : String) :
+    IO (System.FilePath × String × String) := do
+  for path in ← htmlFiles site do
+    let html ← IO.FS.readFile path
+    if let some (tex, contents) := inlineSpanWithTexPrefix html source requiredPrefix then
+      return (path, tex, contents)
+  throw <| IO.userError s!"rendered math span for '{source}' was not found"
+
+private def inlineHrefForFirstPlaceholder (contents dataTex : String) : Option String := do
+  let placeholderTail ← textAfter dataTex "\\href{#smm-eq-inline-"
+  let placeholder ← textBefore placeholderTail "}"
+  let bindingIndex ← (placeholder.splitOn "-").getLast?
+  for rest in (contents.splitOn "<a class=\"smm-eq-target\"").drop 1 do
+    let tag ← textBeforeTagEnd rest
+    if attributeValue tag "data-k" == some bindingIndex then
+      let href ← attributeValue tag "href"
+      return href
+  none
 
 private def elementIds (html : String) : Array String := Id.run do
   let mut ids := #[]
   for element in (html.splitOn "<").drop 1 do
-    let some tag := textBefore element ">"
+    let some tag := textBeforeTagEnd element
       | continue
     let firstChar := tag.toList.head?
     if firstChar == some '/' || firstChar == some '!' || firstChar == some '?' then
@@ -300,13 +361,13 @@ private def whereRows (html : String) : Array (String × String) := Id.run do
     let some contents := textBefore whereList "</ul>"
       | continue
     for row in (contents.splitOn "<li").drop 1 do
-      let some opening := textBefore row ">"
+      let some opening := textBeforeTagEnd row
         | continue
       let some rowId := textAfter opening "id=\""
         | continue
       let some rowId := textBefore rowId "\""
         | continue
-      let some rowContents := textAfter row ">"
+      let some rowContents := textAfter row s!"{opening}>"
         | continue
       let some rowContents := textBefore rowContents "</li>"
         | continue
@@ -332,7 +393,7 @@ private def targetHrefForPlaceholder (html placeholder : String) : Except String
       | continue
     if !hasSubstring contents placeholder then continue
     for element in (contents.splitOn "<a").drop 1 do
-      let some tag := textBefore element ">"
+      let some tag := textBeforeTagEnd element
         | continue
       let some className := attributeValue tag "class"
         | continue
@@ -515,14 +576,54 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
   assertApiHrefTarget site kindPage kindHref "K"
   IO.println "PASS kind resolver URL and target anchor are exact"
 
-  let (operatorPage, operatorHtml) ← pageWithMarker site "OPERATOR-MATH-MARKER"
-  let some operatorHref := inlineHrefAfterMarker operatorHtml "OPERATOR-MATH-MARKER"
+  let operatorSource := r##"\operatorname{arg\,min}"##
+  let (operatorPage, operatorDataTex, operatorContents) ←
+    inlineSpanWithTexPrefixOnSite site operatorSource ""
+  let some operatorHref :=
+      inlineHrefForFirstPlaceholder operatorContents operatorDataTex
     | throw <| IO.userError "bound operator has no anchor inside the math span"
   unless operatorHref == "api/X.html#X" do
     throw <| IO.userError
       s!"operator target expected 'api/X.html#X', got '{operatorHref}'"
   assertApiHrefTarget site operatorPage operatorHref "X"
   IO.println "PASS bound operator symbol links to the exact API target"
+
+  let limitedSource := r##"\operatorname{arg\,min}\limits_{x} f"##
+  let (limitedPage, limitedDataTex, limitedContents) ←
+    inlineSpanWithTexPrefixOnSite site limitedSource "\\mathop{"
+  unless hasSubstring limitedDataTex "}}}}\\limits_" do
+    throw <| IO.userError
+      "bound limited operator does not keep limits attached to its linked mathop atom"
+  let some limitedHref := inlineHrefForFirstPlaceholder limitedContents limitedDataTex
+    | throw <| IO.userError "limited bound operator has no anchor inside the math span"
+  unless limitedHref == "api/X.html#X" do
+    throw <| IO.userError
+      s!"limited operator target expected 'api/X.html#X', got '{limitedHref}' in data-tex '{limitedDataTex}'"
+  assertApiHrefTarget site limitedPage limitedHref "X"
+  let nodeAvailable ←
+    try
+      let result ← IO.Process.output { cmd := "node", args := #["--version"] }
+      pure (result.exitCode == 0)
+    catch _ =>
+      pure false
+  if nodeAvailable then
+    let limitedMath := r##"\mathop{\operatorname{arg\,min}}\limits_{x} f"##
+    if let some failure ← Informal.MathLint.lint? { mode := .inline, source := limitedMath } then
+      throw <| IO.userError
+        s!"bound limited operator failed KaTeX lint: {failure.reason}\n{limitedMath}"
+    IO.println "PASS bound limited operator passes KaTeX lint and links to its API target"
+  else
+    IO.println "SKIP bound limited operator KaTeX check (node unavailable)"
+
+  let unboundSource := r##"\operatorname{arg\,min}\limits_{x} g"##
+  let (_, unboundLimitedDataTex, _) ←
+    inlineSpanWithTexPrefixOnSite site unboundSource r##"\operatorname{arg\,min}"##
+  let some unboundOperator := textBefore unboundLimitedDataTex "\\limits"
+    | throw <| IO.userError "unbound limited operator lost its limits modifier"
+  unless unboundOperator == r##"\operatorname{arg\,min}"## do
+    throw <| IO.userError
+      s!"unbound limited operator was rewritten: '{unboundOperator}'"
+  IO.println "PASS unbound limited operator keeps its original spelling"
 
   let (forwardPage, forwardHtml) ← pageWithMarker site "FORWARD-MATH-MARKER"
   let (targetPage, targetHtml) ← pageWithMarker site "FUTURE-EQUATION-TARGET-MARKER"
