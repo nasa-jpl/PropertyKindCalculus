@@ -198,6 +198,9 @@ private def mathStyleCommands : List String :=
   ["mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathscr",
    "mathfrak", "mathbb", "boldsymbol", "bm"]
 
+private def mathAtomCommands : List String :=
+  ["mathop", "mathbin", "mathrel", "mathord", "mathopen", "mathclose", "mathpunct"]
+
 private def styledSymbolCommands : List String :=
   mathStyleCommands
 
@@ -659,30 +662,29 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
           else
             output := appendSourceChars source output index commandEnd
             index := commandEnd
-        else if mode == .math && command == "mathop" &&
-            source[commandEnd]? == some '{' then
-          let groupOutputStart := output.size
-          output := appendSourceChars source output index commandEnd
-          output := output.push
-            { value := '{', sourceStart := commandEnd, sourceStop := commandEnd + 1 }
-          let child := descendTeXRange source (commandEnd + 1) stop .math styles .brace
-          output := output ++ child.mapped
-          error? := firstTeXError error? child.error?
-          hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
-          containsIdentifier := containsIdentifier || child.containsIdentifier
-          hasOperator := hasOperator || child.hasOperator
-          if child.next < stop && source[child.next]? == some '}' then
+        else if mode == .math && mathAtomCommands.contains command then
+          let groupStart := skipTeXWhitespace source commandEnd stop
+          if source[groupStart]? == some '{' then
+            output := appendSourceChars source output index commandEnd
             output := output.push
-              { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
-            index := child.next + 1
+              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+            let contentOffset := output.size
+            let child := descendTeXRange source (groupStart + 1) stop .math styles .brace
+            output := output ++ child.mapped
+            tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+            error? := firstTeXError error? child.error?
+            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            hasOperator := hasOperator || child.hasOperator
+            if child.next < stop && source[child.next]? == some '}' then
+              output := output.push
+                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+              index := child.next + 1
+            else
+              index := child.next
           else
-            index := child.next
-          if child.tokens.any fun token => !token.optional then
-            tokens := tokens.push
-              { value := mappedTeXText output groupOutputStart output.size
-                start := groupOutputStart
-                stop := output.size
-                optional := true }
+            output := appendSourceChars source output index commandEnd
+            index := commandEnd
         else if mode == .math && accentCommands.contains command then
           let argumentStart := skipTeXWhitespace source commandEnd stop
           let accentOutputStart := output.size
@@ -2575,8 +2577,15 @@ private def styledGreekWrappers :=
   [(r##"\operatorname*{argmin}"##, testEquationTarget), ("f", testEquationTarget)]
 #guard equationCheckSucceeds r##"\operatorname*{argmin} f"## [("f", testEquationTarget)]
 #guard equationCheckSucceeds r##"\mathop{\mathrm{argmin}} f"##
-  [(r##"\mathop{\mathrm{argmin}}"##, testEquationTarget), ("f", testEquationTarget)]
-#guard equationCheckSucceeds r##"\mathop{\mathrm{argmin}} f"## [("f", testEquationTarget)]
+  [(r##"\mathrm{argmin}"##, testEquationTarget), ("f", testEquationTarget)]
+#guard equationCheckFailsWith r##"\mathop{f}(x)"## [("x", testEquationTarget)]
+  "unbound symbol 'f'"
+#guard equationCheckSucceeds r##"\mathop{f}(x)"##
+  [("f", testEquationTarget), ("x", testEquationTarget)]
+#guard equationCheckFailsWith r##"\mathop{\mathrm{argmin}} f"##
+  [("f", testEquationTarget)] "unbound symbol"
+#guard equationCheckSucceeds r##"\mathop{\mathrm{argmin}} f"##
+  [(r##"\mathrm{argmin}"##, testEquationTarget), ("f", testEquationTarget)]
 #guard equationCheckFailsWith r##"\operatorname{argmin}"##
   [("a", testEquationTarget)] "binding 'a' matches no symbol"
 #guard
@@ -2845,7 +2854,8 @@ private def otherBinderOperators :=
 #guard equationCheckSucceeds r##"\operatorname*{argmin}_x f"##
   [("x", .bound "operator index"), ("f", testEquationTarget)]
 #guard equationCheckSucceeds r##"\mathop{\mathrm{argmin}}_x f"##
-  [("x", .bound "operator index"), ("f", testEquationTarget)]
+  [(r##"\mathrm{argmin}"##, testEquationTarget), ("x", .bound "operator index"),
+    ("f", testEquationTarget)]
 
 private def decoratedSetBuilder := r##"A=\{x_i \in S : x_i > 0\}"##
 
