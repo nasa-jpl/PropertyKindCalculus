@@ -229,23 +229,25 @@ private def attributeValue (tag name : String) : Option String := do
   let value ← textBefore value "\""
   pure (htmlUnescape value)
 
-private def equationDataTexAfterMarker (html marker : String) : Array String := Id.run do
-  let mut rest := (textAfter html marker).getD ""
+private def spanDataTexValues (html marker : String) : Array String := Id.run do
+  let mut rest := html
   let mut values := #[]
   let mut searching := true
   while searching do
-    match textAfter rest "<span class=\"smm-eq-line\"" with
+    match textAfter rest marker with
     | none => searching := false
     | some afterStart =>
       match textBeforeTagEnd afterStart with
       | none => searching := false
       | some tag =>
-        if let some value := attributeValue tag "data-tex" then
-          values := values.push value
+        values := values.push <| (attributeValue tag "data-tex").getD ""
         match textAfter afterStart "</span>" with
         | none => searching := false
         | some afterSpan => rest := afterSpan
   values
+
+private def equationDataTexAfterMarker (html marker : String) : Array String := Id.run do
+  spanDataTexValues ((textAfter html marker).getD "") "<span class=\"smm-eq-line\""
 
 private def hasPrefix (text markerPrefix : String) : Bool :=
   (text.splitOn markerPrefix).head? == some ""
@@ -462,13 +464,48 @@ private def expectError (result : Except String α) (expected : String) : IO Uni
   | .ok _ =>
     throw <| IO.userError s!"expected '{expected}', but the check accepted the link"
 
-private def checkUnsupportedDimensionLint : IO Unit := do
-  let nodeAvailable ←
-    try
-      let result ← IO.Process.output { cmd := "node", args := #["--version"] }
-      pure (result.exitCode == 0)
-    catch _ =>
-      pure false
+private def hasNode : IO Bool := do
+  try
+    let result ← IO.Process.output { cmd := "node", args := #["--version"] }
+    pure (result.exitCode == 0)
+  catch _ =>
+    pure false
+
+private def lintGeneratedTex (inline : Bool) (source : String) : IO (Option String) := do
+  let element := if inline then "inline math span" else "equation line"
+  if inline then
+    if let some failure ← Informal.MathLint.lint? { mode := .inline, source } then
+      return some s!"generated {element} data-tex failed KaTeX lint: {failure.reason}\n{source}"
+  else
+    if let some failure ← Informal.MathLint.lint? { mode := .display, source } then
+      return some s!"generated {element} data-tex failed KaTeX lint: {failure.reason}\n{source}"
+  return none
+
+private def lintRenderedMathHtml (html : String) : IO (Except String Nat) := do
+  let mut count := 0
+  for tex in spanDataTexValues html "<span class=\"smm-eq-line\"" do
+    if tex.isEmpty then return .error "generated equation line is missing data-tex"
+    if let some failure ← lintGeneratedTex false tex then return .error failure
+    count := count + 1
+  for tex in spanDataTexValues html "<span class=\"smm-m\"" do
+    if tex.isEmpty then return .error "generated inline math span is missing data-tex"
+    if let some failure ← lintGeneratedTex true tex then return .error failure
+    count := count + 1
+  return .ok count
+
+private def lintRenderedSite (nodeAvailable : Bool) (site : System.FilePath) : IO Unit := do
+  if !nodeAvailable then
+    IO.println "SKIP generated equation and inline data-tex KaTeX lint (node unavailable)"
+    return
+  let mut count := 0
+  for path in ← htmlFiles site do
+    let html ← IO.FS.readFile path
+    match ← lintRenderedMathHtml html with
+    | .ok checked => count := count + checked
+    | .error message => throw <| IO.userError s!"{path}: {message}"
+  IO.println s!"PASS KaTeX lint on {count} generated equation lines and inline spans"
+
+private def checkUnsupportedDimensionLint (nodeAvailable : Bool) : IO Unit := do
   if !nodeAvailable then
     IO.println "SKIP KaTeX unsupported-dimension checks (node unavailable)"
     return
@@ -480,6 +517,26 @@ private def checkUnsupportedDimensionLint : IO Unit := do
       throw <| IO.userError
         s!"expected a KaTeX undefined-control-sequence error for '{tex}', got '{failure.reason}'"
     IO.println s!"PASS KaTeX rejects unsupported spacing in '{tex}'"
+
+private def checkGeneratedLintSelfCheck (nodeAvailable : Bool) : IO Unit := do
+  if !nodeAvailable then
+    IO.println "SKIP generated data-tex broken-wrapper self-check (node unavailable)"
+    return
+  let brokenDataTex := r##"\href{#broken&amp;target}{x"##
+  let brokenHtml :=
+    "<span class=\"smm-eq-line\" data-tex=\"" ++ brokenDataTex ++ "\">x</span>"
+  let extracted := spanDataTexValues brokenHtml "<span class=\"smm-eq-line\""
+  unless extracted == #[r##"\href{#broken&target}{x"##] do
+    throw <| IO.userError
+      s!"generated data-tex extraction did not unescape the link wrapper: {extracted}"
+  match ← lintRenderedMathHtml brokenHtml with
+  | .error message =>
+    unless message.startsWith "generated equation line data-tex failed KaTeX lint:" &&
+        hasSubstring message r##"\href{#broken&target}{x"## do
+      throw <| IO.userError s!"broken generated wrapper had the wrong lint diagnostic: {message}"
+  | .ok _ =>
+    throw <| IO.userError "expected a broken generated data-tex wrapper to fail KaTeX lint"
+  IO.println "PASS generated data-tex wrapper lint self-check reports the distinct failure"
 
 private def checkSelfDiagnostics : IO Unit := do
   IO.FS.withTempDir fun temporary => do
@@ -544,7 +601,8 @@ private def checkSelfDiagnostics : IO Unit := do
     "no target for linked display equation symbol"
   IO.println "PASS equation target self-check ignores anchors after the equation boundary"
 
-private def assertFixture (site : System.FilePath) (messages : Array LogMessage) : IO Unit := do
+private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
+    (messages : Array LogMessage) : IO Unit := do
   let errors := messages.filterMap fun message =>
     match message.severity with
     | .error => some message.text
@@ -600,20 +658,6 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
     throw <| IO.userError
       s!"limited operator target expected 'api/X.html#X', got '{limitedHref}' in data-tex '{limitedDataTex}'"
   assertApiHrefTarget site limitedPage limitedHref "X"
-  let nodeAvailable ←
-    try
-      let result ← IO.Process.output { cmd := "node", args := #["--version"] }
-      pure (result.exitCode == 0)
-    catch _ =>
-      pure false
-  if nodeAvailable then
-    let limitedMath := r##"\mathop{\operatorname{arg\,min}}\limits_{x} f"##
-    if let some failure ← Informal.MathLint.lint? { mode := .inline, source := limitedMath } then
-      throw <| IO.userError
-        s!"bound limited operator failed KaTeX lint: {failure.reason}\n{limitedMath}"
-    IO.println "PASS bound limited operator passes KaTeX lint and links to its API target"
-  else
-    IO.println "SKIP bound limited operator KaTeX check (node unavailable)"
 
   let unboundSource := r##"\operatorname{arg\,min}\limits_{x} g"##
   let (_, unboundLimitedDataTex, _) ←
@@ -647,8 +691,11 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
     | .ok _ => pure ()
     | .error message => throw <| IO.userError message
   IO.println "PASS supported dimension spacing links to the unique x definition row"
+  lintRenderedSite nodeAvailable site
 
 def main : IO Unit := do
   checkSelfDiagnostics
-  checkUnsupportedDimensionLint
-  renderMultiDocument linkedEquationRenderFixture.toPart assertFixture
+  let nodeAvailable ← hasNode
+  checkUnsupportedDimensionLint nodeAvailable
+  checkGeneratedLintSelfCheck nodeAvailable
+  renderMultiDocument linkedEquationRenderFixture.toPart (assertFixture nodeAvailable)
