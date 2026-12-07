@@ -72,6 +72,28 @@ r = kind K
 API-MATH-MARKER {m}`q`
 KIND-MATH-MARKER {m}`r`
 
+# Wrapped math atom
+%%%
+tag := "render-wrapped-math-atom"
+%%%
+:::symbols
+```
+f = api X
+```
+:::
+WRAPPED-MATH-ATOM-MARKER {m}`\mathop{f}`
+
+# Wrapped indexed math atom
+%%%
+tag := "render-wrapped-indexed-math-atom"
+%%%
+:::symbols
+```
+f_i = api X
+```
+:::
+WRAPPED-INDEXED-MATH-ATOM-MARKER {m}`\mathop{f}_i`
+
 # Future equation
 %%%
 tag := "future-equation"
@@ -609,6 +631,9 @@ global.document = dom.window.document;
 const katexModule = { exports: {} };
 Function("module", "exports", payload.katexSource)(katexModule, katexModule.exports);
 dom.window.katex = katexModule.exports.default ?? katexModule.exports;
+if (!dom.window.katex || typeof dom.window.katex.render !== "function") {
+  throw new Error("KaTeX renderer is unavailable");
+}
 const scripts = Array.from(dom.window.document.scripts).map(script => script.textContent);
 const script = scripts.find(source =>
   source.includes('document.querySelectorAll(".smm-eq-line, .smm-eq-symbol, .smm-m")')
@@ -622,7 +647,7 @@ if (payload.removeTarget) {
 }
 dom.window.eval(script);
 dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
-const links = Array.from(math.querySelectorAll("a[href]"));
+const links = Array.from(math.querySelectorAll("a[href]:not(.smm-eq-target)"));
 const href = links.length === 1
   ? (() => {
       const target = new URL(links[0].getAttribute("href"), dom.window.document.URL);
@@ -680,6 +705,8 @@ private def checkLinkedEquationDom (nodeAvailable : Bool) (page : System.FilePat
     IO.println "SKIP linkedEquationJs nested-math DOM check (node unavailable)"
     return
   if !(← hasJsdom) then
+    if (← IO.getEnv "CI").isSome then
+      throw <| IO.userError "CI requires jsdom for linkedEquationJs nested-math DOM check"
     IO.println "SKIP linkedEquationJs nested-math DOM check (jsdom unavailable)"
     return
   let html ← IO.FS.readFile page
@@ -796,6 +823,38 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
   assertApiHrefTarget site kindPage kindHref "K"
   IO.println "PASS kind resolver URL and target anchor are exact"
 
+  let (wrappedAtomPage, wrappedAtomHtml) ← pageWithMarker site "WRAPPED-MATH-ATOM-MARKER"
+  let some (wrappedAtomDataTex, wrappedAtomContents) :=
+      inlineSpanWithDataTexPrefix wrappedAtomHtml r##"\mathop{"##
+    | throw <| IO.userError "wrapped math atom has no linked data-tex span"
+  let some wrappedAtomHref :=
+      inlineHrefForFirstPlaceholder wrappedAtomContents wrappedAtomDataTex
+    | throw <| IO.userError "wrapped math atom has no anchor inside its math span"
+  unless wrappedAtomHref == "api/X.html#X" do
+    throw <| IO.userError
+      s!"wrapped math atom expected 'api/X.html#X', got '{wrappedAtomHref}'"
+  assertApiHrefTarget site wrappedAtomPage wrappedAtomHref "X"
+  IO.println "PASS braced math-atom wrapper links its original symbol"
+
+  let (wrappedIndexedPage, wrappedIndexedHtml) ←
+    pageWithMarker site "WRAPPED-INDEXED-MATH-ATOM-MARKER"
+  let some (wrappedIndexedDataTex, wrappedIndexedContents) :=
+      inlineSpanWithDataTexPrefix wrappedIndexedHtml r##"{\href{#smm-eq-inline-"##
+    | throw <| IO.userError "wrapped indexed math atom has no linked data-tex span"
+  let some wrappedIndexedSuffix := textAfter wrappedIndexedDataTex r##"\mathop{f}"##
+    | throw <| IO.userError "wrapped indexed data-tex has no \\mathop{f} base"
+  unless wrappedIndexedSuffix.startsWith "_i" do
+    throw <| IO.userError
+      s!"wrapped indexed data-tex expected the subscript outside the operator, got '{wrappedIndexedDataTex}'"
+  let some wrappedIndexedHref :=
+      inlineHrefForFirstPlaceholder wrappedIndexedContents wrappedIndexedDataTex
+    | throw <| IO.userError "wrapped indexed math atom has no anchor inside its math span"
+  unless wrappedIndexedHref == "api/X.html#X" do
+    throw <| IO.userError
+      s!"wrapped indexed math atom expected 'api/X.html#X', got '{wrappedIndexedHref}'"
+  assertApiHrefTarget site wrappedIndexedPage wrappedIndexedHref "X"
+  IO.println "PASS indexed math-atom wrapper keeps its subscript outside the operator"
+
   let operatorSource := r##"\operatorname{arg\,min}"##
   let (operatorPage, operatorDataTex, operatorContents) ←
     inlineSpanWithTexPrefixOnSite site operatorSource ""
@@ -888,6 +947,8 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
 def main : IO Unit := do
   checkSelfDiagnostics
   let nodeAvailable ← hasNode
+  if !nodeAvailable && (← IO.getEnv "CI").isSome then
+    throw <| IO.userError "CI requires Node.js for KaTeX and linked-equation render checks"
   checkUnsupportedDimensionLint nodeAvailable
   checkGeneratedLintSelfCheck nodeAvailable
   renderMultiDocument linkedEquationRenderFixture.toPart (assertFixture nodeAvailable)

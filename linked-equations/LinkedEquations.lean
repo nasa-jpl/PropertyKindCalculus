@@ -64,6 +64,11 @@ structure EquationMatch where
   bindingIndex : Nat
 deriving Inhabited, ToJson, FromJson, BEq
 
+private structure EquationMatchSourceRange where
+  matchInfo : EquationMatch
+  sourceStart : Nat
+  sourceStop : Nat
+
 structure EquationData where
   equationKey : String
   sectionTag? : Option String := none
@@ -280,12 +285,15 @@ private def matchingBraceEnd (chars : Array Char) (braceStart : Nat) : Option Na
   let mut depth := 0
   let mut i := braceStart
   while i < chars.size do
-    if chars[i]! == '{' then
-      depth := depth + 1
-    else if chars[i]! == '}' then
-      depth := depth - 1
-      if depth == 0 then return some (i + 1)
-    i := i + 1
+    if chars[i]! == '\\' then
+      i := i + 2
+    else
+      if chars[i]! == '{' then
+        depth := depth + 1
+      else if chars[i]! == '}' then
+        depth := depth - 1
+        if depth == 0 then return some (i + 1)
+      i := i + 1
   return none
 
 private def isTeXWhitespace (char : Char) : Bool :=
@@ -305,7 +313,7 @@ private def dimensionSpacingCommands := dimensionCommands.map ("\\" ++ ·)
 private def spacingCommands :=
   ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "\\ ", "~"] ++ dimensionSpacingCommands
 
-private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+private def dimensionArgumentCoreEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let argumentStart := skipTeXWhitespace chars start stop
   if argumentStart >= stop then return argumentStart
   if chars[argumentStart]! == '{' then
@@ -330,6 +338,13 @@ private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat 
       cursor := cursor + 1
     return cursor
   return argumentStart + 1
+
+private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let argumentStart := skipTeXWhitespace chars start stop
+  let coreStop := dimensionArgumentCoreEnd chars start stop
+  if argumentStart < stop && chars[argumentStart]! != '{' then
+    return skipTeXWhitespace chars coreStop stop
+  return coreStop
 
 private def skipSpacingCommand? (chars : Array Char) (start stop : Nat) : Option Nat :=
   Id.run do
@@ -440,6 +455,15 @@ private def mathOperatorCommands : List String :=
    "mapsto", "perp", "parallel", "approx", "sim", "equiv", "neq", "ne",
    "land", "lor", "sum", "prod", "int", "min", "max", "argmin", "argmax"]
 
+private def mappedEndsWithControlWord (mapped : Array MappedTeXChar) : Bool := Id.run do
+  let mut start := mapped.size
+  while start > 0 && isAsciiLetter mapped[start - 1]!.value do
+    start := start - 1
+  let mut slashStart := start
+  while slashStart > 0 && mapped[slashStart - 1]!.value == '\\' do
+    slashStart := slashStart - 1
+  return (start - slashStart) % 2 == 1
+
 private partial def descendTeXRange (source : Array Char) (start stop : Nat)
     (mode : TeXMode) (styles : List String) (stopAt : TeXStop) : TeXDescent := Id.run do
   let mut output := #[]
@@ -527,7 +551,7 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
       if wordStart > start && source[wordStart - 1]! == '\\' &&
           next < stop && isAsciiLetter source[next]! then
         output := output.push
-          { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
+          { value := ' ', sourceStart := index, sourceStop := next }
       index := next
     else if source[index]! == '{' then
       let groupStart := index
@@ -669,23 +693,37 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
         else if mode == .math && mathAtomCommands.contains command then
           let groupStart := skipTeXWhitespace source commandEnd stop
           if source[groupStart]? == some '{' then
-            output := appendSourceChars source output index commandEnd
-            output := output.push
-              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-            let contentOffset := output.size
-            let child := descendTeXRange source (groupStart + 1) stop .math styles .brace
-            output := output ++ child.mapped
-            tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
-            error? := firstTeXError error? child.error?
-            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
-            containsIdentifier := containsIdentifier || child.containsIdentifier
-            hasOperator := hasOperator || child.hasOperator
-            if child.next < stop && source[child.next]? == some '}' then
-              output := output.push
-                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
-              index := child.next + 1
-            else
-              index := child.next
+            match matchingBraceEnd source groupStart with
+            | some groupEnd =>
+              if groupEnd ≤ stop then
+                let child := descendTeXRange source (groupStart + 1) (groupEnd - 1)
+                  .math styles .rangeEnd
+                if mappedEndsWithControlWord output &&
+                    (child.mapped[0]?.any fun char => isAsciiLetter char.value) then
+                  let bodyStart := groupStart + 1
+                  output := output.push
+                    { value := ' ', sourceStart := bodyStart, sourceStop := bodyStart }
+                let contentOffset := output.size
+                output := output ++ child.mapped
+                tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+                error? := firstTeXError error? child.error?
+                hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+                containsIdentifier := containsIdentifier || child.containsIdentifier
+                hasOperator := hasOperator || child.hasOperator
+                let following := skipTeXWhitespace source groupEnd stop
+                if mappedEndsWithControlWord child.mapped &&
+                    following < stop && isAsciiLetter source[following]! then
+                  output := output.push
+                    { value := ' ', sourceStart := groupEnd, sourceStop := following }
+                  index := following
+                else
+                  index := groupEnd
+              else
+                output := appendSourceChars source output index commandEnd
+                index := commandEnd
+            | none =>
+              output := appendSourceChars source output index commandEnd
+              index := commandEnd
           else
             output := appendSourceChars source output index commandEnd
             index := commandEnd
@@ -752,10 +790,17 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
           let argumentStart :=
             if command == "hspace" && source[commandEnd]? == some '*' then commandEnd + 1
             else commandEnd
+          let argumentCoreStart := skipTeXWhitespace source argumentStart stop
+          let argumentCoreStop := dimensionArgumentCoreEnd source argumentStart stop
           let argumentStop := skipDimensionArgument source argumentStart stop
-          let next := max commandEnd argumentStop
-          output := appendSourceChars source output index next
-          index := next
+          output := appendSourceChars source output index commandEnd
+          output := appendSourceChars source output commandEnd argumentStart
+          output := appendSourceChars source output argumentCoreStart argumentCoreStop
+          if argumentStop > argumentCoreStop && argumentStop < stop &&
+              isAsciiLetter source[argumentStop]! then
+            output := output.push
+              { value := ' ', sourceStart := argumentCoreStop, sourceStop := argumentStop }
+          index := max commandEnd argumentStop
         else if mode == .math && ["begin", "end"].contains command &&
             source[commandEnd]? == some '{' then
           let groupEnd := (matchingBraceEnd source commandEnd).getD commandEnd
@@ -928,6 +973,67 @@ private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :
 private def normalizedSourceStop (source : NormalizedTeX) (stop : Nat) : Nat :=
   if stop == 0 then 0 else source.sourceStops[stop - 1]?.getD source.sourceLength
 
+private structure MathAtomWrapperSpan where
+  start : Nat
+  groupStart : Nat
+  groupStop : Nat
+
+private def mathAtomWrapperSpans (chars : Array Char) : Array MathAtomWrapperSpan := Id.run do
+  let mut spans := #[]
+  let mut index := 0
+  while index < chars.size do
+    if chars[index]! == '\\' then
+      let mut commandEnd := index + 1
+      while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
+        commandEnd := commandEnd + 1
+      if commandEnd > index + 1 then
+        let command := charsToString chars (index + 1) commandEnd
+        if mathAtomCommands.contains command then
+          let groupStart := skipTeXWhitespace chars commandEnd chars.size
+          if chars[groupStart]? == some '{' then
+            if let some groupStop := matchingBraceEnd chars groupStart then
+              spans := spans.push { start := index, groupStart, groupStop }
+        index := commandEnd
+      else
+        index := min chars.size (index + 2)
+    else
+      index := index + 1
+  return spans
+
+private def partiallyIntersectsMathAtomWrapper (start stop : Nat)
+    (wrapper : MathAtomWrapperSpan) : Bool :=
+  (start < wrapper.start && wrapper.start < stop && stop < wrapper.groupStop) ||
+    (wrapper.start < start && start < wrapper.groupStop && wrapper.groupStop < stop)
+
+private def hasExternalIndexAfterWrapper (chars : Array Char) (sourceStop : Nat)
+    (wrapper : MathAtomWrapperSpan) : Bool := Id.run do
+  let indexStart := skipTeXWhitespace chars wrapper.groupStop sourceStop
+  if indexStart >= sourceStop then
+    return false
+  return chars[indexStart]! == '_' || chars[indexStart]! == '^' || chars[indexStart]! == '['
+
+private def widenMathAtomSourceRange (wrappers : Array MathAtomWrapperSpan)
+    (start stop : Nat) :
+    Nat × Nat := Id.run do
+  let mut widenedStart := start
+  let mut widenedStop := stop
+  let mut changed := true
+  while changed do
+    changed := false
+    for wrapper in wrappers do
+      if wrapper.groupStart < widenedStart && widenedStart < wrapper.groupStop &&
+          wrapper.groupStop ≤ widenedStop then
+        widenedStart := wrapper.start
+        changed := true
+      if widenedStart ≤ wrapper.groupStart && wrapper.groupStart < widenedStop &&
+          widenedStop < wrapper.groupStop then
+        widenedStop := wrapper.groupStop
+        changed := true
+  return (widenedStart, widenedStop)
+
+private def canonicalizeMathAtomKey (key : String) : String :=
+  (normalizeTeX key).text
+
 private def normalizedTeXSlice (source : NormalizedTeX) (start stop : Nat) : NormalizedTeX :=
   let chars := source.chars.extract start stop
   {
@@ -957,11 +1063,11 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
 
 private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBinding) :
     Array ScopeBinding := Id.run do
-  let binding := { binding with key := (normalizeTeX binding.key).text }
+  let binding := { binding with key := canonicalizeMathAtomKey binding.key }
   let mut visible := visible
   let mut existing? := none
   for index in [:visible.size] do
-    if (normalizeTeX visible[index]!.key).text == binding.key then
+    if canonicalizeMathAtomKey visible[index]!.key == binding.key then
       existing? := some index
   if let some index := existing? then
     visible := visible.set! index binding
@@ -970,6 +1076,7 @@ private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBin
   return visible
 
 private def keyPatternE (key : String) : Except String KeyPattern := do
+  let key := canonicalizeMathAtomKey key
   let normalized := normalizeTeX key
   if let some error := normalized.error? then
     throw error
@@ -1024,7 +1131,7 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
   let mut normalizedKeys := #[]
   for binding in bindings do
     patterns := patterns.push (← keyPatternE binding.key)
-    normalizedKeys := normalizedKeys.push (normalizeTeX binding.key).text
+    normalizedKeys := normalizedKeys.push (canonicalizeMathAtomKey binding.key)
   let mut counts := Array.replicate bindings.length 0
   let mut ranges := #[]
   for lineIndex in [:lines.length] do
@@ -1033,8 +1140,11 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
     if let some error := source.error? then
       throw error
     let chars := source.chars
+    let originalChars := line.toList.toArray
+    let wrapperSpans := mathAtomWrapperSpans originalChars
     let tokens := tokenizeNormalized source
     let mut index := 0
+    let mut lineRanges : Array EquationMatchSourceRange := #[]
     while index < tokens.size do
       let mut best : Option Nat := none
       for bindingIndex in [:patterns.size] do
@@ -1066,14 +1176,50 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
         if keyEndsInDigit && nextIsDigit then
           let originalStart := normalizedSourceStart source tokens[index]!.start
           let originalStop := normalizedSourceStop source stop
-          let originalChars := line.toList.toArray
           let context := charsToString originalChars originalStart
             (min originalChars.size (originalStop + 1))
           throw (s!"equation: binding '{key}' is followed by a digit in '{context}'; brace a multi-digit subscript, e.g. " ++ "x_{10}")
-        let originalStart := normalizedSourceStart source tokens[index]!.start
-        let originalStop := normalizedSourceStop source stop
-        ranges := ranges.push
+        let mappedStart := normalizedSourceStart source tokens[index]!.start
+        let mappedStop := normalizedSourceStop source stop
+        let (originalStart, originalStop) :=
+          if wrapperSpans.isEmpty then
+            (mappedStart, mappedStop)
+          else
+            widenMathAtomSourceRange wrapperSpans mappedStart mappedStop
+        if let some overlapping := lineRanges.find? fun existing =>
+            originalStart < existing.matchInfo.stop &&
+              existing.matchInfo.start < originalStop then
+          let overlappingKey := bindingArray[overlapping.matchInfo.bindingIndex]!.key
+          let currentCrossings := wrapperSpans.filter fun wrapper =>
+            partiallyIntersectsMathAtomWrapper mappedStart mappedStop wrapper
+          let previousCrossings := wrapperSpans.filter fun wrapper =>
+            partiallyIntersectsMathAtomWrapper
+              overlapping.sourceStart overlapping.sourceStop wrapper
+          let currentHasExternalIndex := currentCrossings.any fun wrapper =>
+            hasExternalIndexAfterWrapper originalChars mappedStop wrapper
+          let previousHasExternalIndex := previousCrossings.any fun wrapper =>
+            hasExternalIndexAfterWrapper originalChars overlapping.sourceStop wrapper
+          let bindingNames :=
+            if !currentCrossings.isEmpty && !previousCrossings.isEmpty then
+              if key == overlappingKey then s!"binding `{key}`"
+              else s!"bindings `{overlappingKey}` and `{key}`"
+            else if !currentCrossings.isEmpty then
+              s!"binding `{key}`"
+            else if !previousCrossings.isEmpty then
+              s!"binding `{overlappingKey}`"
+            else
+              s!"bindings `{overlappingKey}` and `{key}`"
+          let suggestion :=
+            if currentHasExternalIndex || previousHasExternalIndex then
+              "move the index inside the wrapper"
+            else
+              "bind the whole wrapped expression, or don't let a binding cross the `\\mathop{…}` boundary"
+          throw s!"equation: {bindingNames} partially intersects a math-atom wrapper; {suggestion}"
+        let matchInfo : EquationMatch :=
           { lineIndex, start := originalStart, stop := originalStop, bindingIndex }
+        ranges := ranges.push matchInfo
+        lineRanges := lineRanges.push
+          { matchInfo, sourceStart := mappedStart, sourceStop := mappedStop }
         counts := counts.set! bindingIndex (counts[bindingIndex]! + 1)
         index := index + pattern.tokens.size
   if requireAllBindings then
@@ -2050,9 +2196,10 @@ private def tupleMembers (chars : Array Char) (start stop : Nat) :
 
 private def tupleMemberStartsDefinition (key : String) (chars : Array Char)
     (start stop : Nat) : Bool := Id.run do
-  let memberStart := skipDefinitionWhitespace chars start
-  let some keyEnd := matchSymbolKeyAt? key chars memberStart stop | return false
-  return skipDefinitionIndices chars keyEnd stop == stop
+  let headStart := skipDefinitionSpacing chars start
+  let some keyEnd := matchSymbolKeyAt? key chars headStart stop | return false
+  let headEnd := skipDefinitionIndices chars keyEnd stop
+  return skipDefinitionSpacing chars headEnd == stop
 
 private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
   let rowStart := skipDefinitionHeadSpacing chars rowStart
@@ -2064,11 +2211,12 @@ private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : N
     return (tupleMembers chars rowStart tupleStop).any fun (start, stop) =>
       tupleMemberStartsDefinition key chars start stop
   let some keyEnd := matchSymbolKeyAt? key chars rowStart chars.size | return false
-  let equalsStart := skipDefinitionIndices chars keyEnd chars.size
+  let headEnd := skipDefinitionIndices chars keyEnd chars.size
+  let equalsStart := skipDefinitionSpacing chars headEnd
   return startsAt chars equalsStart "="
 
 private def startsDefinition (key line : String) : Bool := Id.run do
-  let chars := line.toList.toArray
+  let chars := (normalizeTeX line).chars
   let mut rowStarts := #[0]
   let mut environmentDepth := 0
   let mut braceDepth := 0
@@ -2197,7 +2345,7 @@ private def parseBinding (resolver : Resolver) (line : String) : DocElabM Equati
   let parts := line.splitOn " = "
   if parts.length < 2 then
     throwError s!"equation: malformed binding '{line}'; expected '<symbol> = <kind> <args>'"
-  let key := (normalizeTeX parts[0]!.trimAscii.copy).text
+  let key := canonicalizeMathAtomKey parts[0]!.trimAscii.copy
   let rhs := String.intercalate " = " (parts.drop 1) |>.trimAscii.copy
   if key.isEmpty then throwError "equation: binding has an empty symbol key"
   let words := (rhs.splitOn " ").filter fun word => !word.isEmpty
@@ -2499,12 +2647,21 @@ private def styledGreekWrappers :=
   [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
 #guard equationCheckSucceeds r##"x_{\alpha  i}=1"##
   [(r##"x_{\alpha i}"##, testEquationTarget)]
+private def controlWordWhitespaceMatch (source : String) : Bool :=
+  (matchSymbolKeyAt? r##"x_{\alpha i}"## source.toList.toArray 0 source.length).isSome
+
+#guard controlWordWhitespaceMatch ("x_{\\alpha" ++ "\t" ++ "i}=1")
+#guard controlWordWhitespaceMatch ("x_{\\alpha" ++ "\n" ++ "i}=1")
 #guard (normalizeTeX r##"x_{\alpha}"##).text !=
   (normalizeTeX r##"x_{\alpha i}"##).text
 #guard equationCheckFailsWith r##"x_{\alpha i}=1"## [(r##"x_{\alpha}"##, testEquationTarget)]
   "unbound symbol"
 #guard textGroupCommands.all fun command =>
   (normalizeTeX ("\\" ++ command ++ "{in   situ}")).text == "\\" ++ command ++ "{in situ}"
+#guard (normalizeTeX ("x_{\\textit{in" ++ "\t" ++ "  situ}}")).text ==
+  r##"x_{\textit{in situ}}"##
+#guard (normalizeTeX ("x_{\\textit{in" ++ "\n" ++ "  situ}}")).text ==
+  r##"x_{\textit{in situ}}"##
 #guard mathStyleCommands.all fun command =>
   equationCheckSucceeds ("x=\\" ++ command ++ "{R}")
     [("x", testEquationTarget), ("\\" ++ command ++ "{R}", testEquationTarget)]
@@ -2586,6 +2743,97 @@ private def styledGreekWrappers :=
   "unbound symbol 'f'"
 #guard equationCheckSucceeds r##"\mathop{f}(x)"##
   [("f", testEquationTarget), ("x", testEquationTarget)]
+#guard canonicalizeMathAtomKey r##"\mathop{f}"## == "f"
+#guard (normalizeTeX r##"\mathop f"##).text == r##"\mathop f"##
+#guard (normalizeTeX r##"\mathop {f}"##).text == "f"
+#guard (normalizeTeX r##"\mathord{\alpha}i"##).text ==
+  (normalizeTeX r##"\alpha i"##).text
+#guard
+  let tex := r##"\mathord{\alpha}i"##
+  let normalized := normalizeTeX tex
+  normalized.text == r##"\alpha i"## &&
+    normalized.sourceStarts[6]? == some (tex.length - 1) &&
+    normalized.sourceStops[6]? == some (tex.length - 1)
+#guard (normalizeTeX r##"\alpha\mathord{i}"##).text ==
+  (normalizeTeX r##"\alpha i"##).text
+#guard
+  let tex := r##"\alpha\mathord{i}"##
+  let normalized := normalizeTeX tex
+  normalized.text == r##"\alpha i"## &&
+    normalized.sourceStarts[6]? == some 15 &&
+    normalized.sourceStops[6]? == some 15
+#guard equationCheckSucceeds r##"x_{\mathord{\alpha}i}"##
+  [(r##"x_{\alpha i}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"x_{\mathord{\alpha}i}"##
+  [("x", testEquationTarget), (r##"\alpha"##, testEquationTarget), ("i", testEquationTarget)]
+#guard equationCheckSucceeds r##"f_1"##
+  [(r##"\mathop{f_1}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"\mathop{f_1}"## [("f_1", testEquationTarget)]
+#guard canonicalizeMathAtomKey r##"\mathbin{\mathop{f}}"## == "f"
+#guard canonicalizeMathAtomKey r##"\mathop{f_1 + g}"## ==
+  (normalizeTeX r##"f_1 + g"##).text
+#guard canonicalizeMathAtomKey r##"\mathop{\operatorname{\{}}"## ==
+  (normalizeTeX r##"\operatorname{\{}"##).text
+#guard canonicalizeMathAtomKey r##"\mathop{\}}"## ==
+  (normalizeTeX r##"\}"##).text
+#guard canonicalizeMathAtomKey r##"\mathop{a\\}"## ==
+  (normalizeTeX r##"a\\"##).text
+private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
+  let mut depth := 0
+  for char in key.toList do
+    if char == '{' then
+      depth := depth + 1
+    else if char == '}' then
+      if depth == 0 then return true
+      depth := depth - 1
+  return false
+#guard mathAtomCommands.all fun command =>
+  !hasUnmatchedClosingBrace (canonicalizeMathAtomKey ("\\" ++ command ++ "{f_1}"))
+#guard equationCheckSucceeds r##"(\mathop{f}, g)=(1,2)"##
+  [("f", .definition "tuple member"), ("g", .definition "tuple member")]
+#guard equationCheckSucceeds r##"\mathop{f_i}=1"##
+  [("f", .definition "indexed head"), ("i", testEquationTarget)]
+#guard equationCheckSucceeds r##"\mathop{f_i}=1"## [("f_i", .definition "indexed head")]
+#guard !startsDefinition "f" r##"\mathop{f}+g=1"##
+#guard equationCheckSucceeds r##"\mathop{f}_1=1"## [("f", .definition "indexed head")]
+#guard equationCheckSucceeds r##"\mathop{f}[1]=1"## [("f", .definition "indexed head")]
+#guard equationCheckSucceeds r##"(\mathop{f}_1, g)=(1,2)"##
+  [("f", .definition "indexed tuple head"), ("g", .definition "tuple member")]
+#guard !startsDefinition "f" r##"\mathop{f}_1+g=1"##
+#guard startsDefinition "f_i" r##"\mathop{f}_i=1"##
+#guard equationCheckSucceeds r##"\mathop{f}_i=1"##
+  [("f_i", .definition "wrapped indexed head")]
+#guard equationCheckSucceeds r##"\mathop{f}_i=1"##
+  [("f", .definition "wrapped base head"), ("i", testEquationTarget)]
+#guard startsDefinition "f_i" r##"(\mathop{f}_i, g)=(1,2)"##
+#guard equationCheckSucceeds r##"\mathop{f}_i + x^{f_i}"##
+  [("f_i", testEquationTarget), ("x", testEquationTarget)]
+#guard
+  let tex := r##"\mathop{f}_i"##
+  match matchSymbolsE [tex] [{ key := "f_i", target := testEquationTarget }] with
+  | .ok [range] => range.start == 0 && range.stop == tex.length
+  | _ => false
+#guard equationCheckFailsWith r##"\mathop{f g}_i"##
+  [("f", testEquationTarget), ("g_i", testEquationTarget)]
+  "equation: binding `g_i` partially intersects a math-atom wrapper; move the index inside the wrapper"
+#guard equationCheckFailsWith r##"f+\mathop{g+h}"##
+  [("f+g", testEquationTarget), ("h", testEquationTarget)]
+  "equation: binding `f+g` partially intersects a math-atom wrapper; bind the whole wrapped expression, or don't let a binding cross the `\\mathop{…}` boundary"
+#guard
+  let tex := r##"\mathop{f}_i + g"##
+  match matchSymbolsE [tex]
+      [{ key := "f_i", target := testEquationTarget },
+       { key := "g", target := testEquationTarget }] with
+  | .ok [indexed, trailing] =>
+    indexed.start == 0 && indexed.stop ≤ trailing.start && trailing.bindingIndex == 1
+  | _ => false
+#guard !startsDefinition "f_i" r##"\mathop{f}_i+g=1"##
+#guard equationCheckSucceeds r##"\mathop{f}=1"##
+  [("f", .definition "operator")]
+#guard equationCheckSucceeds r##"\mathop{f}=1"##
+  [(r##"\mathop{f}"##, .definition "operator")]
+#guard equationCheckSucceeds r##"\mathop{f}(x) + x^{f}"##
+  [("f", testEquationTarget), ("x", testEquationTarget)]
 #guard equationCheckFailsWith r##"\mathop{\mathrm{argmin}} f"##
   [("f", testEquationTarget)] "unbound symbol"
 #guard equationCheckSucceeds r##"\textstyle{x}"## [("x", testEquationTarget)]
@@ -2614,6 +2862,14 @@ private def styledGreekWrappers :=
   match matchInlineSymbolsE tex [{ key := r##"x_{\mathbf{1}}"##, target := testEquationTarget }] with
   | .ok [range] => range.start == 0 && range.stop == tex.length
   | _ => false
+#guard
+  let tex := r##"\mathop{f}"##
+  let chars := tex.toList.toArray
+  match matchSymbolsE [tex] [{ key := "f", target := testEquationTarget }] with
+  | .ok [range] =>
+      range.start == 8 && range.stop == 9 && range.stop ≤ chars.size &&
+        charsToString chars range.start range.stop == "f"
+  | _ => false
 #guard equationCheckFailsWith r##"x=\boldsymbol{\alpha}"##
   [("x", testEquationTarget), (r##"\alpha"##, testEquationTarget)] "unbound symbol"
 
@@ -2640,10 +2896,19 @@ private def styledGreekWrappers :=
 
 private def dimensionPrefixExamples :=
   [r##"\hspace{1em} x=1"##, r##"\hspace*{1em} x=1"##,
-   r##"\kern1em x=1"##, r##"\mkern1mu x=1"##, r##"\hskip1em x=1"##]
+   r##"\kern1em x=1"##, r##"\kern 1em x=1"##,
+   r##"\mkern1mu x=1"##, r##"\hskip1em x=1"##]
 
 #guard dimensionPrefixExamples.all fun tex =>
   equationCheckSucceeds tex [("x", .definition "definition head")]
+#guard (normalizeTeX r##"x_{i\hspace{1em} j}"##).text ==
+  (normalizeTeX r##"x_{i\hspace{1em}j}"##).text
+#guard equationCheckSucceeds r##"x_{i\hspace{1em} j}"##
+  [(r##"x_{i\hspace{1em}j}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"x_{i\hspace{1em}j}"##
+  [(r##"x_{i\hspace{1em} j}"##, testEquationTarget)]
+#guard (normalizeTeX r##"\kern 1em x=1"##).text ==
+  (normalizeTeX r##"\kern1em x=1"##).text
 #guard equationCheckSucceeds r##"A_\mathfrak{i} = 0"##
   [(r##"A_\mathfrak{i}"##, .definition "fraktur variable")]
 
@@ -3015,9 +3280,25 @@ section LinkedEquationSetBuilderChecks
 
 end LinkedEquationSetBuilderChecks
 
+private def matchRangesAreSortedAndDisjoint (lineLength : Nat)
+    (lineMatches : Array EquationMatch) : Bool := Id.run do
+  let mut previousStart? : Option Nat := none
+  let mut previousStop := 0
+  for matchInfo in lineMatches do
+    if matchInfo.start > matchInfo.stop || matchInfo.stop > lineLength then
+      return false
+    if let some previousStart := previousStart? then
+      if matchInfo.start < previousStart || matchInfo.start < previousStop then
+        return false
+    previousStart? := some matchInfo.start
+    previousStop := matchInfo.stop
+  return true
+
 private def wrapMatches (line : String) (lineMatches : Array EquationMatch)
-    (wrap : EquationMatch → String → String) : String := Id.run do
+    (wrap : EquationMatch → String → String) : Except String String := do
   let chars := line.toList.toArray
+  unless matchRangesAreSortedAndDisjoint chars.size lineMatches do
+    throw "equation: internal error: symbol match ranges are not sorted and disjoint"
   let mut cursor := 0
   let mut output := ""
   for matchInfo in lineMatches do
@@ -3051,8 +3332,14 @@ private def wrapMatches (line : String) (lineMatches : Array EquationMatch)
 private def wrapInlineForTest (source : String) (bindings : List EquationBinding) :
     Option String := do
   let foundRanges ← (matchInlineSymbolsE source bindings).toOption
-  pure <| wrapMatches source foundRanges.toArray fun matchInfo symbol =>
-    "{\\href{#smm-eq-inline-" ++ toString matchInfo.bindingIndex ++ "}{" ++ symbol ++ "}}"
+  (wrapMatches source foundRanges.toArray fun matchInfo symbol =>
+    "{\\href{#smm-eq-inline-" ++ toString matchInfo.bindingIndex ++ "}{" ++ symbol ++ "}}").toOption
+
+#guard
+  match wrapMatches "abcd" #[⟨0, 0, 3, 0⟩, ⟨0, 2, 4, 1⟩] fun _ symbol => symbol with
+  | .error error =>
+    error == "equation: internal error: symbol match ranges are not sorted and disjoint"
+  | .ok _ => false
 
 #guard wrapInlineForTest r##"\operatorname{arg\,min}\limits_{x} f"## [
     { key := r##"\operatorname{arg\,min}"##, target := testEquationTarget },
@@ -3097,14 +3384,18 @@ private def parseEquation (resolver : Resolver) (contents : Array VersoBlock) :
     for lineIndex in [:lines.length] do
       let line := lines[lineIndex]!
       let lineMatches := ranges.toArray.filter (·.lineIndex == lineIndex)
-      let wrappedLine := wrapMatches line lineMatches fun _ symbol => "{" ++ symbol ++ "}"
+      let wrappedLine ← match wrapMatches line lineMatches fun _ symbol => "{" ++ symbol ++ "}" with
+        | .ok wrappedLine => pure wrappedLine
+        | .error error => throwError error
       if let some failure ← Informal.MathLint.lint?
           { mode := .display, source := wrappedLine } then
         let mut culprit : Option (String × String) := none
         let mut ambiguous := false
         for matchInfo in lineMatches do
-          let candidateLine := wrapMatches line #[matchInfo] fun _ symbol =>
-            "{" ++ symbol ++ "}"
+          let candidateLine ← match wrapMatches line #[matchInfo] fun _ symbol =>
+              "{" ++ symbol ++ "}" with
+            | .ok candidateLine => pure candidateLine
+            | .error error => throwError error
           if let some candidateFailure ← Informal.MathLint.lint?
               { mode := .display, source := candidateLine } then
             let key := bindings[matchInfo.bindingIndex]!.key
@@ -3155,7 +3446,7 @@ def symbolsDirective (resolver : Resolver) : DirectiveExpanderOf Unit
     `(Verso.Doc.Block.concat #[])
 
 private def rewriteLine (line : String) (lineMatches : Array EquationMatch)
-    (equationId : String) : String :=
+    (equationId : String) : Except String String :=
   wrapMatches line lineMatches fun matchInfo symbol =>
     let placeholder := s!"#smm-eq-{equationId}-{matchInfo.bindingIndex}"
     "{\\href{" ++ placeholder ++ "}{" ++ symbol ++ "}}"
@@ -3393,7 +3684,11 @@ block_extension Block.linkedEquation (equation : EquationData) where
         for lineIndex in [:equation.lines.length] do
           let lineMatches := equation.ranges.toArray.filter (·.lineIndex == lineIndex)
           let line := equation.lines[lineIndex]!
-          let linkedLine := rewriteLine line lineMatches baseId
+          let linkedLine ← match rewriteLine line lineMatches baseId with
+            | .ok linkedLine => pure linkedLine
+            | .error error =>
+              reportError error
+              pure line
           children := children.push <| .element "span"
             #[("class", "smm-eq-line"), ("data-symbol-links", toString lineMatches.size),
               ("data-tex", linkedLine)]
@@ -3489,7 +3784,11 @@ inline_extension Inline.linkedMath (math : InlineMathData) where
               reportError (inlineOneOfError binding.key)
               pure "#"
           hrefs := hrefs.set! index href
-        let linked := rewriteLine math.source math.ranges.toArray placeholderId
+        let linked ← match rewriteLine math.source math.ranges.toArray placeholderId with
+          | .ok linked => pure linked
+          | .error error =>
+            reportError error
+            pure math.source
         let anchors := used.map fun index =>
           Html.element "a"
             #[("class", "smm-eq-target"), ("data-eq", placeholderId),
@@ -3522,9 +3821,11 @@ def inlineMathRole : RoleExpanderOf Unit
     if Informal.MathLint.enabled (← getOptions) then
       if let some failure ← Informal.MathLint.lint? { mode := .inline, source } then
         throwError s!"inline math: the TeX does not render under KaTeX: {failure.reason}\n{source}"
-      let linked := wrapMatches source ranges.toArray
-        (fun matchInfo symbol =>
-          "{\\href{#smm-eq-inline-" ++ toString matchInfo.bindingIndex ++ "}{" ++ symbol ++ "}}")
+      let linked ← match wrapMatches source ranges.toArray
+          (fun matchInfo symbol =>
+            "{\\href{#smm-eq-inline-" ++ toString matchInfo.bindingIndex ++ "}{" ++ symbol ++ "}}") with
+        | .ok linked => pure linked
+        | .error error => throwError error
       if let some failure ← Informal.MathLint.lint? { mode := .inline, source := linked } then
         throwError s!"inline math: linked TeX does not render under KaTeX: {failure.reason}\n{linked}"
     let data : InlineMathData := { source, bindings := bindings.toList, ranges }
