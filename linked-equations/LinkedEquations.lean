@@ -928,6 +928,21 @@ private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :
 private def normalizedSourceStop (source : NormalizedTeX) (stop : Nat) : Nat :=
   if stop == 0 then 0 else source.sourceStops[stop - 1]?.getD source.sourceLength
 
+private def canonicalizeMathAtomKey (key : String) : String := Id.run do
+  let normalized := normalizeTeX key
+  if normalized.tokens.size != 1 then return normalized.text
+  let token := normalized.tokens[0]!
+  for command in mathAtomCommands do
+    let prefix := "\\" ++ command ++ "{"
+    let prefixSize := prefix.toList.length
+    if prefixSize < normalized.chars.size &&
+        charsToString normalized.chars 0 prefixSize == prefix &&
+        normalized.chars[normalized.chars.size - 1]? == some '}' &&
+        token.start == prefixSize &&
+        token.stop + 1 == normalized.chars.size then
+      return charsToString normalized.chars token.start token.stop
+  return normalized.text
+
 private def normalizedTeXSlice (source : NormalizedTeX) (start stop : Nat) : NormalizedTeX :=
   let chars := source.chars.extract start stop
   {
@@ -957,11 +972,11 @@ private def tokenize (source : String) : Array SymbolToken := Id.run do
 
 private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBinding) :
     Array ScopeBinding := Id.run do
-  let binding := { binding with key := (normalizeTeX binding.key).text }
+  let binding := { binding with key := canonicalizeMathAtomKey binding.key }
   let mut visible := visible
   let mut existing? := none
   for index in [:visible.size] do
-    if (normalizeTeX visible[index]!.key).text == binding.key then
+    if canonicalizeMathAtomKey visible[index]!.key == binding.key then
       existing? := some index
   if let some index := existing? then
     visible := visible.set! index binding
@@ -970,6 +985,7 @@ private def addVisibleBinding (visible : Array ScopeBinding) (binding : ScopeBin
   return visible
 
 private def keyPatternE (key : String) : Except String KeyPattern := do
+  let key := canonicalizeMathAtomKey key
   let normalized := normalizeTeX key
   if let some error := normalized.error? then
     throw error
@@ -1024,7 +1040,7 @@ private def matchSymbolsWith (requireAllBindings : Bool) (lines : List String)
   let mut normalizedKeys := #[]
   for binding in bindings do
     patterns := patterns.push (← keyPatternE binding.key)
-    normalizedKeys := normalizedKeys.push (normalizeTeX binding.key).text
+    normalizedKeys := normalizedKeys.push (canonicalizeMathAtomKey binding.key)
   let mut counts := Array.replicate bindings.length 0
   let mut ranges := #[]
   for lineIndex in [:lines.length] do
@@ -2063,6 +2079,24 @@ private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : N
     if !startsAt chars equalsStart "=" then return false
     return (tupleMembers chars rowStart tupleStop).any fun (start, stop) =>
       tupleMemberStartsDefinition key chars start stop
+  if chars[rowStart]? == some '\\' then
+    let mut commandEnd := rowStart + 1
+    while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
+      commandEnd := commandEnd + 1
+    let command := charsToString chars (rowStart + 1) commandEnd
+    if mathAtomCommands.contains command then
+      let groupStart := skipDefinitionSpacing chars commandEnd
+      if chars[groupStart]? == some '{' then
+        match matchingBraceEnd chars groupStart with
+        | some groupEnd =>
+          let contentStart := groupStart + 1
+          let contentStop := groupEnd - 1
+          let some keyEnd := matchSymbolKeyAt? key chars contentStart contentStop
+            | return false
+          if skipDefinitionSpacing chars keyEnd != contentStop then return false
+          let equalsStart := skipDefinitionIndices chars groupEnd chars.size
+          return startsAt chars equalsStart "="
+        | none => return false
   let some keyEnd := matchSymbolKeyAt? key chars rowStart chars.size | return false
   let equalsStart := skipDefinitionIndices chars keyEnd chars.size
   return startsAt chars equalsStart "="
@@ -2197,7 +2231,7 @@ private def parseBinding (resolver : Resolver) (line : String) : DocElabM Equati
   let parts := line.splitOn " = "
   if parts.length < 2 then
     throwError s!"equation: malformed binding '{line}'; expected '<symbol> = <kind> <args>'"
-  let key := (normalizeTeX parts[0]!.trimAscii.copy).text
+  let key := canonicalizeMathAtomKey parts[0]!.trimAscii.copy
   let rhs := String.intercalate " = " (parts.drop 1) |>.trimAscii.copy
   if key.isEmpty then throwError "equation: binding has an empty symbol key"
   let words := (rhs.splitOn " ").filter fun word => !word.isEmpty
@@ -2586,6 +2620,16 @@ private def styledGreekWrappers :=
   "unbound symbol 'f'"
 #guard equationCheckSucceeds r##"\mathop{f}(x)"##
   [("f", testEquationTarget), ("x", testEquationTarget)]
+#guard canonicalizeMathAtomKey r##"\mathop{f}"## == "f"
+#guard equationCheckSucceeds r##"\mathop{f}=1"##
+  [("f", .definition "operator")]
+#guard equationCheckSucceeds r##"\mathop{f}=1"##
+  [(r##"\mathop{f}"##, .definition "operator")]
+#guard
+  let binding : EquationBinding := { key := "f", target := testEquationTarget }
+  match matchSymbolsWith false [r##"\mathop{f}(x) + x^{f}"##] [binding] with
+  | .ok matches => matches.size == 2 && matches.all (·.bindingIndex == 0)
+  | .error _ => false
 #guard equationCheckFailsWith r##"\mathop{\mathrm{argmin}} f"##
   [("f", testEquationTarget)] "unbound symbol"
 #guard equationCheckSucceeds r##"\textstyle{x}"## [("x", testEquationTarget)]
