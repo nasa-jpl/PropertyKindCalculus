@@ -761,28 +761,24 @@ private def skipTeXSpaces (chars : Array Char) (index : Nat) : Nat := Id.run do
     index := index + 1
   return index
 
-private def skipBinderSpacing (chars : Array Char) (index stop : Nat) : Nat := Id.run do
-  let mut index := index
+private def skipSharedSpacing (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let mut cursor := start
   let mut skipping := true
-  let mut fuel := stop - index
-  while index < stop && skipping && fuel > 0 do
+  let mut fuel := stop - cursor
+  while cursor < stop && skipping && fuel > 0 do
     fuel := fuel - 1
-    let previousIndex := index
-    if chars[index]! == ' ' || chars[index]! == '\t' then
-      index := index + 1
-    else if startsAt chars index "\\," || startsAt chars index "\\;" ||
-        startsAt chars index "\\:" || startsAt chars index "\\!" ||
-        startsAt chars index "\\ " then
-      index := index + 2
-    else if chars[index]! == '~' then
-      index := index + 1
+    let previousCursor := cursor
+    if isTeXWhitespace chars[cursor]! then
+      cursor := cursor + 1
+    else if let some spacingStop := skipSpacingCommand? chars cursor stop then
+      cursor := spacingStop
     else
       skipping := false
-    if skipping && index ≤ previousIndex then
-      panic! "skipBinderSpacing failed to advance"
-  if skipping && index < stop then
-    panic! "skipBinderSpacing exhausted its scan fuel"
-  return index
+    if skipping && cursor ≤ previousCursor then
+      panic! "skipSharedSpacing failed to advance"
+  if skipping && cursor < stop then
+    panic! "skipSharedSpacing exhausted its scan fuel"
+  return cursor
 
 private def texArgumentEnd (chars : Array Char) (index : Nat) : Nat := Id.run do
   if index >= chars.size then return index
@@ -1014,7 +1010,7 @@ private def quantifierBinderEnd (chars : Array Char) (quantifierStart start stop
         quantifierSeparatorAt chars index stop previousWasDigit then
       return index
     else if chars[index]! == '_' || chars[index]! == '^' then
-      let argumentStart := skipBinderSpacing chars (index + 1) stop
+      let argumentStart := skipSharedSpacing chars (index + 1) stop
       let argumentStop := texArgumentEnd chars argumentStart
       if argumentStart < stop && argumentStop > argumentStart then
         index := min stop argumentStop
@@ -1073,7 +1069,7 @@ private def quantifierRelationRanges (chars : Array Char) (start stop : Nat) :
         ranges := ranges.push (index, index + relation.length)
         index := index + relation.length
       else if chars[index]! == '_' || chars[index]! == '^' then
-        let argumentStart := skipBinderSpacing chars (index + 1) stop
+        let argumentStart := skipSharedSpacing chars (index + 1) stop
         let argumentStop := texArgumentEnd chars argumentStart
         if argumentStart < stop && argumentStop > argumentStart then
           index := min stop argumentStop
@@ -1084,7 +1080,7 @@ private def quantifierRelationRanges (chars : Array Char) (start stop : Nat) :
       else
         index := index + 1
     else if chars[index]! == '_' || chars[index]! == '^' then
-      let argumentStart := skipBinderSpacing chars (index + 1) stop
+      let argumentStart := skipSharedSpacing chars (index + 1) stop
       let argumentStop := texArgumentEnd chars argumentStart
       if argumentStart < stop && argumentStop > argumentStart then
         index := min stop argumentStop
@@ -1124,10 +1120,10 @@ private def quantifierSymbolTokenRanges (chars : Array Char) (start stop : Nat) 
     while parsingScripts && scriptFuel > 0 do
       scriptFuel := scriptFuel - 1
       let previousSymbolStop := symbolStop
-      let marker := skipBinderSpacing sourceChars symbolStop sourceChars.size
+      let marker := skipSharedSpacing sourceChars symbolStop sourceChars.size
       if marker < sourceChars.size &&
           (sourceChars[marker]! == '_' || sourceChars[marker]! == '^') then
-        let argumentStart := skipBinderSpacing sourceChars (marker + 1) sourceChars.size
+        let argumentStart := skipSharedSpacing sourceChars (marker + 1) sourceChars.size
         let argumentStop := texArgumentEnd sourceChars argumentStart
         if argumentStart < sourceChars.size && argumentStop > argumentStart then
           symbolStop := argumentStop
@@ -1187,8 +1183,8 @@ private def quantifierExactSymbolToken? (chars : Array Char) (start stop : Nat) 
   let ranges := quantifierSymbolTokenRanges chars start stop
   if ranges.size != 1 then return none
   let (symbolStart, symbolStop) := ranges[0]!
-  if skipBinderSpacing chars start symbolStart != symbolStart ||
-      skipBinderSpacing chars symbolStop stop != stop then
+  if skipSharedSpacing chars start symbolStart != symbolStart ||
+      skipSharedSpacing chars symbolStop stop != stop then
     return none
   return some (symbolStart, symbolStop)
 
@@ -1482,7 +1478,7 @@ private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run 
     let mut index := 0
     while index + markerSize ≤ chars.size do
       if startsAt chars index marker then
-        let start := skipBinderSpacing chars (index + markerSize) chars.size
+        let start := skipSharedSpacing chars (index + markerSize) chars.size
         if start < chars.size then
           let groupArgument := chars[start]! == '{'
           let argumentStop := if groupArgument
@@ -1548,20 +1544,15 @@ private def occursInArrayOrSubscript (line : String) (matchInfo : EquationMatch)
 
 private def skipDefinitionSpacing (chars : Array Char) (start : Nat) : Nat := Id.run do
   let mut cursor := start
-  let mut advanced := true
-  while advanced do
-    advanced := false
-    while cursor < chars.size &&
-        (chars[cursor]! == ' ' || chars[cursor]! == '\t' ||
-          chars[cursor]! == '\n' || chars[cursor]! == '\r') do
+  let mut advancing := true
+  while advancing do
+    let spacedStop := skipSharedSpacing chars cursor chars.size
+    if spacedStop > cursor then
+      cursor := spacedStop
+    else if chars[cursor]? == some '&' then
       cursor := cursor + 1
-    if chars[cursor]? == some '&' then
-      cursor := cursor + 1
-      advanced := true
     else
-      if let some commandStop := skipSpacingCommand? chars cursor chars.size then
-        cursor := commandStop
-        advanced := true
+      advancing := false
   return cursor
 
 private def skipDefinitionWhitespace (chars : Array Char) (start : Nat) : Nat := Id.run do
@@ -2182,7 +2173,7 @@ private def continuesPastQuantifierSpacing (spacing : String) : Bool := Id.run d
 private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.run do
   let chars := source.toList.toArray
   let quantifierStart := 1
-  let start := skipBinderSpacing chars (quantifierStart + "\\forall".length) chars.size
+  let start := skipSharedSpacing chars (quantifierStart + "\\forall".length) chars.size
   return quantifierBinderEnd chars quantifierStart start chars.size == start + 1
 
 #guard [r##"(\forall x) P"##, r##"[\forall x] P"##, r##"{\forall x} P"##].all
@@ -2217,6 +2208,13 @@ private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.
    ("b", testEquationTarget), ("P", testEquationTarget)]
 #guard equationCheckFailsWith r##"\forall a \le x \le b: P(x)"##
   [("a", .bound "not a binder"), ("x", testEquationTarget),
+   ("b", testEquationTarget), ("P", testEquationTarget)]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall a \le x \quad \le b: P(x)"##
+  [("x", .bound "middle variable"), ("a", testEquationTarget),
+   ("b", testEquationTarget), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall a \le x \quad \le b: P(x)"##
+  [("x", testEquationTarget), ("a", .bound "not a binder"),
    ("b", testEquationTarget), ("P", testEquationTarget)]
   "is bound but no"
 #guard equationCheckSucceeds r##"\forall x', P(x')"##
