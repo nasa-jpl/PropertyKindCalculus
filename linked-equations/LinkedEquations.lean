@@ -443,6 +443,15 @@ private def mathOperatorCommands : List String :=
    "mapsto", "perp", "parallel", "approx", "sim", "equiv", "neq", "ne",
    "land", "lor", "sum", "prod", "int", "min", "max", "argmin", "argmax"]
 
+private def mappedEndsWithControlWord (mapped : Array MappedTeXChar) : Bool := Id.run do
+  let mut start := mapped.size
+  while start > 0 && isAsciiLetter mapped[start - 1]!.value do
+    start := start - 1
+  let mut slashStart := start
+  while slashStart > 0 && mapped[slashStart - 1]!.value == '\\' do
+    slashStart := slashStart - 1
+  return (start - slashStart) % 2 == 1
+
 private partial def descendTeXRange (source : Array Char) (start stop : Nat)
     (mode : TeXMode) (styles : List String) (stopAt : TeXStop) : TeXDescent := Id.run do
   let mut output := #[]
@@ -675,16 +684,28 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
             match matchingBraceEnd source groupStart with
             | some groupEnd =>
               if groupEnd ≤ stop then
-                let contentOffset := output.size
                 let child := descendTeXRange source (groupStart + 1) (groupEnd - 1)
                   .math styles .rangeEnd
+                if mappedEndsWithControlWord output &&
+                    (child.mapped[0]?.any fun char => isAsciiLetter char.value) then
+                  let bodyStart := groupStart + 1
+                  output := output.push
+                    { value := ' ', sourceStart := bodyStart, sourceStop := bodyStart }
+                let contentOffset := output.size
                 output := output ++ child.mapped
                 tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
                 error? := firstTeXError error? child.error?
                 hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
                 containsIdentifier := containsIdentifier || child.containsIdentifier
                 hasOperator := hasOperator || child.hasOperator
-                index := groupEnd
+                let following := skipTeXWhitespace source groupEnd stop
+                if mappedEndsWithControlWord child.mapped &&
+                    following < stop && isAsciiLetter source[following]! then
+                  output := output.push
+                    { value := ' ', sourceStart := groupEnd, sourceStop := following }
+                  index := following
+                else
+                  index := groupEnd
               else
                 output := appendSourceChars source output index commandEnd
                 index := commandEnd
@@ -2652,6 +2673,26 @@ private def controlWordWhitespaceMatch (source : String) : Bool :=
 #guard canonicalizeMathAtomKey r##"\mathop{f}"## == "f"
 #guard (normalizeTeX r##"\mathop f"##).text == r##"\mathop f"##
 #guard (normalizeTeX r##"\mathop {f}"##).text == "f"
+#guard (normalizeTeX r##"\mathord{\alpha}i"##).text ==
+  (normalizeTeX r##"\alpha i"##).text
+#guard
+  let tex := r##"\mathord{\alpha}i"##
+  let normalized := normalizeTeX tex
+  normalized.text == r##"\alpha i"## &&
+    normalized.sourceStarts[6]? == some (tex.length - 1) &&
+    normalized.sourceStops[6]? == some (tex.length - 1)
+#guard (normalizeTeX r##"\alpha\mathord{i}"##).text ==
+  (normalizeTeX r##"\alpha i"##).text
+#guard
+  let tex := r##"\alpha\mathord{i}"##
+  let normalized := normalizeTeX tex
+  normalized.text == r##"\alpha i"## &&
+    normalized.sourceStarts[6]? == some 15 &&
+    normalized.sourceStops[6]? == some 15
+#guard equationCheckSucceeds r##"x_{\mathord{\alpha}i}"##
+  [(r##"x_{\alpha i}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"x_{\mathord{\alpha}i}"##
+  [("x", testEquationTarget), (r##"\alpha"##, testEquationTarget), ("i", testEquationTarget)]
 #guard equationCheckSucceeds r##"f_1"##
   [(r##"\mathop{f_1}"##, testEquationTarget)]
 #guard equationCheckSucceeds r##"\mathop{f_1}"## [("f_1", testEquationTarget)]
