@@ -378,6 +378,70 @@ private def appendMappedText (output : Array MappedTeXChar) (text : String)
     output := output.push { value, sourceStart, sourceStop }
   return output
 
+private structure EmbeddedMathSpan where
+  openerStart : Nat
+  contentStart : Nat
+  contentStop : Nat
+  afterClose : Nat
+
+private def embeddedMathSpans (chars : Array Char) (start stop : Nat) :
+    Array EmbeddedMathSpan := Id.run do
+  let mut spans := #[]
+  let mut cursor := start
+  let mut fuel := stop - start + 1
+  while cursor < stop && fuel > 0 do
+    fuel := fuel - 1
+    let previousCursor := cursor
+    if chars[cursor]! == '$' then
+      let mut scan := cursor + 1
+      let mut close? := none
+      while scan < stop && close?.isNone do
+        if chars[scan]! == '\\' then
+          scan := min stop (scan + 2)
+        else if chars[scan]! == '$' then
+          close? := some scan
+        else
+          scan := scan + 1
+      if let some close := close? then
+        spans := spans.push
+          { openerStart := cursor, contentStart := cursor + 1,
+            contentStop := close, afterClose := close + 1 }
+        cursor := close + 1
+      else
+        cursor := cursor + 1
+    else if chars[cursor]! == '\\' && chars[cursor + 1]? == some '(' then
+      let mut scan := cursor + 2
+      let mut close? := none
+      while scan < stop && close?.isNone do
+        if chars[scan]! == '\\' && chars[scan + 1]? == some ')' then
+          close? := some scan
+        else if chars[scan]! == '\\' then
+          let mut commandEnd := scan + 1
+          while commandEnd < stop && isAsciiLetter chars[commandEnd]! do
+            commandEnd := commandEnd + 1
+          scan := if commandEnd == scan + 1 then min stop (scan + 2) else commandEnd
+        else
+          scan := scan + 1
+      if let some close := close? then
+        spans := spans.push
+          { openerStart := cursor, contentStart := cursor + 2,
+            contentStop := close, afterClose := close + 2 }
+        cursor := close + 2
+      else
+        cursor := min stop (cursor + 2)
+    else if chars[cursor]! == '\\' then
+      let mut commandEnd := cursor + 1
+      while commandEnd < stop && isAsciiLetter chars[commandEnd]! do
+        commandEnd := commandEnd + 1
+      cursor := if commandEnd == cursor + 1 then min stop (cursor + 2) else commandEnd
+    else
+      cursor := cursor + 1
+    if cursor ≤ previousCursor then
+      panic! "embeddedMathSpans failed to advance"
+  if cursor < stop then
+    panic! "embeddedMathSpans exhausted its scan fuel"
+  return spans
+
 private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
     (insideGroup preserveWhitespace : Bool) : Array MappedTeXChar := Id.run do
   let mut output := #[]
@@ -446,8 +510,18 @@ private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
               output := appendSourceChars source output index prefixStop
               output := output.push
                 { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-              output := output ++ normalizeTeXRange source (groupStart + 1)
-                (groupEnd - 1) true true
+              let contentStart := groupStart + 1
+              let contentStop := groupEnd - 1
+              let mut contentCursor := contentStart
+              for span in embeddedMathSpans source contentStart contentStop do
+                output := output ++ normalizeTeXRange source contentCursor span.openerStart
+                  true true
+                output := appendSourceChars source output span.openerStart span.contentStart
+                output := output ++ normalizeTeXRange source span.contentStart span.contentStop
+                  true false
+                output := appendSourceChars source output span.contentStop span.afterClose
+                contentCursor := span.afterClose
+              output := output ++ normalizeTeXRange source contentCursor contentStop true true
               output := output.push
                 { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
               index := groupEnd
@@ -598,12 +672,20 @@ private partial def tokenizeNormalized (source : NormalizedTeX) : Array SymbolTo
           else
             i := groupStart
         else if textGroupCommands.contains command then
-          let nameStart :=
-            if command == "operatorname" && chars[commandEnd]? == some '*' then commandEnd + 1
-            else commandEnd
-          let groupStart := skipTeXWhitespace chars nameStart chars.size
+          let groupStart := skipTeXWhitespace chars commandEnd chars.size
           if chars[groupStart]? == some '{' then
-            i := (matchingBraceEnd chars groupStart).getD (groupStart + 1)
+            match matchingBraceEnd chars groupStart with
+            | some groupEnd =>
+              for span in embeddedMathSpans chars (groupStart + 1) (groupEnd - 1) do
+                let mathTokens := tokenizeNormalized
+                  (normalizedTeXSlice source span.contentStart span.contentStop)
+                for token in mathTokens do
+                  tokens := tokens.push
+                    { token with
+                      start := token.start + span.contentStart
+                      stop := token.stop + span.contentStart }
+              i := groupEnd
+            | none => i := groupStart
           else
             i := groupStart
         else if command == "mathop" && chars[commandEnd]? == some '{' then
@@ -628,16 +710,29 @@ private partial def tokenizeNormalized (source : NormalizedTeX) : Array SymbolTo
           else
             match matchingBraceEnd chars groupStart with
             | some groupEnd =>
-              let content := charsToString chars (groupStart + 1) (groupEnd - 1)
-              let innerTokens := tokenizeNormalized
-                (normalizedTeXSlice source (groupStart + 1) (groupEnd - 1))
-              let hasIdentifier := innerTokens.any fun token => !token.optional
-              let isMathrmSymbol := command == "mathrm" && hasIdentifier &&
-                !(isMathrmUnitContent content)
-              if (command != "mathrm" || isMathrmSymbol) && hasIdentifier then
-                tokens := tokens.push
-                  { value := charsToString chars i groupEnd,
-                    start := i, stop := groupEnd }
+              let contentStart := groupStart + 1
+              let contentStop := groupEnd - 1
+              let mathSpans := embeddedMathSpans chars contentStart contentStop
+              if !mathSpans.isEmpty then
+                for span in mathSpans do
+                  let mathTokens := tokenizeNormalized
+                    (normalizedTeXSlice source span.contentStart span.contentStop)
+                  for token in mathTokens do
+                    tokens := tokens.push
+                      { token with
+                        start := token.start + span.contentStart
+                        stop := token.stop + span.contentStart }
+              else
+                let content := charsToString chars contentStart contentStop
+                let innerTokens := tokenizeNormalized
+                  (normalizedTeXSlice source contentStart contentStop)
+                let hasIdentifier := innerTokens.any fun token => !token.optional
+                let isMathrmSymbol := command == "mathrm" && hasIdentifier &&
+                  !(isMathrmUnitContent content)
+                if (command != "mathrm" || isMathrmSymbol) && hasIdentifier then
+                  tokens := tokens.push
+                    { value := charsToString chars i groupEnd,
+                      start := i, stop := groupEnd }
               i := groupEnd
             | none => i := commandEnd
         else if greekCommands.contains ("\\" ++ command) then
@@ -2202,6 +2297,14 @@ private def styledGreekWrappers :=
   [("x", testEquationTarget), ("y", testEquationTarget)]
 #guard equationCheckSucceeds r##"x\boldsymbol{\cdot}y"##
   [("x", testEquationTarget), ("y", testEquationTarget)]
+#guard equationCheckFailsWith r##"x=\textbf{for \(t>0\)}"##
+  [("x", testEquationTarget)] "unbound symbol 't'"
+#guard equationCheckSucceeds r##"x=\textbf{for \(t>0\)}"##
+  [("x", testEquationTarget), ("t", testEquationTarget)]
+#guard equationCheckFailsWith r##"x=\text{for $t>0$}"##
+  [("x", testEquationTarget)] "unbound symbol 't'"
+#guard equationCheckSucceeds r##"x=\text{for $t>0$}"##
+  [("x", testEquationTarget), ("t", testEquationTarget)]
 #guard texCommandArgumentArity "operatorname*" == 1
 #guard ["frac", "dfrac", "tfrac"].all fun command =>
   texCommandArgumentArity command == 2

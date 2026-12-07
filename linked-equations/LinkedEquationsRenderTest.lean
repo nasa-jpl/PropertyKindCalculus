@@ -118,6 +118,17 @@ g = kind A
 :::
 {m}`\operatorname{arg\,min}\limits_{x} g`
 
+# Embedded math in font group
+%%%
+tag := "embedded-font-math"
+%%%
+:::symbols
+```
+t = api X
+```
+:::
+EMBEDDED-FONT-MATH-MARKER {m}`\textbf{for \(t>0\)}`
+
 # Dimension spacing
 %%%
 tag := "dimension-spacing"
@@ -645,6 +656,18 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
       s!"operator target expected 'api/X.html#X', got '{operatorHref}'"
   assertApiHrefTarget site operatorPage operatorHref "X"
   IO.println "PASS bound operator symbol links to the exact API target"
+
+  let embeddedMathSource := r##"\textbf{for \(t>0\)}"##
+  let (embeddedMathPage, embeddedMathDataTex, embeddedMathContents) ←
+    inlineSpanWithTexPrefixOnSite site embeddedMathSource ""
+  let some embeddedMathHref :=
+      inlineHrefForFirstPlaceholder embeddedMathContents embeddedMathDataTex
+    | throw <| IO.userError "embedded text-group math has no anchor inside the math span"
+  unless embeddedMathHref == "api/X.html#X" do
+    throw <| IO.userError
+      s!"embedded text-group math expected 'api/X.html#X', got '{embeddedMathHref}'"
+  assertApiHrefTarget site embeddedMathPage embeddedMathHref "X"
+  IO.println "PASS embedded font-group math links t to the exact API target"
 
   let limitedSource := r##"\operatorname{arg\,min}\limits_{x} f"##
   let (limitedPage, limitedDataTex, limitedContents) ←
