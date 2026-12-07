@@ -467,7 +467,8 @@ private def inlineSpanWithDataTexPrefixOnSite
   throw <| IO.userError s!"rendered math data-tex starting with '{texPrefix}' was not found"
 
 private def assertFallbackLinks
-    (label source tag contents targetHtml : String) : IO Unit := do
+    (label source tag contents targetHtml : String)
+    (expectedSymbols expectedHrefs : Array String) : IO Unit := do
   let some dataTex := attributeValue tag "data-tex"
     | throw <| IO.userError s!"{label} fallback is missing data-tex"
   let some expectedCount := attributeValue tag "data-symbol-links"
@@ -476,6 +477,10 @@ private def assertFallbackLinks
   unless expectedCount == toString fallbackLinks.size do
     throw <| IO.userError
       s!"{label} fallback count expected {expectedCount}, got {fallbackLinks.size}"
+  let fallbackSymbols := fallbackLinks.map (·.2)
+  unless fallbackSymbols == expectedSymbols do
+    throw <| IO.userError
+      s!"{label} fallback symbols expected {expectedSymbols}, got {fallbackSymbols}"
   unless htmlTextContent contents == source do
     throw <| IO.userError
       s!"{label} fallback text does not reproduce the TeX source '{source}'"
@@ -486,10 +491,15 @@ private def assertFallbackLinks
   let hiddenTargets := hiddenTargetHrefs targetHtml
   for index in [:fallbackLinks.size] do
     let bindingIndex := bindingIndices[index]!
+    let expectedHref := expectedHrefs[index]!
     let matchingTargets := hiddenTargets.filter fun target => target.1 == bindingIndex
     unless matchingTargets.size == 1 do
       throw <| IO.userError
         s!"{label} fallback has {matchingTargets.size} hidden targets for binding {bindingIndex}"
+    unless matchingTargets[0]!.2 == expectedHref do
+      throw <| IO.userError
+        s!"{label} symbol '{fallbackLinks[index]!.2}' expected target '{expectedHref}', \
+          got '{matchingTargets[0]!.2}'"
     unless fallbackLinks[index]!.1 == matchingTargets[0]!.2 do
       throw <| IO.userError
         s!"{label} fallback href '{fallbackLinks[index]!.1}' does not match hidden target '{matchingTargets[0]!.2}'"
@@ -950,10 +960,12 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
       equationContainerAfterMarker fallbackHtml "FALLBACK-DISPLAY-MARKER"
     | throw <| IO.userError "fallback display equation container was not rendered"
   assertFallbackLinks "display" displaySource displayTag displayContents displayEquation
+    #["x", "y"] #["api/X.html#X", "api/K.html#K"]
   let some (inlineTag, inlineContents) :=
       spanWithClassAndSource fallbackHtml "smm-m" inlineSource
     | throw <| IO.userError "fallback inline math span was not rendered"
   assertFallbackLinks "inline" inlineSource inlineTag inlineContents inlineContents
+    #["x", "y"] #["api/X.html#X", "api/K.html#K"]
   let some fallbackDataTex := attributeValue inlineTag "data-tex"
     | throw <| IO.userError "fallback inline math is missing data-tex"
   IO.println "PASS display and inline fallback anchors match their hidden API targets"
