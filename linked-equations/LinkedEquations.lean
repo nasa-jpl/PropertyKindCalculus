@@ -527,7 +527,7 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
       if wordStart > start && source[wordStart - 1]! == '\\' &&
           next < stop && isAsciiLetter source[next]! then
         output := output.push
-          { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
+          { value := ' ', sourceStart := index, sourceStop := next }
       index := next
     else if source[index]! == '{' then
       let groupStart := index
@@ -933,10 +933,10 @@ private def canonicalizeMathAtomKey (key : String) : String := Id.run do
   if normalized.tokens.size != 1 then return normalized.text
   let token := normalized.tokens[0]!
   for command in mathAtomCommands do
-    let prefix := "\\" ++ command ++ "{"
-    let prefixSize := prefix.toList.length
+    let wrapperPrefix := "\\" ++ command ++ "{"
+    let prefixSize := wrapperPrefix.toList.length
     if prefixSize < normalized.chars.size &&
-        charsToString normalized.chars 0 prefixSize == prefix &&
+        charsToString normalized.chars 0 prefixSize == wrapperPrefix &&
         normalized.chars[normalized.chars.size - 1]? == some '}' &&
         token.start == prefixSize &&
         token.stop + 1 == normalized.chars.size then
@@ -2533,12 +2533,21 @@ private def styledGreekWrappers :=
   [(r##"x_{\mathbf{1}}"##, testEquationTarget)]
 #guard equationCheckSucceeds r##"x_{\alpha  i}=1"##
   [(r##"x_{\alpha i}"##, testEquationTarget)]
+private def controlWordWhitespaceMatch (source : String) : Bool :=
+  (matchSymbolKeyAt? r##"x_{\alpha i}"## source.toList.toArray 0 source.length).isSome
+
+#guard controlWordWhitespaceMatch ("x_{\\alpha" ++ "\t" ++ "i}=1")
+#guard controlWordWhitespaceMatch ("x_{\\alpha" ++ "\n" ++ "i}=1")
 #guard (normalizeTeX r##"x_{\alpha}"##).text !=
   (normalizeTeX r##"x_{\alpha i}"##).text
 #guard equationCheckFailsWith r##"x_{\alpha i}=1"## [(r##"x_{\alpha}"##, testEquationTarget)]
   "unbound symbol"
 #guard textGroupCommands.all fun command =>
   (normalizeTeX ("\\" ++ command ++ "{in   situ}")).text == "\\" ++ command ++ "{in situ}"
+#guard (normalizeTeX ("x_{\\textit{in" ++ "\t" ++ "  situ}}")).text ==
+  r##"x_{\textit{in situ}}"##
+#guard (normalizeTeX ("x_{\\textit{in" ++ "\n" ++ "  situ}}")).text ==
+  r##"x_{\textit{in situ}}"##
 #guard mathStyleCommands.all fun command =>
   equationCheckSucceeds ("x=\\" ++ command ++ "{R}")
     [("x", testEquationTarget), ("\\" ++ command ++ "{R}", testEquationTarget)]
@@ -2625,11 +2634,8 @@ private def styledGreekWrappers :=
   [("f", .definition "operator")]
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
   [(r##"\mathop{f}"##, .definition "operator")]
-#guard
-  let binding : EquationBinding := { key := "f", target := testEquationTarget }
-  match matchSymbolsWith false [r##"\mathop{f}(x) + x^{f}"##] [binding] with
-  | .ok matches => matches.size == 2 && matches.all (·.bindingIndex == 0)
-  | .error _ => false
+#guard equationCheckSucceeds r##"\mathop{f}(x) + x^{f}"##
+  [("f", testEquationTarget), ("x", testEquationTarget)]
 #guard equationCheckFailsWith r##"\mathop{\mathrm{argmin}} f"##
   [("f", testEquationTarget)] "unbound symbol"
 #guard equationCheckSucceeds r##"\textstyle{x}"## [("x", testEquationTarget)]
