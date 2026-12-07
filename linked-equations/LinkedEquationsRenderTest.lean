@@ -305,6 +305,17 @@ private def inlineSpanWithTexPrefix (html source requiredPrefix : String) :
       return some (tex, contents)
   return none
 
+private def inlineSpanWithDataTexPrefix
+    (html texPrefix : String) : Option (String × String) := Id.run do
+  for rest in (html.splitOn "<span class=\"smm-m\"").drop 1 do
+    let some tag := textBeforeTagEnd rest | continue
+    let some afterTag := textAfter rest s!"{tag}>" | continue
+    let some contents := textBefore afterTag "</span>" | continue
+    let some tex := attributeValue tag "data-tex" | continue
+    if tex.startsWith texPrefix then
+      return some (tex, contents)
+  return none
+
 private def inlineSpanWithTexPrefixOnSite
     (site : System.FilePath) (source requiredPrefix : String) :
     IO (System.FilePath × String × String) := do
@@ -313,6 +324,15 @@ private def inlineSpanWithTexPrefixOnSite
     if let some (tex, contents) := inlineSpanWithTexPrefix html source requiredPrefix then
       return (path, tex, contents)
   throw <| IO.userError s!"rendered math span for '{source}' was not found"
+
+private def inlineSpanWithDataTexPrefixOnSite
+    (site : System.FilePath) (texPrefix : String) :
+    IO (System.FilePath × String × String) := do
+  for path in ← htmlFiles site do
+    let html ← IO.FS.readFile path
+    if let some (tex, contents) := inlineSpanWithDataTexPrefix html texPrefix then
+      return (path, tex, contents)
+  throw <| IO.userError s!"rendered math data-tex starting with '{texPrefix}' was not found"
 
 private def inlineHrefForFirstPlaceholder (contents dataTex : String) : Option String := do
   let placeholderTail ← textAfter dataTex "\\href{#smm-eq-inline-"
@@ -657,9 +677,9 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
   assertApiHrefTarget site operatorPage operatorHref "X"
   IO.println "PASS bound operator symbol links to the exact API target"
 
-  let embeddedMathSource := r##"\textbf{for \(t>0\)}"##
+  let embeddedMathPrefix := r##"\textbf{for \("##
   let (embeddedMathPage, embeddedMathDataTex, embeddedMathContents) ←
-    inlineSpanWithTexPrefixOnSite site embeddedMathSource ""
+    inlineSpanWithDataTexPrefixOnSite site embeddedMathPrefix
   let some embeddedMathHref :=
       inlineHrefForFirstPlaceholder embeddedMathContents embeddedMathDataTex
     | throw <| IO.userError "embedded text-group math has no anchor inside the math span"
