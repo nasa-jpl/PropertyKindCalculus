@@ -647,7 +647,7 @@ if (payload.removeTarget) {
 }
 dom.window.eval(script);
 dom.window.document.dispatchEvent(new dom.window.Event("DOMContentLoaded"));
-const links = Array.from(math.querySelectorAll("a[href]"));
+const links = Array.from(math.querySelectorAll("a[href]:not(.smm-eq-target)"));
 const href = links.length === 1
   ? (() => {
       const target = new URL(links[0].getAttribute("href"), dom.window.document.URL);
