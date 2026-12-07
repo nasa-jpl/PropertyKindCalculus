@@ -69,6 +69,8 @@ The package ships six libraries so the core is exportable on its own:
 | `Torch` | `torch/` | the TorchLean-backed instance of the R10 exec/spec refinement bridge — the binary32 `FP32` (rounding spec) and `IEEE32Exec` (executable) carriers realizing `CarrierRefinement`; depends on TorchLean | `lake build Torch` |
 | `ForPhysLib` | `ForPhysLib/` | **the PhysLib proposal** ([`ForPhysLib/README.md`](ForPhysLib/README.md)) — a metrology layer offered to PhysLib in [#1579](https://github.com/leanprover-community/physlib/pull/1579), as four prose documents (overview, 31 requirements in 9 tiers, 11 reasons, the staged adoption ladder) plus the worked case study that supplies their evidence: the harmonic oscillator typed four ways, each scored against MR1–MR19 plus the appended MR32, every verdict a build artifact. Takes the package directory as its `srcDir`, as the core library does, so the browsable tree *is* the module path (`ForPhysLib.CaseStudies.HarmonicOscillator.Attempt4Pkc`) with no intermediate namespace mirror; PhysLib + Mathlib-backed | `lake build ForPhysLib` |
 
+The standalone Verso equation-symbol checker is in [`linked-equations/`](linked-equations/).
+
 The core spine and its `import PropertyKindCalculus` stay Mathlib-free. Note that
 `require`-ing the package now also *resolves* the TorchLean dependency (it backs only
 the `Torch` library), so a consumer's lock file lists it even when only the core is
