@@ -1451,13 +1451,16 @@ private def quantifierRelationRanges (chars : Array Char) (start stop : Nat) :
 private def quantifierKeyExtentMismatchMessage : String :=
   "quantifierSymbolTokenRanges disagreed with the full-equation key match extent"
 
-private def keyPatternCoversSource (key : String) (fullSource : NormalizedTeX)
+private def keyPatternCoversSource (key fullText : String) (fullSource : NormalizedTeX)
     (tokens : Array SymbolToken) (expectedStart expectedStop : Nat) :
     Except String Unit := do
   let pattern ← keyPatternE key
+  let absoluteTokens := tokenize fullText
+  if absoluteTokens.size != tokens.size then
+    throw quantifierKeyExtentMismatchMessage
   let mut tokenIndex? := none
-  for index in [:tokens.size] do
-    if normalizedSourceStart fullSource tokens[index]!.start == expectedStart then
+  for index in [:absoluteTokens.size] do
+    if absoluteTokens[index]!.start == expectedStart then
       tokenIndex? := some index
   let some tokenIndex := tokenIndex? | throw quantifierKeyExtentMismatchMessage
   let some matchedStop := matchPattern fullSource tokens tokenIndex pattern
@@ -1477,13 +1480,14 @@ private def fullEquationKeyExtentMismatchDetected (equation key : String)
   if !sliceLocalKeyPatternCoversSource key then return false
   let normalized := normalizeTeX equation
   let tokens := tokenizeNormalized normalized
-  match keyPatternCoversSource key normalized tokens start stop with
+  match keyPatternCoversSource key equation normalized tokens start stop with
   | .ok _ => return false
   | .error message => return message == quantifierKeyExtentMismatchMessage
 
 private def quantifierSymbolTokenRanges (chars : Array Char) (start stop : Nat) :
     Array (Nat × Nat) := Id.run do
-  let fullSource := normalizeTeX (charsToString chars 0 chars.size)
+  let fullText := charsToString chars 0 chars.size
+  let fullSource := normalizeTeX fullText
   let fullTokens := tokenizeNormalized fullSource
   let normalized := normalizeTeX (charsToString chars start stop)
   let sourceChars := normalized.chars
@@ -1546,11 +1550,13 @@ private def quantifierSymbolTokenRanges (chars : Array Char) (start stop : Nat) 
         panic! "quantifierSymbolTokenRanges failed to advance through an index"
     if parsingScripts then
       panic! "quantifierSymbolTokenRanges exhausted its index scan fuel"
-    let keySource := charsToString sourceChars token.start symbolStop
     let tokenStart := normalizedSourceStart normalized token.start
     let tokenStop := normalizedSourceStop normalized symbolStop
-    match keyPatternCoversSource keySource fullSource fullTokens
-        (start + tokenStart) (start + tokenStop) with
+    let originalStart := start + tokenStart
+    let originalStop := start + tokenStop
+    let keySource := charsToString chars originalStart originalStop
+    match keyPatternCoversSource keySource fullText fullSource fullTokens
+        originalStart originalStop with
     | .ok _ => pure ()
     | .error message => panic! s!"{message}"
     ranges := ranges.push (start + tokenStart, start + tokenStop)
@@ -2695,6 +2701,8 @@ private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.
   "is bound but no"
 #guard equationCheckSucceeds r##"(\forall x_1): P(x_1)"##
   [("x_1", .bound "quantified subscript"), ("P", testEquationTarget)]
+#guard equationCheckSucceeds r##"\forall {x _ i}, P(x_i)"##
+  [("x_i", .bound "grouped quantified subscript"), ("P", testEquationTarget)]
 #guard equationCheckSucceeds r##"\forall x_1.2y=0"##
   [("x_1", .bound "quantified subscript"), ("y", testEquationTarget)]
 #guard equationCheckFailsWith r##"\forall x_1.2y=0"##
