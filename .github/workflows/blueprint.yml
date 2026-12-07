@@ -180,6 +180,11 @@ jobs:
         working-directory: linked-equations
         run: lake build
 
+      - name: Set up Node.js for linked-equations render tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Install pinned jsdom for linked-equations render tests
         run: |
           npm install --prefix "$RUNNER_TEMP/linked-equations-render-test" \
