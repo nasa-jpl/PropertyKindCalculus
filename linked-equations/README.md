@@ -43,7 +43,9 @@ limit, only variables before its first relation are bound, so limits and supersc
 prefix has no symbol, the variables between the first and second relations are bound instead:
 `\sum_{i \le n}` binds `i`, and `\min_{0 \le i \le 3}` binds `i` while keeping both limits free.
 For `\forall` and `\exists`, the binder segment ends at its first top-level comma, colon, `\colon`,
-period, `\mid`, `\;`, or `\quad`; relation rules apply only before that separator.
+period, `\mid`, `\;`, `\quad`, `\,`, or explicit TeX space `\ `; it also stops before a
+closing `)`, `]`, or `}` that closes a group opened before the quantifier. Relation rules apply
+only before that boundary.
 Relation scans skip control sequences and spacing commands such as `\:` and `\,`; only bare
 relation characters and relation control words delimit operator binders.
 Binder

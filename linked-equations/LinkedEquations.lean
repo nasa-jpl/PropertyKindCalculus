@@ -885,60 +885,126 @@ private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
     else
       return some (start, firstStart)
 
-private def quantifierBinderEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
-  let mut braceDepth := 0
-  let mut nestedSetDepth := 0
-  let mut parenDepth := 0
-  let mut bracketDepth := 0
+private def quantifierSeparatorAt (chars : Array Char) (index stop : Nat) : Bool := Id.run do
+  if index >= stop then return false
+  return chars[index]! == ',' || chars[index]! == ':' || chars[index]! == '.' ||
+    ((startsAt chars index "\\colon") &&
+      !(index + 6 < stop && isAsciiLetter chars[index + 6]!)) ||
+    ((startsAt chars index "\\mid") &&
+      !(index + 4 < stop && isAsciiLetter chars[index + 4]!)) ||
+    startsAt chars index "\\;" ||
+    ((startsAt chars index "\\quad") &&
+      !(index + 5 < stop && isAsciiLetter chars[index + 5]!)) ||
+    startsAt chars index "\\," || startsAt chars index "\\ "
+
+private def quantifierBinderEnd (chars : Array Char) (quantifierStart start stop : Nat) :
+    Nat := Id.run do
+  let mut outerBraceDepth := 0
+  let mut outerNestedSetDepth := 0
+  let mut outerParenDepth := 0
+  let mut outerBracketDepth := 0
+  let mut prefixIndex := 0
+  let mut prefixFuel := quantifierStart
+  while prefixIndex < quantifierStart && prefixFuel > 0 do
+    prefixFuel := prefixFuel - 1
+    let previousIndex := prefixIndex
+    if startsAt chars prefixIndex "\\{" then
+      outerNestedSetDepth := outerNestedSetDepth + 1
+      prefixIndex := prefixIndex + 2
+    else if startsAt chars prefixIndex "\\}" then
+      if outerNestedSetDepth > 0 then outerNestedSetDepth := outerNestedSetDepth - 1
+      prefixIndex := prefixIndex + 2
+    else if chars[prefixIndex]! == '{' then
+      outerBraceDepth := outerBraceDepth + 1
+      prefixIndex := prefixIndex + 1
+    else if chars[prefixIndex]! == '}' && outerBraceDepth > 0 then
+      outerBraceDepth := outerBraceDepth - 1
+      prefixIndex := prefixIndex + 1
+    else if chars[prefixIndex]! == '(' then
+      outerParenDepth := outerParenDepth + 1
+      prefixIndex := prefixIndex + 1
+    else if chars[prefixIndex]! == ')' && outerParenDepth > 0 then
+      outerParenDepth := outerParenDepth - 1
+      prefixIndex := prefixIndex + 1
+    else if chars[prefixIndex]! == '[' then
+      outerBracketDepth := outerBracketDepth + 1
+      prefixIndex := prefixIndex + 1
+    else if chars[prefixIndex]! == ']' && outerBracketDepth > 0 then
+      outerBracketDepth := outerBracketDepth - 1
+      prefixIndex := prefixIndex + 1
+    else if chars[prefixIndex]! == '\\' then
+      prefixIndex := binderControlSequenceEnd chars prefixIndex quantifierStart
+    else
+      prefixIndex := prefixIndex + 1
+    if prefixIndex ≤ previousIndex then
+      panic! "quantifierBinderEnd failed to advance through its prefix"
+  if prefixIndex < quantifierStart then
+    panic! "quantifierBinderEnd exhausted its prefix scan fuel"
+  let mut braceDepth := outerBraceDepth
+  let mut nestedSetDepth := outerNestedSetDepth
+  let mut parenDepth := outerParenDepth
+  let mut bracketDepth := outerBracketDepth
   let mut index := start
-  while index < stop do
+  let mut fuel := stop - start
+  while index < stop && fuel > 0 do
+    fuel := fuel - 1
+    let previousIndex := index
     if startsAt chars index "\\{" then
       nestedSetDepth := nestedSetDepth + 1
       index := index + 2
     else if startsAt chars index "\\}" then
-      if nestedSetDepth > 0 then nestedSetDepth := nestedSetDepth - 1
+      if nestedSetDepth > outerNestedSetDepth then
+        nestedSetDepth := nestedSetDepth - 1
+      else if nestedSetDepth == outerNestedSetDepth && outerNestedSetDepth > 0 &&
+          braceDepth == outerBraceDepth && parenDepth == outerParenDepth &&
+          bracketDepth == outerBracketDepth then
+        return index
       index := index + 2
     else if chars[index]! == '{' then
       braceDepth := braceDepth + 1
       index := index + 1
-    else if chars[index]! == '}' && braceDepth > 0 then
-      braceDepth := braceDepth - 1
+    else if chars[index]! == '}' then
+      if braceDepth > outerBraceDepth then
+        braceDepth := braceDepth - 1
+      else if braceDepth == outerBraceDepth && outerBraceDepth > 0 &&
+          nestedSetDepth == outerNestedSetDepth && parenDepth == outerParenDepth &&
+          bracketDepth == outerBracketDepth then
+        return index
       index := index + 1
     else if chars[index]! == '(' then
       parenDepth := parenDepth + 1
       index := index + 1
-    else if chars[index]! == ')' && parenDepth > 0 then
-      parenDepth := parenDepth - 1
+    else if chars[index]! == ')' then
+      if parenDepth > outerParenDepth then
+        parenDepth := parenDepth - 1
+      else if parenDepth == outerParenDepth && outerParenDepth > 0 &&
+          braceDepth == outerBraceDepth && nestedSetDepth == outerNestedSetDepth &&
+          bracketDepth == outerBracketDepth then
+        return index
       index := index + 1
     else if chars[index]! == '[' then
       bracketDepth := bracketDepth + 1
       index := index + 1
-    else if chars[index]! == ']' && bracketDepth > 0 then
-      bracketDepth := bracketDepth - 1
+    else if chars[index]! == ']' then
+      if bracketDepth > outerBracketDepth then
+        bracketDepth := bracketDepth - 1
+      else if bracketDepth == outerBracketDepth && outerBracketDepth > 0 &&
+          braceDepth == outerBraceDepth && nestedSetDepth == outerNestedSetDepth &&
+          parenDepth == outerParenDepth then
+        return index
       index := index + 1
-    else if braceDepth == 0 && nestedSetDepth == 0 &&
-        parenDepth == 0 && bracketDepth == 0 &&
-        (chars[index]! == ',' || chars[index]! == ':' || chars[index]! == '.') then
-      return index
-    else if braceDepth == 0 && nestedSetDepth == 0 &&
-        parenDepth == 0 && bracketDepth == 0 &&
-        ((startsAt chars index "\\colon" &&
-            !(index + 6 < stop && isAsciiLetter chars[index + 6]!)) ||
-          (startsAt chars index "\\mid" &&
-            !(index + 4 < stop && isAsciiLetter chars[index + 4]!)) ||
-          startsAt chars index "\\;" ||
-          (startsAt chars index "\\quad" &&
-            !(index + 5 < stop && isAsciiLetter chars[index + 5]!))) then
+    else if braceDepth == outerBraceDepth && nestedSetDepth == outerNestedSetDepth &&
+        parenDepth == outerParenDepth && bracketDepth == outerBracketDepth &&
+        quantifierSeparatorAt chars index stop then
       return index
     else if chars[index]! == '\\' then
-      if index + 1 < stop && isAsciiLetter chars[index + 1]! then
-        index := index + 2
-        while index < stop && isAsciiLetter chars[index]! do
-          index := index + 1
-      else
-        index := min stop (index + 2)
+      index := binderControlSequenceEnd chars index stop
     else
       index := index + 1
+    if index ≤ previousIndex then
+      panic! "quantifierBinderEnd failed to advance"
+  if index < stop then
+    panic! "quantifierBinderEnd exhausted its scan fuel"
   return stop
 
 private def matchingSetBraceEnd (chars : Array Char) (start : Nat) : Option Nat := Id.run do
@@ -1225,8 +1291,8 @@ private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run 
           let bodyStop := if groupArgument
             then max bodyStart (argumentStop - 1)
             else argumentStop
-          let binderStop := quantifierBinderEnd chars bodyStart bodyStop
-          let hasSeparator := binderStop < bodyStop
+          let binderStop := quantifierBinderEnd chars index bodyStart bodyStop
+          let hasSeparator := quantifierSeparatorAt chars binderStop bodyStop
           let hasRelation := binderSegmentEnd chars bodyStart binderStop < binderStop
           if groupArgument || hasSeparator || hasRelation then
             if let some (boundStart, boundStop) :=
@@ -1906,14 +1972,35 @@ private def binderStopsAtRelation (relation : String) : Bool := Id.run do
 
 private def stopsAtQuantifierSeparator (separator : String) : Bool := Id.run do
   let chars := ("i" ++ separator ++ " P").toList.toArray
-  return quantifierBinderEnd chars 0 chars.size == 1
+  return quantifierBinderEnd chars 0 0 chars.size == 1
 
-#guard [",", ":", "\\colon", ".", "\\mid", "\\;", "\\quad"].all
+#guard [",", ":", "\\colon", ".", "\\mid", "\\;", "\\quad", "\\,", "\\ "].all
   stopsAtQuantifierSeparator
+
+private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.run do
+  let chars := source.toList.toArray
+  let quantifierStart := 1
+  let start := skipBinderSpacing chars (quantifierStart + "\\forall".length) chars.size
+  return quantifierBinderEnd chars quantifierStart start chars.size == start + 1
+
+#guard [r##"(\forall x) P"##, r##"[\forall x] P"##, r##"{\forall x} P"##].all
+  stopsAtEnclosingQuantifierGroupClose
+
+#guard equationCheckSucceeds r##"(\forall x\, P(x)), (\forall y\, Q(y))"##
+  [("x", .bound "first quantifier"), ("P", testEquationTarget),
+   ("y", .bound "second quantifier"), ("Q", testEquationTarget)]
+#guard equationCheckFailsWith r##"(\forall x\, P(x)), (\forall y\, Q(y))"##
+  [("x", .bound "first quantifier"), ("P", .bound "not a binder"),
+   ("y", .bound "second quantifier"), ("Q", testEquationTarget)]
+  "is bound but no"
+#guard equationCheckFailsWith r##"(\forall x\, P(x)), (\forall y\, Q(y))"##
+  [("x", .bound "first quantifier"), ("P", testEquationTarget),
+   ("y", .bound "second quantifier"), ("Q", .bound "not a binder")]
+  "is bound but no"
 #guard
   let source := r##"f(i,j)"##
   let chars := source.toList.toArray
-  quantifierBinderEnd chars 0 chars.size == chars.size
+  quantifierBinderEnd chars 0 0 chars.size == chars.size
 
 #guard equationCheckFailsWith "\\bigcup_{i\\notin S} x"
   [("i", testEquationTarget), ("S", .bound "not a binder"), ("x", testEquationTarget)]
