@@ -171,6 +171,13 @@ private def greekCommands : List String :=
    "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega"].map
     (fun command => "\\" ++ command)
 
+private def letterlikeCommands : List String :=
+  ["\\ell", "\\hbar", "\\imath", "\\jmath", "\\wp", "\\Re", "\\Im", "\\aleph",
+   "\\beth", "\\eth"]
+
+private def symbolLetterCommands : List String :=
+  greekCommands ++ letterlikeCommands
+
 private def isAsciiLetter (c : Char) : Bool :=
   ('a' ≤ c && c ≤ 'z') || ('A' ≤ c && c ≤ 'Z')
 
@@ -785,7 +792,7 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
           else
             output := appendMappedText output ("\\" ++ canonicalCommand) index commandEnd
             index := commandEnd
-        else if mode == .math && (greekCommands.contains ("\\" ++ command)) then
+        else if mode == .math && symbolLetterCommands.contains ("\\" ++ command) then
           let tokenStart := output.size
           output := appendSourceChars source output index commandEnd
           let value := charsToString source index commandEnd
@@ -796,7 +803,7 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
               styleDepth := styles.length }
           containsIdentifier := true
           index := commandEnd
-        else if mode == .text && (greekCommands.contains ("\\" ++ command)) then
+        else if mode == .text && symbolLetterCommands.contains ("\\" ++ command) then
           output := appendSourceChars source output index commandEnd
           containsIdentifier := true
           index := commandEnd
@@ -849,7 +856,7 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
             index := commandEnd
             if mode == .math && !knownTextCommand && !styledSymbolCommands.contains command &&
                 !accentCommands.contains command && !dimensionCommands.contains command &&
-                !greekCommands.contains ("\\" ++ command) then
+                !symbolLetterCommands.contains ("\\" ++ command) then
               hasOperator := hasOperator || mathOperatorCommands.contains command
     else
       let char := source[index]!
@@ -2407,6 +2414,15 @@ private def windowAverageSetBuilder :=
 
 #guard equationCheckFailsWith "x=α" [("x", testEquationTarget)] "unbound symbol 'α'"
 #guard equationCheckSucceeds "x=α" [("x", testEquationTarget), ("α", testEquationTarget)]
+#guard letterlikeCommands.all fun command =>
+  equationCheckFailsWith ("x=" ++ command) [("x", testEquationTarget)] "unbound symbol" &&
+  equationCheckSucceeds ("x=" ++ command)
+    [("x", testEquationTarget), (command, testEquationTarget)] &&
+  equationCheckFailsWith ("x=\\boldsymbol{" ++ command ++ "}")
+    [("x", testEquationTarget)] "unbound symbol" &&
+  equationCheckSucceeds ("x=\\boldsymbol{" ++ command ++ "}")
+    [("x", testEquationTarget),
+     ("\\boldsymbol{" ++ command ++ "}", testEquationTarget)]
 #guard equationCheckSucceeds r##"x_{\textit{in situ}} + x_{\textit{insitu}}"##
   [(r##"x_{\textit{in situ}}"##, testEquationTarget),
    (r##"x_{\textit{insitu}}"##, testEquationTarget)]
