@@ -1100,11 +1100,17 @@ private def quantifierRelationRanges (chars : Array Char) (start stop : Nat) :
     panic! "quantifierRelationRanges exhausted its scan fuel"
   return ranges
 
+private def keyPatternCoversSource (source : String) : Bool := Id.run do
+  let normalized := normalizeTeX source
+  let some pattern := (keyPatternE source).toOption | return false
+  let tokens := tokenizeNormalized normalized
+  return matchPattern normalized tokens 0 pattern == some normalized.chars.size
+
 private def quantifierSymbolTokenRanges (chars : Array Char) (start stop : Nat) :
     Array (Nat × Nat) := Id.run do
-  let source := charsToString chars start stop
-  let sourceChars := source.toList.toArray
-  let tokens := tokenize source
+  let normalized := normalizeTeX (charsToString chars start stop)
+  let sourceChars := normalized.chars
+  let tokens := tokenizeNormalized normalized
   let mut ranges : Array (Nat × Nat) := #[]
   let mut tokenIndex := 0
   let mut fuel := tokens.size
@@ -1138,13 +1144,37 @@ private def quantifierSymbolTokenRanges (chars : Array Char) (start stop : Nat) 
             panic! "quantifierSymbolTokenRanges exhausted its index token fuel"
         else
           parsingScripts := false
+      else if marker < sourceChars.size && sourceChars[marker]! == '\'' then
+        let mut primeStop := marker
+        let mut primeFuel := sourceChars.size - marker
+        while primeStop < sourceChars.size && sourceChars[primeStop]! == '\'' &&
+            primeFuel > 0 do
+          primeFuel := primeFuel - 1
+          let previousPrimeStop := primeStop
+          primeStop := primeStop + 1
+          if primeStop ≤ previousPrimeStop then
+            panic! "quantifierSymbolTokenRanges failed to advance through a prime"
+        if primeStop == marker then
+          panic! "quantifierSymbolTokenRanges failed to consume a prime"
+        symbolStop := primeStop
+      else if startsAt sourceChars marker "\\prime" then
+        let primeStop := binderControlSequenceEnd sourceChars marker sourceChars.size
+        if charsToString sourceChars marker primeStop == "\\prime" then
+          symbolStop := primeStop
+        else
+          parsingScripts := false
       else
         parsingScripts := false
       if parsingScripts && symbolStop ≤ previousSymbolStop then
         panic! "quantifierSymbolTokenRanges failed to advance through an index"
     if parsingScripts then
       panic! "quantifierSymbolTokenRanges exhausted its index scan fuel"
-    ranges := ranges.push (start + token.start, start + symbolStop)
+    let keySource := charsToString sourceChars token.start symbolStop
+    if !keyPatternCoversSource keySource then
+      panic! "quantifierSymbolTokenRanges disagreed with the key tokenizer"
+    let tokenStart := normalizedSourceStart normalized token.start
+    let tokenStop := normalizedSourceStop normalized symbolStop
+    ranges := ranges.push (start + tokenStart, start + tokenStop)
     tokenIndex := tokenIndex + 1
     if tokenIndex ≤ previousTokenIndex then
       panic! "quantifierSymbolTokenRanges failed to advance"
@@ -2188,6 +2218,21 @@ private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.
 #guard equationCheckFailsWith r##"\forall a \le x \le b: P(x)"##
   [("a", .bound "not a binder"), ("x", testEquationTarget),
    ("b", testEquationTarget), ("P", testEquationTarget)]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall x', P(x')"##
+  [("x'", .bound "primed variable"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x', P(x')"##
+  [("x'", .bound "primed variable"), ("P", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall x'', P(x'')"##
+  [("x''", .bound "double-primed variable"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x'', P(x'')"##
+  [("x''", .bound "double-primed variable"), ("P", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall x^\prime, P(x^\prime)"##
+  [("x^\\prime", .bound "prime-command variable"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x^\prime, P(x^\prime)"##
+  [("x^\\prime", .bound "prime-command variable"), ("P", .bound "not a binder")]
   "is bound but no"
 #guard equationCheckSucceeds r##"\forall\, 0 \le i \le 3:\ L[i,i]"##
   [("i", .bound "quantified index"), ("L", testEquationTarget)]

@@ -48,7 +48,8 @@ of the formula; spacing commands never end it. A period is decimal only between 
 baseline, outside subscript and superscript arguments. Split `S` at top-level relations. With at
 least two relations, bind the middle part if it is exactly one symbol token; otherwise, if the
 prefix before the first relation is exactly one symbol token, bind it. If neither rule matches,
-bind only the leading symbol token, including its indices.
+bind only the leading symbol token, including its accents, styles, indices, and primes. Token
+extents come from the same normalized tokenizer and key matcher used for binding keys.
 Relation scans skip control sequences and spacing commands such as `\:` and `\,`; only bare
 relation characters and relation control words delimit operator binders.
 Binder
