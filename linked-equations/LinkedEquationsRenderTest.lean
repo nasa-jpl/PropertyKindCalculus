@@ -129,6 +129,17 @@ t = api X
 :::
 EMBEDDED-FONT-MATH-MARKER {m}`\textbf{for \(t>0\)}`
 
+# Recursive embedded math in nested text groups
+%%%
+tag := "recursive-embedded-text-math"
+%%%
+:::symbols
+```
+t = api X
+```
+:::
+EMBEDDED-RECURSIVE-MATH-MARKER {m}`\text{when \textbf{$t>0$}}`
+
 # Dimension spacing
 %%%
 tag := "dimension-spacing"
@@ -688,6 +699,23 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
       s!"embedded text-group math expected 'api/X.html#X', got '{embeddedMathHref}'"
   assertApiHrefTarget site embeddedMathPage embeddedMathHref "X"
   IO.println "PASS embedded font-group math links t to the exact API target"
+
+  let recursiveMathPrefix := r##"\text{when \textbf{$"##
+  let (recursiveMathPage, recursiveMathDataTex, recursiveMathContents) ←
+    inlineSpanWithDataTexPrefixOnSite site recursiveMathPrefix
+  let recursiveMathLinks :=
+    (recursiveMathContents.splitOn "<a class=\"smm-eq-target\"").length - 1
+  unless recursiveMathLinks == 1 do
+    throw <| IO.userError
+      s!"nested embedded math expected exactly one symbol link, got {recursiveMathLinks}"
+  let some recursiveMathHref :=
+      inlineHrefForFirstPlaceholder recursiveMathContents recursiveMathDataTex
+    | throw <| IO.userError "nested embedded text-group math has no anchor"
+  unless recursiveMathHref == "api/X.html#X" do
+    throw <| IO.userError
+      s!"nested embedded math expected 'api/X.html#X', got '{recursiveMathHref}'"
+  assertApiHrefTarget site recursiveMathPage recursiveMathHref "X"
+  IO.println "PASS nested text-group math renders exactly one t link"
 
   let limitedSource := r##"\operatorname{arg\,min}\limits_{x} f"##
   let (limitedPage, limitedDataTex, limitedContents) ←

@@ -111,6 +111,7 @@ private structure SymbolToken where
   start : Nat
   stop : Nat
   optional : Bool := false
+  styleDepth : Nat := 0
 deriving Inhabited
 
 private structure KeyPattern where
@@ -361,6 +362,8 @@ private structure NormalizedTeX where
   sourceStarts : Array Nat
   sourceStops : Array Nat
   sourceLength : Nat
+  tokens : Array SymbolToken
+  error? : Option String
 deriving Inhabited
 
 private def appendSourceChars (source : Array Char) (output : Array MappedTeXChar)
@@ -378,223 +381,512 @@ private def appendMappedText (output : Array MappedTeXChar) (text : String)
     output := output.push { value, sourceStart, sourceStop }
   return output
 
-private structure EmbeddedMathSpan where
-  openerStart : Nat
-  contentStart : Nat
-  contentStop : Nat
-  afterClose : Nat
+private inductive TeXMode where
+  | math
+  | text
+deriving Inhabited, BEq
 
-private def embeddedMathSpans (chars : Array Char) (start stop : Nat) :
-    Array EmbeddedMathSpan := Id.run do
-  let mut spans := #[]
-  let mut cursor := start
-  let mut fuel := stop - start + 1
-  while cursor < stop && fuel > 0 do
-    fuel := fuel - 1
-    let previousCursor := cursor
-    if chars[cursor]! == '$' then
-      let mut scan := cursor + 1
-      let mut close? := none
-      while scan < stop && close?.isNone do
-        if chars[scan]! == '\\' then
-          scan := min stop (scan + 2)
-        else if chars[scan]! == '$' then
-          close? := some scan
-        else
-          scan := scan + 1
-      if let some close := close? then
-        spans := spans.push
-          { openerStart := cursor, contentStart := cursor + 1,
-            contentStop := close, afterClose := close + 1 }
-        cursor := close + 1
-      else
-        cursor := cursor + 1
-    else if chars[cursor]! == '\\' && chars[cursor + 1]? == some '(' then
-      let mut scan := cursor + 2
-      let mut close? := none
-      while scan < stop && close?.isNone do
-        if chars[scan]! == '\\' && chars[scan + 1]? == some ')' then
-          close? := some scan
-        else if chars[scan]! == '\\' then
-          let mut commandEnd := scan + 1
-          while commandEnd < stop && isAsciiLetter chars[commandEnd]! do
-            commandEnd := commandEnd + 1
-          scan := if commandEnd == scan + 1 then min stop (scan + 2) else commandEnd
-        else
-          scan := scan + 1
-      if let some close := close? then
-        spans := spans.push
-          { openerStart := cursor, contentStart := cursor + 2,
-            contentStop := close, afterClose := close + 2 }
-        cursor := close + 2
-      else
-        cursor := min stop (cursor + 2)
-    else if chars[cursor]! == '\\' then
-      let mut commandEnd := cursor + 1
-      while commandEnd < stop && isAsciiLetter chars[commandEnd]! do
-        commandEnd := commandEnd + 1
-      cursor := if commandEnd == cursor + 1 then min stop (cursor + 2) else commandEnd
-    else
-      cursor := cursor + 1
-    if cursor ≤ previousCursor then
-      panic! "embeddedMathSpans failed to advance"
-  if cursor < stop then
-    panic! "embeddedMathSpans exhausted its scan fuel"
-  return spans
+private inductive TeXStop where
+  | rangeEnd
+  | brace
+  | dollar
+  | mathParen
+deriving Inhabited, BEq
 
-private partial def normalizeTeXRange (source : Array Char) (start stop : Nat)
-    (insideGroup preserveWhitespace : Bool) : Array MappedTeXChar := Id.run do
+private structure TeXDescent where
+  mapped : Array MappedTeXChar := #[]
+  tokens : Array SymbolToken := #[]
+  hadEmbeddedMath : Bool := false
+  containsIdentifier : Bool := false
+  hasOperator : Bool := false
+  error? : Option String := none
+  next : Nat := 0
+deriving Inhabited
+
+private def styledTeXKey (styles : List String) (value : String) : String :=
+  styles.reverse.foldl (fun inner style => "\\" ++ style ++ "{" ++ inner ++ "}") value
+
+private def mappedTeXText (mapped : Array MappedTeXChar) (start stop : Nat) : String :=
+  String.ofList ((mapped.extract start stop).map (·.value)).toList
+
+private def shiftSymbolTokens (tokens : Array SymbolToken) (offset : Nat) :
+    Array SymbolToken :=
+  tokens.map fun token =>
+    { token with start := token.start + offset, stop := token.stop + offset }
+
+private def firstTeXError (current next : Option String) : Option String :=
+  match current with
+  | some error => some error
+  | none => next
+
+private def isMathOperatorChar (char : Char) : Bool :=
+  char == '+' || char == '-' || char == '=' || char == '<' || char == '>' ||
+    char == '/' || char == '*' || char == '|' || char == ',' || char == ':' ||
+    char == ';' || char == '×' || char == '÷' || char == '±' || char == '∓'
+
+private def mathOperatorCommands : List String :=
+  ["times", "cdot", "div", "pm", "mp", "le", "leq", "ge", "geq", "lt", "gt",
+   "in", "notin", "subset", "subseteq", "cup", "cap", "to", "rightarrow",
+   "mapsto", "perp", "parallel", "approx", "sim", "equiv", "neq", "ne",
+   "land", "lor", "sum", "prod", "int", "min", "max", "argmin", "argmax"]
+
+private partial def descendTeXRange (source : Array Char) (start stop : Nat)
+    (mode : TeXMode) (styles : List String) (stopAt : TeXStop) : TeXDescent := Id.run do
   let mut output := #[]
+  let mut tokens := #[]
+  let mut hadEmbeddedMath := false
+  let mut containsIdentifier := false
+  let mut hasOperator := false
+  let mut error? := none
   let mut index := start
-  while index < stop do
-    if insideGroup && isTeXWhitespace source[index]! then
+  let mut fuel := stop - start + 1
+  while index < stop && fuel > 0 do
+    fuel := fuel - 1
+    let previousIndex := index
+    let atStop :=
+      match stopAt with
+      | .rangeEnd => false
+      | .brace => source[index]? == some '}'
+      | .dollar => source[index]? == some '$'
+      | .mathParen => source[index]? == some '\\' && source[index + 1]? == some ')'
+    if atStop then
+      return {
+        mapped := output
+        tokens
+        hadEmbeddedMath
+        containsIdentifier
+        hasOperator
+        error?
+        next := index
+      }
+    else if mode == .text && source[index]! == '$' then
+      let openerStart := output.size
+      output := appendSourceChars source output index (index + 1)
+      let child := descendTeXRange source (index + 1) stop .math [] .dollar
+      let contentOffset := output.size
+      output := output ++ child.mapped
+      tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+      error? := firstTeXError error? child.error?
+      containsIdentifier := containsIdentifier || child.containsIdentifier
+      hasOperator := hasOperator || child.hasOperator
+      hadEmbeddedMath := true
+      if child.next < stop && source[child.next]? == some '$' then
+        output := appendSourceChars source output child.next (child.next + 1)
+        index := child.next + 1
+      else
+        index := child.next
+      if output.size == openerStart then
+        panic! "TeX descent failed to consume a dollar opener"
+    else if mode == .text && source[index]! == '\\' &&
+        source[index + 1]? == some '(' then
+      let openerStart := output.size
+      output := appendSourceChars source output index (index + 2)
+      let child := descendTeXRange source (index + 2) stop .math [] .mathParen
+      let contentOffset := output.size
+      output := output ++ child.mapped
+      tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+      error? := firstTeXError error? child.error?
+      containsIdentifier := containsIdentifier || child.containsIdentifier
+      hasOperator := hasOperator || child.hasOperator
+      hadEmbeddedMath := true
+      if child.next + 1 < stop && source[child.next]? == some '\\' &&
+          source[child.next + 1]? == some ')' then
+        output := appendSourceChars source output child.next (child.next + 2)
+        index := child.next + 2
+      else
+        index := child.next
+      if output.size == openerStart then
+        panic! "TeX descent failed to consume a parenthesis math opener"
+    else if mode == .text && isTeXWhitespace source[index]! then
       let mut next := index + 1
       while next < stop && isTeXWhitespace source[next]! do
         next := next + 1
-      let mut wordStart := index
-      while wordStart > start && isAsciiLetter source[wordStart - 1]! do
-        wordStart := wordStart - 1
-      if preserveWhitespace then
-        output := output.push
-          { value := ' ', sourceStart := index, sourceStop := next }
-      else if wordStart > start && source[wordStart - 1]! == '\\' &&
-          next < stop && isAsciiLetter source[next]! then
-        output := output.push
-          { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
+      output := output.push { value := ' ', sourceStart := index, sourceStop := next }
       index := next
+    else if mode == .math && isTeXWhitespace source[index]! then
+      let mut next := index + 1
+      while next < stop && isTeXWhitespace source[next]! do
+        next := next + 1
+      index := next
+    else if source[index]! == '{' then
+      let groupStart := index
+      output := output.push
+        { value := '{', sourceStart := index, sourceStop := index + 1 }
+      let contentOffset := output.size
+      let child := descendTeXRange source (index + 1) stop mode styles .brace
+      output := output ++ child.mapped
+      tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+      error? := firstTeXError error? child.error?
+      hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+      containsIdentifier := containsIdentifier || child.containsIdentifier
+      hasOperator := hasOperator || child.hasOperator
+      if child.next < stop && source[child.next]? == some '}' then
+        output := output.push
+          { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+        index := child.next + 1
+      else
+        index := child.next
+      if index ≤ groupStart then
+        panic! "TeX descent failed to advance past a group"
     else if source[index]! == '\\' then
       let mut commandEnd := index + 1
       while commandEnd < stop && isAsciiLetter source[commandEnd]! do
         commandEnd := commandEnd + 1
       if commandEnd == index + 1 then
         output := appendSourceChars source output index (min stop (index + 2))
+        if mode == .math && source[index + 1]? == some ')' then
+          hasOperator := true
         index := min stop (index + 2)
       else
         let command := charsToString source (index + 1) commandEnd
-        if accentCommands.contains command then
-          let argumentStart := skipTeXWhitespace source commandEnd stop
-          let argumentStop := accentArgumentEnd source argumentStart stop
-          if argumentStart < stop && argumentStop > argumentStart && argumentStop ≤ stop then
-            output := appendSourceChars source output index commandEnd
-            if source[argumentStart]? == some '{' then
-              match matchingBraceEnd source argumentStart with
-              | some groupEnd =>
-                output := output.push
-                  { value := '{', sourceStart := argumentStart, sourceStop := argumentStart + 1 }
-                output := output ++ normalizeTeXRange source (argumentStart + 1)
-                  (groupEnd - 1) true preserveWhitespace
-                output := output.push
-                  { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
-                index := groupEnd
-              | none =>
-                index := commandEnd
-            else
-              output := output.push
-                { value := '{', sourceStart := argumentStart, sourceStop := argumentStart }
-              output := output ++ normalizeTeXRange source argumentStart argumentStop
-                true preserveWhitespace
-              output := output.push
-                { value := '}', sourceStart := argumentStop, sourceStop := argumentStop }
-              index := argumentStop
-          else
-            output := appendSourceChars source output index commandEnd
-            index := commandEnd
-        else if textGroupCommands.contains command || command == "operatorname" then
+        let fontAlias := (styledSymbolAliases.map Prod.fst).contains command
+        let knownTextCommand := textGroupCommands.contains command || fontAlias
+        if mode == .math && command == "operatorname" then
           let prefixStop :=
-            if command == "operatorname" && source[commandEnd]? == some '*' then commandEnd + 1
-            else commandEnd
+            if source[commandEnd]? == some '*' then commandEnd + 1 else commandEnd
           let groupStart := skipTeXWhitespace source prefixStop stop
           if source[groupStart]? == some '{' then
-            match matchingBraceEnd source groupStart with
-            | some groupEnd =>
-              output := appendSourceChars source output index prefixStop
+            let groupOutputStart := output.size
+            output := appendSourceChars source output index prefixStop
+            output := output.push
+              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+            let child := descendTeXRange source (groupStart + 1) stop .text [] .brace
+            output := output ++ child.mapped
+            error? := firstTeXError error? child.error?
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            if child.next < stop && source[child.next]? == some '}' then
               output := output.push
-                { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-              let contentStart := groupStart + 1
-              let contentStop := groupEnd - 1
-              let mut contentCursor := contentStart
-              for span in embeddedMathSpans source contentStart contentStop do
-                output := output ++ normalizeTeXRange source contentCursor span.openerStart
-                  true true
-                output := appendSourceChars source output span.openerStart span.contentStart
-                output := output ++ normalizeTeXRange source span.contentStart span.contentStop
-                  true false
-                output := appendSourceChars source output span.contentStop span.afterClose
-                contentCursor := span.afterClose
-              output := output ++ normalizeTeXRange source contentCursor contentStop true true
-              output := output.push
-                { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
-              index := groupEnd
-            | none =>
-              output := appendSourceChars source output index prefixStop
-              index := prefixStop
+                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+              index := child.next + 1
+            else
+              index := child.next
+            tokens := tokens.push
+              { value := mappedTeXText output groupOutputStart output.size
+                start := groupOutputStart
+                stop := output.size
+                optional := true }
           else
             output := appendSourceChars source output index prefixStop
             index := prefixStop
-        else if styledSymbolCommands.contains command then
-          let groupStart := skipTeXWhitespace source commandEnd stop
-          let canonicalCommand := canonicalStyledSymbolCommand command
-          let canonicalName := "\\" ++ canonicalCommand
-          let groupPreservesWhitespace := preserveWhitespace || canonicalCommand == "mathrm"
-          if source[groupStart]? == some '{' then
-            match matchingBraceEnd source groupStart with
-            | some groupEnd =>
-              output := appendMappedText output canonicalName index commandEnd
-              output := output.push
-                { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-              output := output ++ normalizeTeXRange source (groupStart + 1)
-                (groupEnd - 1) true groupPreservesWhitespace
-              output := output.push
-                { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
-              index := groupEnd
-            | none =>
-              output := appendMappedText output canonicalName index commandEnd
-              index := commandEnd
-          else
-            output := appendMappedText output canonicalName index commandEnd
-            index := commandEnd
-        else
+        else if mode == .math && textGroupCommands.contains command then
           let groupStart := skipTeXWhitespace source commandEnd stop
           if source[groupStart]? == some '{' then
-            match matchingBraceEnd source groupStart with
-            | some groupEnd =>
-              output := appendSourceChars source output index commandEnd
+            let groupOutputStart := output.size
+            output := appendSourceChars source output index commandEnd
+            output := output.push
+              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+            let contentOffset := output.size
+            let child := descendTeXRange source (groupStart + 1) stop .text [] .brace
+            output := output ++ child.mapped
+            tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+            error? := firstTeXError error? child.error?
+            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            hasOperator := hasOperator || child.hasOperator
+            if child.next < stop && source[child.next]? == some '}' then
               output := output.push
-                { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
-              output := output ++ normalizeTeXRange source (groupStart + 1)
-                (groupEnd - 1) true preserveWhitespace
-              output := output.push
-                { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
-              index := groupEnd
-            | none =>
-              output := appendSourceChars source output index commandEnd
-              index := commandEnd
+                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+              index := child.next + 1
+            else
+              index := child.next
+            if output.size <= groupOutputStart then
+              panic! "TeX text group failed to advance"
           else
             output := appendSourceChars source output index commandEnd
             index := commandEnd
-    else if source[index]! == '{' then
-      match matchingBraceEnd source index with
-      | some groupEnd =>
-        output := output.push
-          { value := '{', sourceStart := index, sourceStop := index + 1 }
-        output := output ++ normalizeTeXRange source (index + 1)
-          (groupEnd - 1) true preserveWhitespace
-        output := output.push
-          { value := '}', sourceStart := groupEnd - 1, sourceStop := groupEnd }
-        index := groupEnd
-      | none =>
-        output := output.push
-          { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
-        index := index + 1
+        else if mode == .math && fontAlias then
+          let canonicalCommand := canonicalStyledSymbolCommand command
+          let groupStart := skipTeXWhitespace source commandEnd stop
+          if source[groupStart]? == some '{' then
+            let groupOutputStart := output.size
+            output := appendMappedText output ("\\" ++ canonicalCommand) index commandEnd
+            output := output.push
+              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+            let contentOffset := output.size
+            let child := descendTeXRange source (groupStart + 1) stop .text [] .brace
+            output := output ++ child.mapped
+            error? := firstTeXError error? child.error?
+            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            hasOperator := hasOperator || child.hasOperator
+            if child.next < stop && source[child.next]? == some '}' then
+              output := output.push
+                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+              index := child.next + 1
+            else
+              index := child.next
+            if child.hadEmbeddedMath then
+              tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+            else if child.containsIdentifier then
+              let groupValue := mappedTeXText output groupOutputStart output.size
+              tokens := tokens.push
+                { value := styledTeXKey styles groupValue
+                  start := groupOutputStart
+                  stop := output.size
+                  styleDepth := styles.length + 1 }
+              containsIdentifier := true
+          else
+            output := appendMappedText output ("\\" ++ canonicalCommand) index commandEnd
+            index := commandEnd
+        else if mode == .text && knownTextCommand then
+          let groupStart := skipTeXWhitespace source commandEnd stop
+          if source[groupStart]? == some '{' then
+            output := appendSourceChars source output index commandEnd
+            output := output.push
+              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+            let contentOffset := output.size
+            let child := descendTeXRange source (groupStart + 1) stop .text [] .brace
+            output := output ++ child.mapped
+            tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+            error? := firstTeXError error? child.error?
+            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            hasOperator := hasOperator || child.hasOperator
+            if child.next < stop && source[child.next]? == some '}' then
+              output := output.push
+                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+              index := child.next + 1
+            else
+              index := child.next
+          else
+            output := appendSourceChars source output index commandEnd
+            index := commandEnd
+        else if mode == .math && command == "mathop" &&
+            source[commandEnd]? == some '{' then
+          let groupOutputStart := output.size
+          output := appendSourceChars source output index commandEnd
+          output := output.push
+            { value := '{', sourceStart := commandEnd, sourceStop := commandEnd + 1 }
+          let child := descendTeXRange source (commandEnd + 1) stop .math styles .brace
+          output := output ++ child.mapped
+          error? := firstTeXError error? child.error?
+          hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+          containsIdentifier := containsIdentifier || child.containsIdentifier
+          hasOperator := hasOperator || child.hasOperator
+          if child.next < stop && source[child.next]? == some '}' then
+            output := output.push
+              { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+            index := child.next + 1
+          else
+            index := child.next
+          if child.tokens.any fun token => !token.optional then
+            tokens := tokens.push
+              { value := mappedTeXText output groupOutputStart output.size
+                start := groupOutputStart
+                stop := output.size
+                optional := true }
+        else if mode == .math && accentCommands.contains command then
+          let argumentStart := skipTeXWhitespace source commandEnd stop
+          let accentOutputStart := output.size
+          output := appendSourceChars source output index commandEnd
+          if argumentStart < stop && source[argumentStart]? == some '{' then
+            output := output.push
+              { value := '{', sourceStart := argumentStart, sourceStop := argumentStart + 1 }
+            let child := descendTeXRange source (argumentStart + 1) stop .math styles .brace
+            output := output ++ child.mapped
+            error? := firstTeXError error? child.error?
+            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            hasOperator := hasOperator || child.hasOperator
+            if child.next < stop && source[child.next]? == some '}' then
+              output := output.push
+                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+              index := child.next + 1
+            else
+              index := child.next
+            if child.tokens.any fun token => !token.optional then
+              let accentKey := mappedTeXText output accentOutputStart output.size
+              tokens := tokens.push
+                { value := styledTeXKey styles accentKey
+                  start := accentOutputStart
+                  stop := output.size
+                  styleDepth := styles.length }
+          else if argumentStart < stop then
+            let argumentStop :=
+              if source[argumentStart]! == '\\' then
+                let mut end := argumentStart + 1
+                while end < stop && isAsciiLetter source[end]! do
+                  end := end + 1
+                if end == argumentStart + 1 then min stop (argumentStart + 2) else end
+              else
+                argumentStart + 1
+            output := output.push
+              { value := '{', sourceStart := argumentStart, sourceStop := argumentStart }
+            let child := descendTeXRange source argumentStart argumentStop .math styles
+              .rangeEnd
+            output := output ++ child.mapped
+            error? := firstTeXError error? child.error?
+            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            hasOperator := hasOperator || child.hasOperator
+            output := output.push
+              { value := '}', sourceStart := argumentStop, sourceStop := argumentStop }
+            index := argumentStop
+            if child.tokens.any fun token => !token.optional then
+              let accentKey := mappedTeXText output accentOutputStart output.size
+              tokens := tokens.push
+                { value := styledTeXKey styles accentKey
+                  start := accentOutputStart
+                  stop := output.size
+                  styleDepth := styles.length }
+          else
+            index := commandEnd
+        else if mode == .math && dimensionCommands.contains command then
+          let argumentStart :=
+            if command == "hspace" && source[commandEnd]? == some '*' then commandEnd + 1
+            else commandEnd
+          let argumentStop := skipDimensionArgument source argumentStart stop
+          let next := max commandEnd argumentStop
+          output := appendSourceChars source output index next
+          index := next
+        else if mode == .math && ["begin", "end"].contains command &&
+            source[commandEnd]? == some '{' then
+          let groupEnd := (matchingBraceEnd source commandEnd).getD commandEnd
+          let next := max commandEnd groupEnd
+          output := appendSourceChars source output index next
+          index := next
+        else if mode == .math && styledSymbolCommands.contains command then
+          let canonicalCommand := canonicalStyledSymbolCommand command
+          let groupStart := skipTeXWhitespace source commandEnd stop
+          if source[groupStart]? == some '{' then
+            let groupOutputStart := output.size
+            output := appendMappedText output ("\\" ++ canonicalCommand) index commandEnd
+            output := output.push
+              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+            let contentOffset := output.size
+            let child := descendTeXRange source (groupStart + 1) stop .math
+              (styles ++ [canonicalCommand]) .brace
+            output := output ++ child.mapped
+            error? := firstTeXError error? child.error?
+            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            hasOperator := hasOperator || child.hasOperator
+            if child.next < stop && source[child.next]? == some '}' then
+              output := output.push
+                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+              index := child.next + 1
+            else
+              index := child.next
+            let isMathrmUnit := canonicalCommand == "mathrm" &&
+              isMathrmUnitContent (charsToString source (groupStart + 1) child.next)
+            let allStyled := child.tokens.all fun token =>
+              token.styleDepth > styles.length
+            if !isMathrmUnit && !child.tokens.isEmpty && allStyled &&
+                !child.hasOperator && !child.hadEmbeddedMath then
+              tokens := tokens.push
+                { value := mappedTeXText output groupOutputStart output.size
+                  start := groupOutputStart
+                  stop := output.size
+                  styleDepth := styles.length + 1 }
+            else if !isMathrmUnit then
+              tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+            else
+              hasOperator := hasOperator || child.hasOperator
+          else
+            output := appendMappedText output ("\\" ++ canonicalCommand) index commandEnd
+            index := commandEnd
+        else if mode == .math && (greekCommands.contains ("\\" ++ command)) then
+          let tokenStart := output.size
+          output := appendSourceChars source output index commandEnd
+          let value := charsToString source index commandEnd
+          tokens := tokens.push
+            { value := styledTeXKey styles value
+              start := tokenStart
+              stop := output.size
+              styleDepth := styles.length }
+          containsIdentifier := true
+          index := commandEnd
+        else if mode == .text && (greekCommands.contains ("\\" ++ command)) then
+          output := appendSourceChars source output index commandEnd
+          containsIdentifier := true
+          index := commandEnd
+        else
+          let groupStart := skipTeXWhitespace source commandEnd stop
+          if mode == .math && mathOperatorCommands.contains command then
+            hasOperator := true
+          if mode == .text && knownTextCommand then
+            if source[groupStart]? == some '{' then
+              output := appendSourceChars source output index commandEnd
+              output := output.push
+                { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+              let contentOffset := output.size
+              let child := descendTeXRange source (groupStart + 1) stop .text [] .brace
+              output := output ++ child.mapped
+              tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+              error? := firstTeXError error? child.error?
+              hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+              containsIdentifier := containsIdentifier || child.containsIdentifier
+              hasOperator := hasOperator || child.hasOperator
+              if child.next < stop && source[child.next]? == some '}' then
+                output := output.push
+                  { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+                index := child.next + 1
+              else
+                index := child.next
+            else
+              output := appendSourceChars source output index commandEnd
+              index := commandEnd
+          else if source[groupStart]? == some '{' then
+            output := appendSourceChars source output index commandEnd
+            output := output.push
+              { value := '{', sourceStart := groupStart, sourceStop := groupStart + 1 }
+            let contentOffset := output.size
+            let child := descendTeXRange source (groupStart + 1) stop mode styles .brace
+            output := output ++ child.mapped
+            tokens := tokens ++ shiftSymbolTokens child.tokens contentOffset
+            error? := firstTeXError error? child.error?
+            hadEmbeddedMath := hadEmbeddedMath || child.hadEmbeddedMath
+            containsIdentifier := containsIdentifier || child.containsIdentifier
+            hasOperator := hasOperator || child.hasOperator
+            if child.next < stop && source[child.next]? == some '}' then
+              output := output.push
+                { value := '}', sourceStart := child.next, sourceStop := child.next + 1 }
+              index := child.next + 1
+            else
+              index := child.next
+          else
+            output := appendSourceChars source output index commandEnd
+            index := commandEnd
+            if mode == .math && !knownTextCommand && !styledSymbolCommands.contains command &&
+                !accentCommands.contains command && !dimensionCommands.contains command &&
+                !greekCommands.contains ("\\" ++ command) then
+              hasOperator := hasOperator || mathOperatorCommands.contains command
     else
+      let char := source[index]!
+      let charStart := output.size
       output := output.push
-        { value := source[index]!, sourceStart := index, sourceStop := index + 1 }
+        { value := char, sourceStart := index, sourceStop := index + 1 }
+      if mode == .math && (isAsciiLetter char || isGreekLetter char) then
+        tokens := tokens.push
+          { value := styledTeXKey styles (String.singleton char)
+            start := charStart
+            stop := output.size
+            styleDepth := styles.length }
+        containsIdentifier := true
+      else if mode == .text && (isAsciiLetter char || isGreekLetter char) then
+        containsIdentifier := true
+      if mode == .math && isMathOperatorChar char then
+        hasOperator := true
       index := index + 1
-  return output
+    if index ≤ previousIndex then
+      panic! "TeX recursive descent failed to advance"
+  if index < stop then
+    error? := firstTeXError error? (some "TeX recursive descent exhausted its scan fuel")
+    index := stop
+  return {
+    mapped := output
+    tokens
+    hadEmbeddedMath
+    containsIdentifier
+    hasOperator
+    error?
+    next := index
+  }
 
 private def normalizeTeX (source : String) : NormalizedTeX := Id.run do
   let sourceChars := source.toList.toArray
-  let mapped := normalizeTeXRange sourceChars 0 sourceChars.size false false
+  let descended := descendTeXRange sourceChars 0 sourceChars.size .math [] .rangeEnd
+  let mapped := descended.mapped
   let chars := mapped.map (·.value)
   return {
     text := String.ofList chars.toList
@@ -602,6 +894,8 @@ private def normalizeTeX (source : String) : NormalizedTeX := Id.run do
     sourceStarts := mapped.map (·.sourceStart)
     sourceStops := mapped.map (·.sourceStop)
     sourceLength := sourceChars.size
+    tokens := descended.tokens
+    error? := descended.error?
   }
 
 private def normalizedSourceStart (source : NormalizedTeX) (index : Nat) : Nat :=
@@ -618,136 +912,16 @@ private def normalizedTeXSlice (source : NormalizedTeX) (start stop : Nat) : Nor
     sourceStarts := source.sourceStarts.extract start stop
     sourceStops := source.sourceStops.extract start stop
     sourceLength := source.sourceLength
+    tokens := source.tokens.filterMap fun token =>
+      if start ≤ token.start && token.stop ≤ stop then
+        some { token with start := token.start - start, stop := token.stop - start }
+      else
+        none
+    error? := source.error?
   }
 
-private partial def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken := Id.run do
-  let chars := source.chars
-  let mut tokens := #[]
-  let mut i := 0
-  while i < chars.size do
-    if chars[i]! == '\\' then
-      let mut commandEnd := i + 1
-      while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
-        commandEnd := commandEnd + 1
-      if commandEnd == i + 1 then
-        i := i + 1
-      else
-        let command := charsToString chars (i + 1) commandEnd
-        if ["begin", "end"].contains command && chars[commandEnd]? == some '{' then
-          match matchingBraceEnd chars commandEnd with
-          | some groupEnd => i := groupEnd
-          | none => i := commandEnd
-        else if dimensionCommands.contains command then
-          let argumentStart :=
-            if command == "hspace" && chars[commandEnd]? == some '*' then commandEnd + 1
-            else commandEnd
-          i := max commandEnd (skipDimensionArgument chars argumentStart chars.size)
-        else if accentCommands.contains command then
-          let argumentStart := commandEnd
-          let argumentStop := accentArgumentEnd chars argumentStart chars.size
-          if argumentStart < argumentStop then
-            let contentStart := if chars[argumentStart]? == some '{'
-              then argumentStart + 1 else argumentStart
-            let contentStop := if chars[argumentStart]? == some '{'
-              then max contentStart (argumentStop - 1) else argumentStop
-            let content := charsToString chars contentStart contentStop
-            if content.toList.any fun char => isAsciiLetter char || isGreekLetter char then
-              tokens := tokens.push
-                { value := charsToString chars i argumentStop, start := i, stop := argumentStop }
-            i := argumentStop
-          else
-            i := commandEnd
-        else if command == "operatorname" then
-          let nameStart := if chars[commandEnd]? == some '*' then commandEnd + 1
-            else commandEnd
-          let groupStart := skipTeXWhitespace chars nameStart chars.size
-          if chars[groupStart]? == some '{' then
-            match matchingBraceEnd chars groupStart with
-            | some groupEnd =>
-              tokens := tokens.push
-                { value := charsToString chars i groupEnd,
-                  start := i, stop := groupEnd, optional := true }
-              i := groupEnd
-            | none => i := groupStart
-          else
-            i := groupStart
-        else if textGroupCommands.contains command then
-          let groupStart := skipTeXWhitespace chars commandEnd chars.size
-          if chars[groupStart]? == some '{' then
-            match matchingBraceEnd chars groupStart with
-            | some groupEnd =>
-              for span in embeddedMathSpans chars (groupStart + 1) (groupEnd - 1) do
-                let mathTokens := tokenizeNormalized
-                  (normalizedTeXSlice source span.contentStart span.contentStop)
-                for token in mathTokens do
-                  tokens := tokens.push
-                    { token with
-                      start := token.start + span.contentStart
-                      stop := token.stop + span.contentStart }
-              i := groupEnd
-            | none => i := groupStart
-          else
-            i := groupStart
-        else if command == "mathop" && chars[commandEnd]? == some '{' then
-          match matchingBraceEnd chars commandEnd with
-          | some groupEnd =>
-            let contentStart := commandEnd + 1
-            let innerOpen := contentStart + "\\mathrm".toList.length
-            if charsToString chars contentStart (contentStart + "\\mathrm{".toList.length) ==
-                "\\mathrm{" &&
-                (matchingBraceEnd chars innerOpen).getD innerOpen == groupEnd - 1 then
-              tokens := tokens.push
-                { value := charsToString chars i groupEnd,
-                  start := i, stop := groupEnd, optional := true }
-              i := groupEnd
-            else
-              i := commandEnd
-          | none => i := commandEnd
-        else if styledSymbolCommands.contains command then
-          let groupStart := commandEnd
-          if chars[groupStart]? != some '{' then
-            i := commandEnd
-          else
-            match matchingBraceEnd chars groupStart with
-            | some groupEnd =>
-              let contentStart := groupStart + 1
-              let contentStop := groupEnd - 1
-              let mathSpans := embeddedMathSpans chars contentStart contentStop
-              if !mathSpans.isEmpty then
-                for span in mathSpans do
-                  let mathTokens := tokenizeNormalized
-                    (normalizedTeXSlice source span.contentStart span.contentStop)
-                  for token in mathTokens do
-                    tokens := tokens.push
-                      { token with
-                        start := token.start + span.contentStart
-                        stop := token.stop + span.contentStart }
-              else
-                let content := charsToString chars contentStart contentStop
-                let innerTokens := tokenizeNormalized
-                  (normalizedTeXSlice source contentStart contentStop)
-                let hasIdentifier := innerTokens.any fun token => !token.optional
-                let isMathrmSymbol := command == "mathrm" && hasIdentifier &&
-                  !(isMathrmUnitContent content)
-                if (command != "mathrm" || isMathrmSymbol) && hasIdentifier then
-                  tokens := tokens.push
-                    { value := charsToString chars i groupEnd,
-                      start := i, stop := groupEnd }
-              i := groupEnd
-            | none => i := commandEnd
-        else if greekCommands.contains ("\\" ++ command) then
-          tokens := tokens.push
-            { value := charsToString chars i commandEnd, start := i, stop := commandEnd }
-          i := commandEnd
-        else
-          i := commandEnd
-    else if isAsciiLetter chars[i]! || isGreekLetter chars[i]! then
-      tokens := tokens.push
-        { value := charsToString chars i (i + 1), start := i, stop := i + 1 }
-      i := i + 1
-    else
-      i := i + 1
-  return tokens
+private def tokenizeNormalized (source : NormalizedTeX) : Array SymbolToken :=
+  source.tokens
 
 private def tokenize (source : String) : Array SymbolToken := Id.run do
   let normalized := normalizeTeX source
@@ -2233,6 +2407,9 @@ private def windowAverageSetBuilder :=
 
 #guard equationCheckFailsWith "x=α" [("x", testEquationTarget)] "unbound symbol 'α'"
 #guard equationCheckSucceeds "x=α" [("x", testEquationTarget), ("α", testEquationTarget)]
+#guard equationCheckSucceeds r##"x_{\textit{in situ}} + x_{\textit{insitu}}"##
+  [(r##"x_{\textit{in situ}}"##, testEquationTarget),
+   (r##"x_{\textit{insitu}}"##, testEquationTarget)]
 
 private def accentCommandNames :=
   ["\\hat", "\\bar", "\\tilde", "\\dot", "\\ddot", "\\vec", "\\check", "\\breve",
@@ -2301,10 +2478,15 @@ private def styledGreekWrappers :=
   [("x", testEquationTarget)] "unbound symbol 't'"
 #guard equationCheckSucceeds r##"x=\textbf{for \(t>0\)}"##
   [("x", testEquationTarget), ("t", testEquationTarget)]
+#guard equationCheckFailsWith r##"\mathbf{x+\text{for $t>0$}}"##
+  [("t", testEquationTarget)] "unbound symbol '\\mathbf{x}'"
+#guard equationCheckSucceeds r##"\mathbf{x+\text{for $t>0$}}"##
+  [(r##"\mathbf{x}"##, testEquationTarget), ("t", testEquationTarget)]
 #guard equationCheckFailsWith r##"x=\text{for $t>0$}"##
   [("x", testEquationTarget)] "unbound symbol 't'"
 #guard equationCheckSucceeds r##"x=\text{for $t>0$}"##
   [("x", testEquationTarget), ("t", testEquationTarget)]
+#guard (tokenize r##"\text{when \textbf{$t>0$}}"##).filter (·.value == "t") |>.size == 1
 #guard texCommandArgumentArity "operatorname*" == 1
 #guard ["frac", "dfrac", "tfrac"].all fun command =>
   texCommandArgumentArity command == 2
