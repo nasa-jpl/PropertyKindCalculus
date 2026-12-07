@@ -308,7 +308,7 @@ private def dimensionSpacingCommands := dimensionCommands.map ("\\" ++ ·)
 private def spacingCommands :=
   ["\\quad", "\\qquad", "\\,", "\\;", "\\:", "\\!", "\\ ", "~"] ++ dimensionSpacingCommands
 
-private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+private def dimensionArgumentCoreEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   let argumentStart := skipTeXWhitespace chars start stop
   if argumentStart >= stop then return argumentStart
   if chars[argumentStart]! == '{' then
@@ -333,6 +333,13 @@ private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat 
       cursor := cursor + 1
     return cursor
   return argumentStart + 1
+
+private def skipDimensionArgument (chars : Array Char) (start stop : Nat) : Nat := Id.run do
+  let argumentStart := skipTeXWhitespace chars start stop
+  let coreStop := dimensionArgumentCoreEnd chars start stop
+  if argumentStart < stop && chars[argumentStart]! != '{' then
+    return skipTeXWhitespace chars coreStop stop
+  return coreStop
 
 private def skipSpacingCommand? (chars : Array Char) (start stop : Nat) : Option Nat :=
   Id.run do
@@ -778,17 +785,17 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
           let argumentStart :=
             if command == "hspace" && source[commandEnd]? == some '*' then commandEnd + 1
             else commandEnd
+          let argumentCoreStart := skipTeXWhitespace source argumentStart stop
+          let argumentCoreStop := dimensionArgumentCoreEnd source argumentStart stop
           let argumentStop := skipDimensionArgument source argumentStart stop
-          let next := max commandEnd argumentStop
-          output := appendSourceChars source output index next
-          let spacingStop := skipTeXWhitespace source next stop
-          if spacingStop > next && spacingStop < stop &&
-              isAsciiLetter source[spacingStop]! then
+          output := appendSourceChars source output index commandEnd
+          output := appendSourceChars source output commandEnd argumentStart
+          output := appendSourceChars source output argumentCoreStart argumentCoreStop
+          if argumentStop > argumentCoreStop && argumentStop < stop &&
+              isAsciiLetter source[argumentStop]! then
             output := output.push
-              { value := ' ', sourceStart := next, sourceStop := spacingStop }
-            index := spacingStop
-          else
-            index := next
+              { value := ' ', sourceStart := argumentCoreStop, sourceStop := argumentStop }
+          index := max commandEnd argumentStop
         else if mode == .math && ["begin", "end"].contains command &&
             source[commandEnd]? == some '{' then
           let groupEnd := (matchingBraceEnd source commandEnd).getD commandEnd
@@ -2809,10 +2816,19 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
 
 private def dimensionPrefixExamples :=
   [r##"\hspace{1em} x=1"##, r##"\hspace*{1em} x=1"##,
-   r##"\kern1em x=1"##, r##"\mkern1mu x=1"##, r##"\hskip1em x=1"##]
+   r##"\kern1em x=1"##, r##"\kern 1em x=1"##,
+   r##"\mkern1mu x=1"##, r##"\hskip1em x=1"##]
 
 #guard dimensionPrefixExamples.all fun tex =>
   equationCheckSucceeds tex [("x", .definition "definition head")]
+#guard (normalizeTeX r##"x_{i\hspace{1em} j}"##).text ==
+  (normalizeTeX r##"x_{i\hspace{1em}j}"##).text
+#guard equationCheckSucceeds r##"x_{i\hspace{1em} j}"##
+  [(r##"x_{i\hspace{1em}j}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"x_{i\hspace{1em}j}"##
+  [(r##"x_{i\hspace{1em} j}"##, testEquationTarget)]
+#guard (normalizeTeX r##"\kern 1em x=1"##).text ==
+  (normalizeTeX r##"\kern1em x=1"##).text
 #guard equationCheckSucceeds r##"A_\mathfrak{i} = 0"##
   [(r##"A_\mathfrak{i}"##, .definition "fraktur variable")]
 
