@@ -929,18 +929,20 @@ private def normalizedSourceStop (source : NormalizedTeX) (stop : Nat) : Nat :=
   if stop == 0 then 0 else source.sourceStops[stop - 1]?.getD source.sourceLength
 
 private def canonicalizeMathAtomKey (key : String) : String := Id.run do
-  let normalized := normalizeTeX key
-  if normalized.tokens.size != 1 then return normalized.text
-  let token := normalized.tokens[0]!
-  for command in mathAtomCommands do
-    let wrapperPrefix := "\\" ++ command ++ "{"
-    let prefixSize := wrapperPrefix.toList.length
-    if prefixSize < normalized.chars.size &&
-        charsToString normalized.chars 0 prefixSize == wrapperPrefix &&
-        normalized.chars[normalized.chars.size - 1]? == some '}' &&
-        token.start == prefixSize &&
-        token.stop + 1 == normalized.chars.size then
-      return charsToString normalized.chars token.start token.stop
+  let mut normalized := normalizeTeX key
+  let mut fuel := normalized.chars.size + 1
+  while fuel > 0 do
+    fuel := fuel - 1
+    let chars := normalized.chars
+    if chars[0]? != some '\\' then break
+    let mut commandEnd := 1
+    while commandEnd < chars.size && isAsciiLetter chars[commandEnd]! do
+      commandEnd := commandEnd + 1
+    let command := charsToString chars 1 commandEnd
+    if !mathAtomCommands.contains command || chars[commandEnd]? != some '{' then break
+    let some wrapperEnd := matchingBraceEnd chars commandEnd | break
+    if wrapperEnd != chars.size then break
+    normalized := normalizeTeX (charsToString chars (commandEnd + 1) (wrapperEnd - 1))
   return normalized.text
 
 private def normalizedTeXSlice (source : NormalizedTeX) (start stop : Nat) : NormalizedTeX :=
@@ -2630,6 +2632,23 @@ private def controlWordWhitespaceMatch (source : String) : Bool :=
 #guard equationCheckSucceeds r##"\mathop{f}(x)"##
   [("f", testEquationTarget), ("x", testEquationTarget)]
 #guard canonicalizeMathAtomKey r##"\mathop{f}"## == "f"
+#guard equationCheckSucceeds r##"f_1"##
+  [(r##"\mathop{f_1}"##, testEquationTarget)]
+#guard equationCheckSucceeds r##"\mathop{f_1}"## [("f_1", testEquationTarget)]
+#guard canonicalizeMathAtomKey r##"\mathbin{\mathop{f}}"## == "f"
+#guard canonicalizeMathAtomKey r##"\mathop{f_1 + g}"## ==
+  (normalizeTeX r##"f_1 + g"##).text
+private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
+  let mut depth := 0
+  for char in key.toList do
+    if char == '{' then
+      depth := depth + 1
+    else if char == '}' then
+      if depth == 0 then return true
+      depth := depth - 1
+  return false
+#guard mathAtomCommands.all fun command =>
+  !hasUnmatchedClosingBrace (canonicalizeMathAtomKey ("\\" ++ command ++ "{f_1}"))
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
   [("f", .definition "operator")]
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
