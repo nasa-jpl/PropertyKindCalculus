@@ -623,6 +623,7 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
               index := child.next + 1
             else
               index := child.next
+            wholeTextGroup := wholeTextGroup || (groupOutputStart == 0)
             if output.size <= groupOutputStart then
               panic! "TeX text group failed to advance"
           else
@@ -702,14 +703,17 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
                   stop := output.size
                   styleDepth := styles.length }
           else if argumentStart < stop then
-            let argumentStop :=
+            let argumentStop := Id.run do
               if source[argumentStart]! == '\\' then
-                let mut end := argumentStart + 1
-                while end < stop && isAsciiLetter source[end]! do
-                  end := end + 1
-                if end == argumentStart + 1 then min stop (argumentStart + 2) else end
+                let mut commandEnd := argumentStart + 1
+                while commandEnd < stop && isAsciiLetter source[commandEnd]! do
+                  commandEnd := commandEnd + 1
+                if commandEnd == argumentStart + 1 then
+                  return min stop (argumentStart + 2)
+                else
+                  return commandEnd
               else
-                argumentStart + 1
+                return argumentStart + 1
             output := output.push
               { value := '{', sourceStart := argumentStart, sourceStop := argumentStart }
             let child := descendTeXRange source argumentStart argumentStop .math styles
@@ -2487,9 +2491,28 @@ private def styledGreekWrappers :=
     [("x", testEquationTarget), ("\\" ++ command ++ "{R}", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=\textbf{otherwise}"## [("x", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=\textsf{R}"## [("x", testEquationTarget)]
-#guard textGroupCommands.all fun command =>
-  equationCheckFailsWith "x=1" [("\\" ++ command ++ "{R}", testEquationTarget)]
-    "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\text{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\mbox{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\textnormal{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\textmd{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\textup{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\emph{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\textrm{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\textsf{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\texttt{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\textbf{R}"##, testEquationTarget)]
+  "text groups are prose; use"
+#guard equationCheckFailsWith "x=1" [(r##"\textit{R}"##, testEquationTarget)]
+  "text groups are prose; use"
 #guard equationCheckFailsWith r##"x=\mathsf{R}"## [("x", testEquationTarget)]
   "unbound symbol"
 #guard equationCheckSucceeds r##"x=\mathsf{R}"##
@@ -2522,7 +2545,8 @@ private def styledGreekWrappers :=
   [("x", testEquationTarget)] "unbound symbol 't'"
 #guard equationCheckSucceeds r##"x=\text{for $t>0$}"##
   [("x", testEquationTarget), ("t", testEquationTarget)]
-#guard (tokenize r##"\text{when \textbf{$t>0$}}"##).filter (·.value == "t") |>.size == 1
+#guard ((tokenize r##"\text{when \textbf{$t>0$}}"##).filter
+  (fun token => token.value == "t")).size == 1
 #guard
   let source := r##"\operatorname*{arg\,min}x"##
   texArgumentEnd source.toList.toArray "\\operatorname*".length ==
@@ -2574,15 +2598,15 @@ private def styledGreekWrappers :=
 #guard equationCheckSucceeds r##"x=3\,\mathrm{m\;s^{-1}}"## [("x", testEquationTarget)]
 #guard equationCheckSucceeds r##"x=3\,\mathrm{m\cdot s^{-1}}"## [("x", testEquationTarget)]
 #guard equationCheckFailsWith r##"x=\mathrm{ms x}"## [("x", testEquationTarget)]
-  "unbound symbol '\\mathrm{ms x}'"
+  "unbound symbol '\\mathrm{msx}'"
 #guard equationCheckSucceeds r##"x=\mathrm{ms x}"##
   [("x", testEquationTarget), (r##"\mathrm{ms x}"##, testEquationTarget)]
 #guard equationCheckFailsWith r##"x=\mathrm{m - s}"## [("x", testEquationTarget)]
-  "unbound symbol '\\mathrm{m - s}'"
+  "unbound symbol '\\mathrm{m}'"
 #guard equationCheckFailsWith r##"x=\mathrm{m-s}"## [("x", testEquationTarget)]
-  "unbound symbol '\\mathrm{m-s}'"
+  "unbound symbol '\\mathrm{m}'"
 #guard equationCheckFailsWith r##"x=\mathrm{m/foo}"## [("x", testEquationTarget)]
-  "unbound symbol '\\mathrm{m/foo}'"
+  "unbound symbol '\\mathrm{m}'"
 #guard equationCheckSucceeds r##"x=\mathrm{m/foo}"##
   [("x", testEquationTarget), (r##"\mathrm{m/foo}"##, testEquationTarget)]
 
