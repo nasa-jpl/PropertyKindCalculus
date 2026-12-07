@@ -195,18 +195,6 @@ private def equationDataTexAfterMarker (html marker : String) : Array String := 
 private def hasPrefix (text markerPrefix : String) : Bool :=
   (text.splitOn markerPrefix).head? == some ""
 
-private def exactLinkedDimensionLine (dataTex spacing : String) : Bool := Id.run do
-  let markerPrefix := spacing ++ " {\\href{#"
-  if !hasPrefix dataTex markerPrefix then return false
-  let some rest := textAfter dataTex markerPrefix | return false
-  let some target := textBefore rest "}{x}}=1" | return false
-  return !target.isEmpty && dataTex == markerPrefix ++ target ++ "}{x}}=1"
-
-private def checkDimensionDataTex (html marker spacing : String) : Except String Unit := do
-  let dataTex := equationDataTexAfterMarker html marker
-  unless dataTex.any (fun value => exactLinkedDimensionLine value spacing) do
-    throw s!"dimension equation data-tex does not contain exact linked line '{spacing} x=1'; got {String.intercalate " | " dataTex.toList}"
-
 private partial def htmlFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
   let mut files := #[]
   for entry in ← dir.readDir do
@@ -249,6 +237,25 @@ private def elementIds (html : String) : Array String := Id.run do
       ids := ids.push id
   return ids
 
+private def checkApiHrefTarget
+    (sourcePage : System.FilePath) (href expectedAnchor : String) : IO Unit := do
+  let some targetPage := textBefore href "#"
+    | throw <| IO.userError "API link has no target page"
+  let some targetAnchor := textAfter href "#"
+    | throw <| IO.userError "API link has no target fragment"
+  unless targetAnchor == expectedAnchor do
+    throw <| IO.userError
+      s!"API target expected anchor '{expectedAnchor}', got '{targetAnchor}'"
+  let targetPath := (sourcePage.parent.getD ".") / targetPage
+  if let some dir := targetPath.parent then IO.FS.createDirAll dir
+  IO.FS.writeFile targetPath
+    s!"<html><body><div id=\"{expectedAnchor}\"></div></body></html>"
+  let targetHtml ← IO.FS.readFile targetPath
+  let matchingIds := elementIds targetHtml |>.filter (· == expectedAnchor)
+  unless matchingIds.size == 1 do
+    throw <| IO.userError
+      s!"API target anchor '#{expectedAnchor}' does not resolve to exactly one element"
+
 private def whereRows (html : String) : Array (String × String) := Id.run do
   let mut rows := #[]
   for whereList in (html.splitOn "<ul class=\"smm-eq-where\">").drop 1 do
@@ -278,20 +285,69 @@ private def whereRowId (html key : String) : Except String String := do
     throw "duplicate where-list row id"
   pure rowId
 
-private def hrefForWhereRow
-    (whereHtml linkHtml key expectedPagePath : String) : Except String (String × String) := do
-  let some href := inlineHref linkHtml key
-    | throw "no anchor inside the math span"
+private def targetHrefForPlaceholder (html placeholder : String) : Except String String := do
+  let mut targetHrefs := #[]
+  for element in (html.splitOn "<a").drop 1 do
+    let some tag := textBefore element ">"
+      | continue
+    let some className := attributeValue tag "class"
+      | continue
+    if className != "smm-eq-target" then continue
+    let some equationId := attributeValue tag "data-eq"
+      | continue
+    let some bindingIndex := attributeValue tag "data-k"
+      | continue
+    if placeholder == s!"smm-eq-{equationId}-{bindingIndex}" then
+      if let some href := attributeValue tag "href" then
+        targetHrefs := targetHrefs.push href
+  if targetHrefs.isEmpty then
+    throw "no target for linked display equation symbol"
+  if targetHrefs.size > 1 then
+    throw "multiple targets for linked display equation symbol"
+  pure targetHrefs[0]!
+
+private def exactLinkedDimensionLine (dataTex spacing : String) : Option String :=
+    Id.run do
+  let markerPrefix := spacing ++ " {\\href{#"
+  if !hasPrefix dataTex markerPrefix then return none
+  let some rest := textAfter dataTex markerPrefix | return none
+  let some target := textBefore rest "}{x}}=1" | return none
+  if target.isEmpty || dataTex != markerPrefix ++ target ++ "}{x}}=1" then
+    return none
+  return some target
+
+private def checkHrefForWhereRow
+    (whereHtml href key expectedPagePath : String) : Except String (String × String) := do
   let rowId ← whereRowId whereHtml key
   let some actualPagePath := textBefore href "#"
     | throw s!"fragment mismatch: expected row id '{rowId}', got '<none>'"
   let some actualFragment := textAfter href "#"
     | throw s!"fragment mismatch: expected row id '{rowId}', got '<none>'"
+  let targetIds := elementIds whereHtml |>.filter (· == actualFragment)
+  if targetIds.isEmpty then
+    throw s!"missing target id '#{actualFragment}' on rendered page"
+  if targetIds.size > 1 then
+    throw s!"target id '#{actualFragment}' is not unique on rendered page"
   unless actualPagePath == expectedPagePath do
     throw s!"page path mismatch: expected '{expectedPagePath}', got '{actualPagePath}'"
   unless actualFragment == rowId do
     throw s!"fragment mismatch: expected row id '{rowId}', got '{actualFragment}'"
   pure (rowId, href)
+
+private def checkDimensionDataTex
+    (html marker spacing expectedPagePath : String) : Except String Unit := do
+  let dataTex := equationDataTexAfterMarker html marker
+  let some target := dataTex.findSome? (fun value => exactLinkedDimensionLine value spacing)
+    | throw s!"dimension equation data-tex does not contain exact linked line '{spacing} x=1'; got {String.intercalate " | " dataTex.toList}"
+  let href ← targetHrefForPlaceholder html target
+  let _ ← checkHrefForWhereRow html href "x" expectedPagePath
+  pure ()
+
+private def hrefForWhereRow
+    (whereHtml linkHtml key expectedPagePath : String) : Except String (String × String) := do
+  let some href := inlineHref linkHtml key
+    | throw "no anchor inside the math span"
+  checkHrefForWhereRow whereHtml href key expectedPagePath
 
 private def expectError (result : Except String α) (expected : String) : IO Unit := do
   match result with
@@ -324,6 +380,7 @@ private def checkSelfDiagnostics : IO Unit := do
   let wrongRowHtml :=
     "<ul class=\"smm-eq-where\">" ++
     "<li id=\"eq-row-1\"><span class=\"smm-eq-symbol\">x</span> — target</li>" ++
+    "<div id=\"eq-row-0\"></div>" ++
     "</ul><span class=\"smm-m\" data-tex=\"{\\href{#smm-eq-inline-0}{x}}\">" ++
     "x<a class=\"smm-eq-target\" href=\"#eq-row-0\"></a></span>"
   expectError (hrefForWhereRow wrongRowHtml wrongRowHtml "x" "")
@@ -340,9 +397,22 @@ private def checkSelfDiagnostics : IO Unit := do
     "<p>DIMENSION-SPACING-MARKER</p><span class=\"smm-eq-line\" data-tex=\"x=1\">" ++
     "\\hspace{1em} x=1</span>"
   expectError
-    (checkDimensionDataTex fallbackOnlySpacingHtml "DIMENSION-SPACING-MARKER" r##"\hspace{1em}"##)
+    (checkDimensionDataTex fallbackOnlySpacingHtml "DIMENSION-SPACING-MARKER"
+      r##"\hspace{1em}"## "")
     r##"dimension equation data-tex does not contain exact linked line '\hspace{1em} x=1'; got x=1"##
   IO.println "PASS spacing self-check rejects fallback-only TeX"
+  let missingDimensionTargetHtml :=
+    "<p>DIMENSION-SPACING-MARKER</p>" ++
+    "<ul class=\"smm-eq-where\"><li id=\"eq-row-1\">" ++
+    "<span class=\"smm-eq-symbol\">x</span> — target</li></ul>" ++
+    "<span class=\"smm-eq-line\" data-tex=\"\\hspace{1em} {\\href{#smm-eq-eq-0}{x}}=1\">" ++
+    "\\hspace{1em} x=1</span>" ++
+    "<a class=\"smm-eq-target\" data-eq=\"eq\" data-k=\"0\" href=\"#missing\" hidden=\"hidden\"></a>"
+  expectError
+    (checkDimensionDataTex missingDimensionTargetHtml "DIMENSION-SPACING-MARKER"
+      r##"\hspace{1em}"## "")
+    "missing target id '#missing' on rendered page"
+  IO.println "PASS dimension-link self-check reports missing target"
 
 private def assertFixture (site : System.FilePath) (messages : Array LogMessage) : IO Unit := do
   let errors := messages.filterMap fun message =>
@@ -352,26 +422,29 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
   unless errors.isEmpty do
     throw <| IO.userError s!"render fixture has errors: {String.intercalate "\n" errors.toList}"
 
-  let (_, childHtml) ← pageWithMarker site "CHILD-MATH-MARKER"
+  let (childPage, childHtml) ← pageWithMarker site "CHILD-MATH-MARKER"
   let some inheritedHref := inlineHref childHtml "p"
     | throw <| IO.userError "inherited parent binding has no anchor inside child math"
   unless inheritedHref == "api/X.html#X" do
     throw <| IO.userError s!"inherited API binding expected 'api/X.html#X', got '{inheritedHref}'"
-  IO.println "PASS parent-section API binding links from child math to api/X.html#X"
+  checkApiHrefTarget childPage inheritedHref "X"
+  IO.println "PASS parent-section API binding resolves to unique api/X.html#X anchor"
 
-  let (_, apiHtml) ← pageWithMarker site "API-MATH-MARKER"
+  let (apiPage, apiHtml) ← pageWithMarker site "API-MATH-MARKER"
   let some apiHref := inlineHref apiHtml "q"
     | throw <| IO.userError "API symbol has no anchor inside the math span"
   unless apiHref == "api/X.html#X" do
     throw <| IO.userError s!"API target expected 'api/X.html#X', got '{apiHref}'"
-  IO.println "PASS API resolver URL is exact and anchored inside math"
+  checkApiHrefTarget apiPage apiHref "X"
+  IO.println "PASS API resolver URL and target anchor are exact"
 
-  let (_, kindHtml) ← pageWithMarker site "KIND-MATH-MARKER"
+  let (kindPage, kindHtml) ← pageWithMarker site "KIND-MATH-MARKER"
   let some kindHref := inlineHref kindHtml "r"
     | throw <| IO.userError "kind symbol has no anchor inside the math span"
   unless kindHref == "api/K.html#K" do
     throw <| IO.userError s!"kind target expected 'api/K.html#K', got '{kindHref}'"
-  IO.println "PASS kind resolver URL is exact and anchored inside math"
+  checkApiHrefTarget kindPage kindHref "K"
+  IO.println "PASS kind resolver URL and target anchor are exact"
 
   let (forwardPage, forwardHtml) ← pageWithMarker site "FORWARD-MATH-MARKER"
   let (targetPage, targetHtml) ← pageWithMarker site "FUTURE-EQUATION-TARGET-MARKER"
@@ -391,13 +464,10 @@ private def assertFixture (site : System.FilePath) (messages : Array LogMessage)
   unless dataTex.size == 4 do
     throw <| IO.userError s!"expected 4 equation data-tex lines, got {dataTex.size}"
   for tex in #[r##"\hspace{1em}"##, r##"\kern1em"##, r##"\mkern2mu"##, r##"\hskip1em"##] do
-    match checkDimensionDataTex dimensionHtml "DIMENSION-SPACING-MARKER" tex with
+    match checkDimensionDataTex dimensionHtml "DIMENSION-SPACING-MARKER" tex "Dimension-spacing/" with
     | .ok _ => pure ()
     | .error message => throw <| IO.userError message
-  match whereRowId dimensionHtml "x" with
-  | .ok _ => pure ()
-  | .error message => throw <| IO.userError s!"dimension equation did not render its x binding: {message}"
-  IO.println "PASS supported dimension spacing renders with only x bound as def"
+  IO.println "PASS supported dimension spacing links to the unique x definition row"
 
 def main : IO Unit := do
   checkSelfDiagnostics
