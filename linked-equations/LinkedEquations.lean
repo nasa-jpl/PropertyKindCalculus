@@ -764,7 +764,10 @@ private def skipTeXSpaces (chars : Array Char) (index : Nat) : Nat := Id.run do
 private def skipBinderSpacing (chars : Array Char) (index stop : Nat) : Nat := Id.run do
   let mut index := index
   let mut skipping := true
-  while index < stop && skipping do
+  let mut fuel := stop - index
+  while index < stop && skipping && fuel > 0 do
+    fuel := fuel - 1
+    let previousIndex := index
     if chars[index]! == ' ' || chars[index]! == '\t' then
       index := index + 1
     else if startsAt chars index "\\," || startsAt chars index "\\;" ||
@@ -775,6 +778,10 @@ private def skipBinderSpacing (chars : Array Char) (index stop : Nat) : Nat := I
       index := index + 1
     else
       skipping := false
+    if skipping && index ≤ previousIndex then
+      panic! "skipBinderSpacing failed to advance"
+  if skipping && index < stop then
+    panic! "skipBinderSpacing exhausted its scan fuel"
   return index
 
 private def texArgumentEnd (chars : Array Char) (index : Nat) : Nat := Id.run do
@@ -849,8 +856,11 @@ private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
     Option (Nat × Nat) := Id.run do
   let mut depth := 0
   let mut index := start
+  let mut fuel := stop - start
   let mut firstRelation? : Option (Nat × String) := none
-  while index < stop do
+  while index < stop && fuel > 0 do
+    fuel := fuel - 1
+    let previousIndex := index
     if chars[index]! == '{' then
       depth := depth + 1
       index := index + 1
@@ -877,6 +887,10 @@ private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
           index := index + 1
     else
       index := index + 1
+    if index ≤ previousIndex then
+      panic! "binderSegmentRange failed to advance"
+  if index < stop then
+    panic! "binderSegmentRange exhausted its scan fuel"
   match firstRelation? with
   | none => return some (start, stop)
   | some (firstStart, _) =>
@@ -885,20 +899,16 @@ private def binderSegmentRange (chars : Array Char) (start stop : Nat) :
     else
       return some (start, firstStart)
 
-private def quantifierSeparatorAt (chars : Array Char) (index stop : Nat) : Bool := Id.run do
+private def quantifierSeparatorAt (chars : Array Char) (index stop : Nat)
+    (previousBaselineDigit : Bool) : Bool := Id.run do
   if index >= stop then return false
   return chars[index]! == ',' || chars[index]! == ':' ||
     (chars[index]! == '.' &&
-      !(index > 0 && index + 1 < stop &&
-        isAsciiDigit chars[index - 1]! && isAsciiDigit chars[index + 1]!)) ||
+      !(previousBaselineDigit && index + 1 < stop && isAsciiDigit chars[index + 1]!)) ||
     ((startsAt chars index "\\colon") &&
       !(index + 6 < stop && isAsciiLetter chars[index + 6]!)) ||
     ((startsAt chars index "\\mid") &&
-      !(index + 4 < stop && isAsciiLetter chars[index + 4]!)) ||
-    startsAt chars index "\\;" ||
-    ((startsAt chars index "\\quad") &&
-      !(index + 5 < stop && isAsciiLetter chars[index + 5]!)) ||
-    startsAt chars index "\\," || startsAt chars index "\\ "
+      !(index + 4 < stop && isAsciiLetter chars[index + 4]!))
 
 private def quantifierBinderEnd (chars : Array Char) (quantifierStart start stop : Nat) :
     Nat := Id.run do
@@ -949,9 +959,12 @@ private def quantifierBinderEnd (chars : Array Char) (quantifierStart start stop
   let mut bracketDepth := outerBracketDepth
   let mut index := start
   let mut fuel := stop - start
+  let mut previousBaselineDigit := false
   while index < stop && fuel > 0 do
     fuel := fuel - 1
     let previousIndex := index
+    let previousWasDigit := previousBaselineDigit
+    previousBaselineDigit := false
     if startsAt chars index "\\{" then
       nestedSetDepth := nestedSetDepth + 1
       index := index + 2
@@ -998,17 +1011,160 @@ private def quantifierBinderEnd (chars : Array Char) (quantifierStart start stop
       index := index + 1
     else if braceDepth == outerBraceDepth && nestedSetDepth == outerNestedSetDepth &&
         parenDepth == outerParenDepth && bracketDepth == outerBracketDepth &&
-        quantifierSeparatorAt chars index stop then
+        quantifierSeparatorAt chars index stop previousWasDigit then
       return index
+    else if chars[index]! == '_' || chars[index]! == '^' then
+      let argumentStart := skipBinderSpacing chars (index + 1) stop
+      let argumentStop := texArgumentEnd chars argumentStart
+      if argumentStart < stop && argumentStop > argumentStart then
+        index := min stop argumentStop
+      else
+        index := index + 1
     else if chars[index]! == '\\' then
       index := binderControlSequenceEnd chars index stop
     else
+      previousBaselineDigit := isAsciiDigit chars[index]!
       index := index + 1
     if index ≤ previousIndex then
       panic! "quantifierBinderEnd failed to advance"
   if index < stop then
     panic! "quantifierBinderEnd exhausted its scan fuel"
   return stop
+
+private def quantifierRelationRanges (chars : Array Char) (start stop : Nat) :
+    Array (Nat × Nat) := Id.run do
+  let mut braceDepth := 0
+  let mut nestedSetDepth := 0
+  let mut parenDepth := 0
+  let mut bracketDepth := 0
+  let mut ranges : Array (Nat × Nat) := #[]
+  let mut index := start
+  let mut fuel := stop - start
+  while index < stop && fuel > 0 do
+    fuel := fuel - 1
+    let previousIndex := index
+    if startsAt chars index "\\{" then
+      nestedSetDepth := nestedSetDepth + 1
+      index := index + 2
+    else if startsAt chars index "\\}" then
+      if nestedSetDepth > 0 then nestedSetDepth := nestedSetDepth - 1
+      index := index + 2
+    else if chars[index]! == '{' then
+      braceDepth := braceDepth + 1
+      index := index + 1
+    else if chars[index]! == '}' && braceDepth > 0 then
+      braceDepth := braceDepth - 1
+      index := index + 1
+    else if chars[index]! == '(' then
+      parenDepth := parenDepth + 1
+      index := index + 1
+    else if chars[index]! == ')' && parenDepth > 0 then
+      parenDepth := parenDepth - 1
+      index := index + 1
+    else if chars[index]! == '[' then
+      bracketDepth := bracketDepth + 1
+      index := index + 1
+    else if chars[index]! == ']' && bracketDepth > 0 then
+      bracketDepth := bracketDepth - 1
+      index := index + 1
+    else if braceDepth == 0 && nestedSetDepth == 0 && parenDepth == 0 &&
+        bracketDepth == 0 then
+      if let some relation := binderRelationAt chars index stop then
+        ranges := ranges.push (index, index + relation.length)
+        index := index + relation.length
+      else if chars[index]! == '_' || chars[index]! == '^' then
+        let argumentStart := skipBinderSpacing chars (index + 1) stop
+        let argumentStop := texArgumentEnd chars argumentStart
+        if argumentStart < stop && argumentStop > argumentStart then
+          index := min stop argumentStop
+        else
+          index := index + 1
+      else if chars[index]! == '\\' then
+        index := binderControlSequenceEnd chars index stop
+      else
+        index := index + 1
+    else if chars[index]! == '_' || chars[index]! == '^' then
+      let argumentStart := skipBinderSpacing chars (index + 1) stop
+      let argumentStop := texArgumentEnd chars argumentStart
+      if argumentStart < stop && argumentStop > argumentStart then
+        index := min stop argumentStop
+      else
+        index := index + 1
+    else if chars[index]! == '\\' then
+      index := binderControlSequenceEnd chars index stop
+    else
+      index := index + 1
+    if index ≤ previousIndex then
+      panic! "quantifierRelationRanges failed to advance"
+  if index < stop then
+    panic! "quantifierRelationRanges exhausted its scan fuel"
+  return ranges
+
+private def quantifierSymbolTokenRanges (chars : Array Char) (start stop : Nat) :
+    Array (Nat × Nat) := Id.run do
+  let source := charsToString chars start stop
+  let sourceChars := source.toList.toArray
+  let tokens := tokenize source
+  let mut ranges : Array (Nat × Nat) := #[]
+  let mut tokenIndex := 0
+  let mut fuel := tokens.size
+  while tokenIndex < tokens.size && fuel > 0 do
+    fuel := fuel - 1
+    let previousTokenIndex := tokenIndex
+    let token := tokens[tokenIndex]!
+    let mut symbolStop := token.stop
+    let mut parsingScripts := true
+    let mut scriptFuel := sourceChars.size + 1
+    while parsingScripts && scriptFuel > 0 do
+      scriptFuel := scriptFuel - 1
+      let previousSymbolStop := symbolStop
+      let marker := skipBinderSpacing sourceChars symbolStop sourceChars.size
+      if marker < sourceChars.size &&
+          (sourceChars[marker]! == '_' || sourceChars[marker]! == '^') then
+        let argumentStart := skipBinderSpacing sourceChars (marker + 1) sourceChars.size
+        let argumentStop := texArgumentEnd sourceChars argumentStart
+        if argumentStart < sourceChars.size && argumentStop > argumentStart then
+          symbolStop := argumentStop
+          let mut tokenFuel := tokens.size - tokenIndex
+          while tokenIndex + 1 < tokens.size &&
+              tokens[tokenIndex + 1]!.start < symbolStop && tokenFuel > 0 do
+            tokenFuel := tokenFuel - 1
+            let previousTokenIndex := tokenIndex
+            tokenIndex := tokenIndex + 1
+            if tokenIndex ≤ previousTokenIndex then
+              panic! "quantifierSymbolTokenRanges failed to advance through an index"
+          if tokenIndex + 1 < tokens.size &&
+              tokens[tokenIndex + 1]!.start < symbolStop then
+            panic! "quantifierSymbolTokenRanges exhausted its index token fuel"
+        else
+          parsingScripts := false
+      else
+        parsingScripts := false
+      if parsingScripts && symbolStop ≤ previousSymbolStop then
+        panic! "quantifierSymbolTokenRanges failed to advance through an index"
+    if parsingScripts then
+      panic! "quantifierSymbolTokenRanges exhausted its index scan fuel"
+    ranges := ranges.push (start + token.start, start + symbolStop)
+    tokenIndex := tokenIndex + 1
+    if tokenIndex ≤ previousTokenIndex then
+      panic! "quantifierSymbolTokenRanges failed to advance"
+  if tokenIndex < tokens.size then
+    panic! "quantifierSymbolTokenRanges exhausted its token scan fuel"
+  return ranges
+
+private def quantifierBinderRange (chars : Array Char) (start stop : Nat) :
+    Option (Nat × Nat) := Id.run do
+  let relations := quantifierRelationRanges chars start stop
+  if relations.size == 1 then
+    let (relationStart, _) := relations[0]!
+    let prefixTokens := quantifierSymbolTokenRanges chars start relationStart
+    if prefixTokens.size == 1 then return prefixTokens[0]!
+  else if relations.size == 2 then
+    let (_, firstRelationStop) := relations[0]!
+    let (secondRelationStart, _) := relations[1]!
+    let middleTokens := quantifierSymbolTokenRanges chars firstRelationStop secondRelationStart
+    if middleTokens.size == 1 then return middleTokens[0]!
+  return (quantifierSymbolTokenRanges chars start stop)[0]?
 
 private def matchingSetBraceEnd (chars : Array Char) (start : Nat) : Option Nat := Id.run do
   let mut braceDepth := 0
@@ -1295,15 +1451,9 @@ private def operatorBinderRanges (line : String) : Array (Nat × Nat) := Id.run 
             then max bodyStart (argumentStop - 1)
             else argumentStop
           let binderStop := quantifierBinderEnd chars index bodyStart bodyStop
-          let hasSeparator := quantifierSeparatorAt chars binderStop bodyStop
-          let hasRelation := binderSegmentEnd chars bodyStart binderStop < binderStop
-          if groupArgument || hasSeparator || hasRelation then
-            if let some (boundStart, boundStop) :=
-                binderSegmentRange chars bodyStart binderStop then
-              if boundStart < boundStop then ranges := ranges.push (boundStart, boundStop)
-          else
-            let argumentEnd := texArgumentEnd chars start
-            if start < argumentEnd then ranges := ranges.push (start, argumentEnd)
+          if let some (boundStart, boundStop) :=
+              quantifierBinderRange chars bodyStart binderStop then
+            if boundStart < boundStop then ranges := ranges.push (boundStart, boundStop)
         index := index + markerSize
       else
         index := index + 1
@@ -1977,8 +2127,15 @@ private def stopsAtQuantifierSeparator (separator : String) : Bool := Id.run do
   let chars := ("i" ++ separator ++ " P").toList.toArray
   return quantifierBinderEnd chars 0 0 chars.size == 1
 
-#guard [",", ":", "\\colon", ".", "\\mid", "\\;", "\\quad", "\\,", "\\ "].all
+#guard [",", ":", "\\colon", ".", "\\mid"].all
   stopsAtQuantifierSeparator
+
+private def continuesPastQuantifierSpacing (spacing : String) : Bool := Id.run do
+  let source := "i" ++ spacing ++ " P"
+  let chars := source.toList.toArray
+  return quantifierBinderEnd chars 0 0 chars.size == chars.size
+
+#guard ["\\;", "\\quad", "\\,", "\\ "].all continuesPastQuantifierSpacing
 
 private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.run do
   let chars := source.toList.toArray
@@ -1999,6 +2156,43 @@ private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.
 #guard equationCheckFailsWith r##"(\forall x\, P(x)), (\forall y\, Q(y))"##
   [("x", .bound "first quantifier"), ("P", testEquationTarget),
    ("y", .bound "second quantifier"), ("Q", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall 0 \le x\,\le 3: P(x)"##
+  [("x", .bound "quantified index"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall 0 \le x\,\le 3: P(x)"##
+  [("x", testEquationTarget), ("P", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall\, 0 \le i \le 3:\ L[i,i]"##
+  [("i", .bound "quantified index"), ("L", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall\, 0 \le i \le 3:\ L[i,i]"##
+  [("i", testEquationTarget), ("L", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"(\forall x_1): P(x_1)"##
+  [("x_1", .bound "quantified subscript"), ("P", testEquationTarget)]
+#guard equationCheckSucceeds r##"\forall x_1.2y=0"##
+  [("x_1", .bound "quantified subscript"), ("y", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x_1.2y=0"##
+  [("x_1", testEquationTarget), ("y", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall x\quad P(x)=0"##
+  [("x", .bound "quantified variable"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x\quad P(x)=0"##
+  [("x", testEquationTarget), ("P", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall x\, P(x)"##
+  [("x", .bound "quantified variable"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x\, P(x)"##
+  [("x", testEquationTarget), ("P", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall i,\, f(i)=0"##
+  [("i", .bound "quantified variable"), ("f", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall i,\, f(i)=0"##
+  [("i", testEquationTarget), ("f", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall i \le n: P(i)"##
+  [("i", .bound "quantified variable"), ("n", testEquationTarget), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall i \le n: P(i)"##
+  [("i", testEquationTarget), ("n", .bound "not a binder"), ("P", testEquationTarget)]
   "is bound but no"
 #guard equationCheckSucceeds r##"\forall 0.5 \le x \le 3: P(x)"##
   [("x", .bound "quantified index"), ("P", testEquationTarget)]

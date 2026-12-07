@@ -42,10 +42,12 @@ Use `bound` only for variables bound by a supported sum, product, min, max, argm
 limit, only variables before its first relation are bound, so limits and superscripts remain free. If that
 prefix has no symbol, the variables between the first and second relations are bound instead:
 `\sum_{i \le n}` binds `i`, and `\min_{0 \le i \le 3}` binds `i` while keeping both limits free.
-For `\forall` and `\exists`, the binder segment ends at its first top-level comma, colon, `\colon`,
-non-decimal period, `\mid`, `\;`, `\quad`, `\,`, or explicit TeX space `\ `; it also stops before a
-closing `)`, `]`, or `}` that closes a group opened before the quantifier. Relation rules apply
-only before that boundary.
+For `\forall` and `\exists`, segment `S` ends at the first top-level comma, colon, `\colon`, `\mid`,
+non-decimal period, closing `)`, `]`, or `}` for a group opened before the quantifier, or the end
+of the formula; spacing commands never end it. A period is decimal only between digits at the
+baseline, outside subscript and superscript arguments. Split `S` at top-level relations: with two
+relations, bind the middle part if it is exactly one symbol token; with one, bind the prefix if it
+is exactly one symbol token. Otherwise bind only the leading symbol token, including its indices.
 Relation scans skip control sequences and spacing commands such as `\:` and `\,`; only bare
 relation characters and relation control words delimit operator binders.
 Binder
