@@ -2056,6 +2056,19 @@ private def skipDefinitionMathAtomClosers (chars : Array Char) (start stop wrapp
     remaining := remaining - 1
   return some cursor
 
+private def wrappedDefinitionHeadKeyEnd? (key : String) (chars : Array Char)
+    (headStart headStop stop wrappers : Nat) : Option Nat := Id.run do
+  if wrappers == 0 then return none
+  let bodyEnd := skipDefinitionIndices chars headStart headStop
+  let some afterClosers := skipDefinitionMathAtomClosers chars bodyEnd stop wrappers
+    | return none
+  let headEnd := skipDefinitionIndices chars afterClosers stop
+  let bodyKey := charsToString chars headStart bodyEnd
+  let suffixKey := charsToString chars afterClosers headEnd
+  if canonicalizeMathAtomKey (bodyKey ++ suffixKey) == canonicalizeMathAtomKey key then
+    return some headEnd
+  return none
+
 private def matchingParenEnd (chars : Array Char) (start stop : Nat) : Nat := Id.run do
   if chars[start]? != some '(' then return start
   let mut depth := 0
@@ -2106,12 +2119,15 @@ private def tupleMemberStartsDefinition (key : String) (chars : Array Char)
     (start stop : Nat) : Bool := Id.run do
   let some (headStart, headStop, wrappers) := skipDefinitionMathAtomOpeners chars start stop
     | return false
-  let some keyEnd := matchSymbolKeyAt? key chars headStart headStop | return false
-  let indexedEnd := skipDefinitionIndices chars keyEnd headStop
-  let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd stop wrappers
+  if let some keyEnd := matchSymbolKeyAt? key chars headStart headStop then
+    let indexedEnd := skipDefinitionIndices chars keyEnd headStop
+    let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd stop wrappers
+      | return false
+    let indexedHeadEnd := skipDefinitionIndices chars headEnd stop
+    return skipDefinitionSpacing chars indexedHeadEnd == stop
+  let some headEnd := wrappedDefinitionHeadKeyEnd? key chars headStart headStop stop wrappers
     | return false
-  let indexedHeadEnd := skipDefinitionIndices chars headEnd stop
-  return skipDefinitionSpacing chars indexedHeadEnd == stop
+  return skipDefinitionSpacing chars headEnd == stop
 
 private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : Nat) : Bool := Id.run do
   let rowStart := skipDefinitionHeadSpacing chars rowStart
@@ -2125,12 +2141,16 @@ private def startsDefinitionAt (key : String) (chars : Array Char) (rowStart : N
   let some (headStart, headStop, wrappers) :=
       skipDefinitionMathAtomOpeners chars rowStart chars.size
     | return false
-  let some keyEnd := matchSymbolKeyAt? key chars headStart headStop | return false
-  let indexedEnd := skipDefinitionIndices chars keyEnd headStop
-  let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd chars.size wrappers
+  if let some keyEnd := matchSymbolKeyAt? key chars headStart headStop then
+    let indexedEnd := skipDefinitionIndices chars keyEnd headStop
+    let some headEnd := skipDefinitionMathAtomClosers chars indexedEnd chars.size wrappers
+      | return false
+    let indexedHeadEnd := skipDefinitionIndices chars headEnd chars.size
+    let equalsStart := skipDefinitionSpacing chars indexedHeadEnd
+    return startsAt chars equalsStart "="
+  let some headEnd := wrappedDefinitionHeadKeyEnd? key chars headStart headStop chars.size wrappers
     | return false
-  let indexedHeadEnd := skipDefinitionIndices chars headEnd chars.size
-  let equalsStart := skipDefinitionSpacing chars indexedHeadEnd
+  let equalsStart := skipDefinitionSpacing chars headEnd
   return startsAt chars equalsStart "="
 
 private def startsDefinition (key line : String) : Bool := Id.run do
@@ -2690,6 +2710,13 @@ private def hasUnmatchedClosingBrace (key : String) : Bool := Id.run do
 #guard equationCheckSucceeds r##"(\mathop{f}_1, g)=(1,2)"##
   [("f", .definition "indexed tuple head"), ("g", .definition "tuple member")]
 #guard !startsDefinition "f" r##"\mathop{f}_1+g=1"##
+#guard equationCheckSucceeds r##"\mathop{f}_i=1"##
+  [("f_i", .definition "wrapped indexed head")]
+#guard equationCheckSucceeds r##"\mathop{f}_i=1"##
+  [("f", .definition "wrapped base head"), ("i", testEquationTarget)]
+#guard equationCheckSucceeds r##"(\mathop{f}_i, g)=(1,2)"##
+  [("f_i", .definition "wrapped indexed tuple head"), ("g", .definition "tuple member")]
+#guard !startsDefinition "f_i" r##"\mathop{f}_i+g=1"##
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
   [("f", .definition "operator")]
 #guard equationCheckSucceeds r##"\mathop{f}=1"##
