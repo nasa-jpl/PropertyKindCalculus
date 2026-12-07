@@ -192,6 +192,12 @@ private def styledSymbolCommands : List String :=
 private def textGroupCommands : List String :=
   ["text", "textrm", "textit", "mbox", "operatorname"]
 
+private def texCommandArgumentArity (command : String) : Nat :=
+  if command == "frac" then 2
+  else if accentCommands.contains command || styledSymbolCommands.contains command ||
+      textGroupCommands.contains command then 1
+  else 0
+
 private def charsToString (chars : Array Char) (start stop : Nat) : String :=
   String.ofList (chars.extract start stop).toList
 
@@ -782,15 +788,44 @@ private def skipSharedSpacing (chars : Array Char) (start stop : Nat) : Nat := I
 
 private def texArgumentEnd (chars : Array Char) (index : Nat) : Nat := Id.run do
   if index >= chars.size then return index
-  if chars[index]! == '{' then
-    return (matchingBraceEnd chars index).getD (index + 1)
-  if chars[index]! != '\\' then return index + 1
-  let mut cursor := index + 1
-  while cursor < chars.size && isAsciiLetter chars[cursor]! do
-    cursor := cursor + 1
-  if cursor == index + 1 then return cursor
-  if chars[cursor]? == some '{' then
-    return (matchingBraceEnd chars cursor).getD cursor
+  let mut cursor := index
+  let mut pendingArguments : Array Nat := #[1]
+  let mut fuel := chars.size - index + 1
+  while !pendingArguments.isEmpty && fuel > 0 do
+    fuel := fuel - 1
+    let previousCursor := cursor
+    let previousStackSize := pendingArguments.size
+    let pending := pendingArguments.back!
+    if pending == 0 then
+      pendingArguments := pendingArguments.pop
+    else
+      pendingArguments := pendingArguments.set! (pendingArguments.size - 1) (pending - 1)
+      cursor := skipTeXWhitespace chars cursor chars.size
+      if cursor >= chars.size then
+        pendingArguments := #[]
+      else if chars[cursor]! == '{' then
+        cursor := (matchingBraceEnd chars cursor).getD (cursor + 1)
+      else if chars[cursor]! == '\\' then
+        let commandStart := cursor
+        let mut commandStop := cursor + 1
+        while commandStop < chars.size && isAsciiLetter chars[commandStop]! do
+          commandStop := commandStop + 1
+        let command := charsToString chars (commandStart + 1) commandStop
+        if commandStop == commandStart + 1 then
+          cursor := min chars.size (commandStart + 2)
+        else
+          cursor := commandStop
+          if command == "operatorname" && chars[cursor]? == some '*' then
+            cursor := cursor + 1
+          let arity := texCommandArgumentArity command
+          if arity > 0 then
+            pendingArguments := pendingArguments.push arity
+      else
+        cursor := cursor + 1
+    if cursor ≤ previousCursor && pendingArguments.size ≥ previousStackSize then
+      panic! "texArgumentEnd failed to advance"
+  if !pendingArguments.isEmpty then
+    panic! "texArgumentEnd exhausted its argument scan fuel"
   return cursor
 
 private def binderRelations : List String :=
@@ -2216,6 +2251,16 @@ private def stopsAtEnclosingQuantifierGroupClose (source : String) : Bool := Id.
 #guard equationCheckFailsWith r##"\forall a \le x \quad \le b: P(x)"##
   [("x", testEquationTarget), ("a", .bound "not a binder"),
    ("b", testEquationTarget), ("P", testEquationTarget)]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall x_\alpha {P}(x_\alpha)"##
+  [(r##"x_\alpha"##, .bound "subscripted variable"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x_\alpha {P}(x_\alpha)"##
+  [(r##"x_\alpha"##, .bound "subscripted variable"), ("P", .bound "not a binder")]
+  "is bound but no"
+#guard equationCheckSucceeds r##"\forall x_\mathrm{a}, P(x_\mathrm{a})"##
+  [(r##"x_\mathrm{a}"##, .bound "styled subscript"), ("P", testEquationTarget)]
+#guard equationCheckFailsWith r##"\forall x_\mathrm{a}, P(x_\mathrm{a})"##
+  [(r##"x_\mathrm{a}"##, .bound "styled subscript"), ("P", .bound "not a binder")]
   "is bound but no"
 #guard equationCheckSucceeds r##"\forall x', P(x')"##
   [("x'", .bound "primed variable"), ("P", testEquationTarget)]
