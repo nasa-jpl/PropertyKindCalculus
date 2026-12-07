@@ -201,6 +201,9 @@ private def mathStyleCommands : List String :=
 private def mathAtomCommands : List String :=
   ["mathop", "mathbin", "mathrel", "mathord", "mathopen", "mathclose", "mathpunct"]
 
+private def mathStyleSwitchCommands : List String :=
+  ["displaystyle", "textstyle", "scriptstyle", "scriptscriptstyle"]
+
 private def styledSymbolCommands : List String :=
   mathStyleCommands
 
@@ -558,7 +561,8 @@ private partial def descendTeXRange (source : Array Char) (start stop : Nat)
       else
         let command := charsToString source (index + 1) commandEnd
         let knownTextCommand := textGroupCommands.contains command
-        let unknownTextCommand := command.startsWith "text" && !knownTextCommand
+        let unknownTextCommand := command.startsWith "text" && !knownTextCommand &&
+          !mathStyleSwitchCommands.contains command
         let textPrefixStop :=
           if unknownTextCommand && source[commandEnd]? == some '*' then commandEnd + 1
           else commandEnd
@@ -2584,6 +2588,8 @@ private def styledGreekWrappers :=
   [("f", testEquationTarget), ("x", testEquationTarget)]
 #guard equationCheckFailsWith r##"\mathop{\mathrm{argmin}} f"##
   [("f", testEquationTarget)] "unbound symbol"
+#guard equationCheckSucceeds r##"\textstyle{x}"## [("x", testEquationTarget)]
+#guard equationCheckFailsWith r##"\textstyle{x}"## [] "unbound symbol 'x'"
 #guard equationCheckSucceeds r##"\mathop{\mathrm{argmin}} f"##
   [(r##"\mathrm{argmin}"##, testEquationTarget), ("f", testEquationTarget)]
 #guard equationCheckFailsWith r##"\operatorname{argmin}"##
