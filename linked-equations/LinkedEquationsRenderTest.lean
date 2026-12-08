@@ -466,6 +466,11 @@ private def inlineSpanWithDataTexPrefixOnSite
       return (path, tex, contents)
   throw <| IO.userError s!"rendered math data-tex starting with '{texPrefix}' was not found"
 
+private def isPageRelativeHref (href : String) : Bool :=
+  let schemeCandidate := String.ofList <| href.toList.takeWhile
+    (fun char => char != '/' && char != '?' && char != '#')
+  !href.startsWith "/" && (schemeCandidate.splitOn ":").length == 1
+
 private def assertFallbackLinks
     (label source tag contents targetHtml : String)
     (expectedSymbols expectedHrefs : Array String) : IO Unit := do
@@ -477,6 +482,9 @@ private def assertFallbackLinks
   unless expectedCount == toString fallbackLinks.size do
     throw <| IO.userError
       s!"{label} fallback count expected {expectedCount}, got {fallbackLinks.size}"
+  for (href, _) in fallbackLinks do
+    unless isPageRelativeHref href do
+      throw <| IO.userError s!"{label} fallback href '{href}' is not page-relative"
   let fallbackSymbols := fallbackLinks.map (·.2)
   unless fallbackSymbols == expectedSymbols do
     throw <| IO.userError

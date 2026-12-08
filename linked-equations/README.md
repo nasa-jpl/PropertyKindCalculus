@@ -93,7 +93,8 @@ with no declaration.
 ## Using it
 
 Without JavaScript (for example, in a WeasyPrint PDF), the TeX source remains visible and each
-bound symbol links to its resolved target.
+bound symbol links to its resolved target. The hrefs are page-relative, so a PDF renderer must
+resolve them against the published site (for example html-to-pdf's `--site-url`).
 
 Add the package as a dependency, pinning `rev` to a PKC commit that contains this directory:
 
