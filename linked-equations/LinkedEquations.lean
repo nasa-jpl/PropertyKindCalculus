@@ -3294,6 +3294,27 @@ private def matchRangesAreSortedAndDisjoint (lineLength : Nat)
     previousStop := matchInfo.stop
   return true
 
+private def fallbackMathHtml (line : String) (lineMatches : Array EquationMatch)
+    (hrefs : Array String) : Html := Id.run do
+  let chars := line.toList.toArray
+  unless matchRangesAreSortedAndDisjoint chars.size lineMatches do
+    return .text line
+  if lineMatches.isEmpty then
+    return .text line
+  let mut cursor := 0
+  let mut children := #[]
+  for matchInfo in lineMatches do
+    if cursor < matchInfo.start then
+      children := children.push <| .text (charsToString chars cursor matchInfo.start)
+    let symbol := charsToString chars matchInfo.start matchInfo.stop
+    children := children.push <| .element "a"
+      #[("class", "smm-eq-fallback"), ("href", hrefs[matchInfo.bindingIndex]!)]
+      (.text symbol)
+    cursor := matchInfo.stop
+  if cursor < chars.size then
+    children := children.push <| .text (charsToString chars cursor chars.size)
+  return .seq children
+
 private def wrapMatches (line : String) (lineMatches : Array EquationMatch)
     (wrap : EquationMatch → String → String) : Except String String := do
   let chars := line.toList.toArray
@@ -3692,7 +3713,7 @@ block_extension Block.linkedEquation (equation : EquationData) where
           children := children.push <| .element "span"
             #[("class", "smm-eq-line"), ("data-symbol-links", toString lineMatches.size),
               ("data-tex", linkedLine)]
-            (.text line)
+            (fallbackMathHtml line lineMatches hrefs)
         for index in [:bindings.size] do
           children := children.push <| .element "a"
             #[("class", "smm-eq-target"), ("data-eq", baseId), ("data-k", toString index),
@@ -3797,7 +3818,7 @@ inline_extension Inline.linkedMath (math : InlineMathData) where
         pure <| .element "span"
           #[("class", "smm-m"), ("data-tex", linked),
             ("data-symbol-links", toString math.ranges.length)]
-          (.seq (#[Html.text math.source] ++ anchors))
+          (.seq (#[(fallbackMathHtml math.source math.ranges.toArray hrefs)] ++ anchors))
 
 def inlineMathRole : RoleExpanderOf Unit
   | (), inlines => do

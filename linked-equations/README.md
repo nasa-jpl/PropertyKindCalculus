@@ -92,6 +92,15 @@ with no declaration.
 
 ## Using it
 
+Without JavaScript (for example, in a PDF that WeasyPrint renders from the HTML), the TeX source
+remains visible and each bound symbol links to its resolved target. A target given as an explicit
+URL keeps that URL. Every other href is relative to the page that contains the equation, so a PDF
+renderer must resolve it against that page's published location, which is not necessarily the
+site root. For example, the `--site-url` option of the separate
+[html-to-pdf.lean](https://github.com/Open-MBEE/html-to-pdf.lean) tool takes the published URL of
+the rendered page's directory. PKC's own blueprint does not use this package, and its
+`blueprint/scripts/render-pdf.sh` calls WeasyPrint directly without a site URL.
+
 Add the package as a dependency, pinning `rev` to a PKC commit that contains this directory:
 
 ```toml

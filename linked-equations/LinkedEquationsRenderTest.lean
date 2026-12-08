@@ -183,6 +183,22 @@ x = def "dimension spacing"
 ```
 :::
 
+# No-JavaScript fallback links
+%%%
+tag := "fallback-links"
+%%%
+FALLBACK-DISPLAY-MARKER
+:::equation
+```
+x + y = 1
+```
+```
+x = api X
+y = kind K
+```
+:::
+FALLBACK-INLINE-MARKER {m}`x + y`
+
 # oneOf kind targets
 %%%
 tag := "one-of-kind-render"
@@ -256,6 +272,10 @@ private def textBeforeTagEnd (text : String) : Option String := Id.run do
     result := result.push char
   return none
 
+private def afterTagEnd (text : String) : Option String := do
+  let tag ← textBeforeTagEnd text
+  textAfter text (tag ++ ">")
+
 private def replaceText (text marker replacement : String) : String :=
   String.intercalate replacement (text.splitOn marker)
 
@@ -277,6 +297,64 @@ private def attributeValue (tag name : String) : Option String := do
   let value ← textBefore value "\""
   pure (htmlUnescape value)
 
+private def htmlTextContent (html : String) : String := Id.run do
+  let mut text := #[]
+  let mut insideTag := false
+  let mut insideQuotes := false
+  for char in html.toList do
+    if insideTag then
+      if char == '"' then
+        insideQuotes := !insideQuotes
+      else if char == '>' && !insideQuotes then
+        insideTag := false
+    else if char == '<' then
+      insideTag := true
+    else
+      text := text.push char
+  return htmlUnescape <| String.ofList text.toList
+
+private def fallbackAnchorValues (html : String) : Array (String × String) := Id.run do
+  let mut values := #[]
+  for rest in (html.splitOn "<a class=\"smm-eq-fallback\"").drop 1 do
+    let some tag := textBeforeTagEnd rest
+      | continue
+    let some href := attributeValue tag "href"
+      | continue
+    let some afterTag := afterTagEnd rest
+      | continue
+    let some contents := textBefore afterTag "</a>"
+      | continue
+    values := values.push (href, htmlTextContent contents)
+  return values
+
+private def hiddenTargetHrefs (html : String) : Array (String × String) := Id.run do
+  let mut values := #[]
+  for rest in (html.splitOn "<a class=\"smm-eq-target\"").drop 1 do
+    let some tag := textBeforeTagEnd rest
+      | continue
+    let some bindingIndex := attributeValue tag "data-k"
+      | continue
+    let some href := attributeValue tag "href"
+      | continue
+    values := values.push (bindingIndex, href)
+  return values
+
+private def placeholderBindingIndices (dataTex : String) : Array String := Id.run do
+  let mut values := #[]
+  let mut rest := dataTex
+  let mut searching := true
+  while searching do
+    let some afterPrefix := textAfter rest "{#smm-eq-"
+      | break
+    let some placeholder := textBefore afterPrefix "}"
+      | break
+    if let some bindingIndex := (placeholder.splitOn "-").getLast? then
+      values := values.push bindingIndex
+    match textAfter afterPrefix "}" with
+    | some afterPlaceholder => rest := afterPlaceholder
+    | none => searching := false
+  return values
+
 private def spanDataTexValues (html marker : String) : Array String := Id.run do
   let mut rest := html
   let mut values := #[]
@@ -293,6 +371,23 @@ private def spanDataTexValues (html marker : String) : Array String := Id.run do
         | none => searching := false
         | some afterSpan => rest := afterSpan
   values
+
+private def spanWithClassAndSource (html className source : String) :
+    Option (String × String) := Id.run do
+  let opening := s!"<span class=\"{className}\""
+  for rest in (html.splitOn opening).drop 1 do
+    let some tagTail := textBeforeTagEnd rest | continue
+    let some afterTag := afterTagEnd rest | continue
+    let some contents := textBefore afterTag "</span>" | continue
+    if htmlTextContent contents == source then
+      return some (s!"class=\"{className}\"{tagTail}", contents)
+  return none
+
+private def equationContainerAfterMarker (html marker : String) : Option String := do
+  let afterMarker ← textAfter html marker
+  let afterOpening ← textAfter afterMarker "<div class=\"smm-eq\""
+  let afterTag ← afterTagEnd afterOpening
+  textBefore afterTag "</div>"
 
 private def equationDataTexAfterMarker (html marker : String) : Array String := Id.run do
   spanDataTexValues ((textAfter html marker).getD "") "<span class=\"smm-eq-line\""
@@ -320,7 +415,8 @@ private def inlineHref (html symbol : String) : Option String := do
   let inline ← (html.splitOn "class=\"smm-m\"").drop 1 |>.findSome? fun span => do
     let contents ← textAfter span "\">"
     let contents ← textBefore contents "</span>"
-    if textBefore contents "<a class=\"smm-eq-target\"" == some symbol then
+    if htmlTextContent contents == symbol &&
+        hasSubstring contents "<a class=\"smm-eq-target\"" then
       some contents
     else
       none
@@ -335,9 +431,8 @@ private def inlineSpanWithTexPrefix (html source requiredPrefix : String) :
     let some afterTag := textAfter rest s!"{tag}>" | continue
     let some contents := textBefore afterTag "</span>" | continue
     let some tex := attributeValue tag "data-tex" | continue
-    let afterSource := String.ofList (contents.toList.drop source.length)
-    if contents.startsWith source &&
-        afterSource.startsWith "<a class=\"smm-eq-target\"" &&
+    if htmlTextContent contents == source &&
+        hasSubstring contents "<a class=\"smm-eq-target\"" &&
         tex.startsWith requiredPrefix then
       return some (tex, contents)
   return none
@@ -370,6 +465,52 @@ private def inlineSpanWithDataTexPrefixOnSite
     if let some (tex, contents) := inlineSpanWithDataTexPrefix html texPrefix then
       return (path, tex, contents)
   throw <| IO.userError s!"rendered math data-tex starting with '{texPrefix}' was not found"
+
+private def isPageRelativeHref (href : String) : Bool :=
+  let schemeCandidate := String.ofList <| href.toList.takeWhile
+    (fun char => char != '/' && char != '?' && char != '#')
+  !href.startsWith "/" && (schemeCandidate.splitOn ":").length == 1
+
+private def assertFallbackLinks
+    (label source tag contents targetHtml : String)
+    (expectedSymbols expectedHrefs : Array String) : IO Unit := do
+  let some dataTex := attributeValue tag "data-tex"
+    | throw <| IO.userError s!"{label} fallback is missing data-tex"
+  let some expectedCount := attributeValue tag "data-symbol-links"
+    | throw <| IO.userError s!"{label} fallback is missing data-symbol-links"
+  let fallbackLinks := fallbackAnchorValues contents
+  unless expectedCount == toString fallbackLinks.size do
+    throw <| IO.userError
+      s!"{label} fallback count expected {expectedCount}, got {fallbackLinks.size}"
+  for (href, _) in fallbackLinks do
+    unless isPageRelativeHref href do
+      throw <| IO.userError s!"{label} fallback href '{href}' is not page-relative"
+  let fallbackSymbols := fallbackLinks.map (·.2)
+  unless fallbackSymbols == expectedSymbols do
+    throw <| IO.userError
+      s!"{label} fallback symbols expected {expectedSymbols}, got {fallbackSymbols}"
+  unless htmlTextContent contents == source do
+    throw <| IO.userError
+      s!"{label} fallback text does not reproduce the TeX source '{source}'"
+  let bindingIndices := placeholderBindingIndices dataTex
+  unless bindingIndices.size == fallbackLinks.size do
+    throw <| IO.userError
+      s!"{label} fallback has {fallbackLinks.size} links but {bindingIndices.size} TeX targets"
+  let hiddenTargets := hiddenTargetHrefs targetHtml
+  for index in [:fallbackLinks.size] do
+    let bindingIndex := bindingIndices[index]!
+    let expectedHref := expectedHrefs[index]!
+    let matchingTargets := hiddenTargets.filter fun target => target.1 == bindingIndex
+    unless matchingTargets.size == 1 do
+      throw <| IO.userError
+        s!"{label} fallback has {matchingTargets.size} hidden targets for binding {bindingIndex}"
+    unless matchingTargets[0]!.2 == expectedHref do
+      throw <| IO.userError
+        s!"{label} symbol '{fallbackLinks[index]!.2}' expected target '{expectedHref}', \
+          got '{matchingTargets[0]!.2}'"
+    unless fallbackLinks[index]!.1 == matchingTargets[0]!.2 do
+      throw <| IO.userError
+        s!"{label} fallback href '{fallbackLinks[index]!.1}' does not match hidden target '{matchingTargets[0]!.2}'"
 
 private def inlineHrefForFirstPlaceholder (contents dataTex : String) : Option String := do
   let placeholderTail ← textAfter dataTex "\\href{#smm-eq-inline-"
@@ -616,6 +757,7 @@ deriving ToJson
 private structure LinkedEquationDomResult where
   href : Option String
   linkCount : Nat
+  fallbackLinkCount : Nat
 deriving FromJson
 
 private def linkedEquationDomWorker : String := r##"
@@ -654,7 +796,8 @@ const href = links.length === 1
       return target.pathname + target.hash;
     })()
   : null;
-process.stdout.write(JSON.stringify({ href, linkCount: links.length }));
+const fallbackLinkCount = dom.window.document.querySelectorAll(".smm-eq-fallback").length;
+process.stdout.write(JSON.stringify({ href, linkCount: links.length, fallbackLinkCount }));
 "##
 
 private def hasJsdom : IO Bool := do
@@ -700,7 +843,8 @@ private def runLinkedEquationDom (html dataTex : String) (removeTarget : Bool) :
       | .error message => return .error s!"linkedEquationJs DOM result had the wrong shape: {message}"
 
 private def checkLinkedEquationDom (nodeAvailable : Bool) (page : System.FilePath)
-    (dataTex : String) : IO Unit := do
+    (dataTex : String) (fallbackPage : System.FilePath) (fallbackDataTex : String) :
+    IO Unit := do
   if !nodeAvailable then
     IO.println "SKIP linkedEquationJs nested-math DOM check (node unavailable)"
     return
@@ -722,6 +866,14 @@ private def checkLinkedEquationDom (nodeAvailable : Bool) (page : System.FilePat
   expectError (assertNestedMathDomLink targetRemoved)
     "nested embedded-math link does not resolve to expected API target /api/X.html#X"
   IO.println "PASS linkedEquationJs renders nested math and rewrites its API link"
+  let fallbackHtml ← IO.FS.readFile fallbackPage
+  let fallbackRendered ← match ← runLinkedEquationDom fallbackHtml fallbackDataTex false with
+    | .ok result => pure result
+    | .error message => throw <| IO.userError message
+  unless fallbackRendered.fallbackLinkCount == 0 do
+    throw <| IO.userError
+      s!"KaTeX render left {fallbackRendered.fallbackLinkCount} no-JavaScript fallback links"
+  IO.println "PASS KaTeX render replaces display and inline fallback links"
 
 private def checkSelfDiagnostics : IO Unit := do
   IO.FS.withTempDir fun temporary => do
@@ -786,7 +938,11 @@ private def checkSelfDiagnostics : IO Unit := do
     "no target for linked display equation symbol"
   IO.println "PASS equation target self-check ignores anchors after the equation boundary"
   expectError
-    (assertNestedMathDomLink { href := some "/Nested/index.html#smm-eq-inline-0", linkCount := 1 })
+    (assertNestedMathDomLink {
+      href := some "/Nested/index.html#smm-eq-inline-0"
+      linkCount := 1
+      fallbackLinkCount := 0
+    })
     "nested embedded-math link does not resolve to expected API target /api/X.html#X"
   IO.println "PASS missing nested-math API target fails its DOM-link assertion distinctly"
 
@@ -798,6 +954,29 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
     | .warning => none
   unless errors.isEmpty do
     throw <| IO.userError s!"render fixture has errors: {String.intercalate "\n" errors.toList}"
+
+  let displaySource := "x + y = 1"
+  let inlineSource := "x + y"
+  let (fallbackPage, fallbackHtml) ← pageWithMarker site "FALLBACK-DISPLAY-MARKER"
+  let (fallbackInlinePage, _) ← pageWithMarker site "FALLBACK-INLINE-MARKER"
+  unless fallbackPage == fallbackInlinePage do
+    throw <| IO.userError "display and inline fallback fixture rendered on different pages"
+  let some (displayTag, displayContents) :=
+      spanWithClassAndSource fallbackHtml "smm-eq-line" displaySource
+    | throw <| IO.userError "fallback display line was not rendered"
+  let some displayEquation :=
+      equationContainerAfterMarker fallbackHtml "FALLBACK-DISPLAY-MARKER"
+    | throw <| IO.userError "fallback display equation container was not rendered"
+  assertFallbackLinks "display" displaySource displayTag displayContents displayEquation
+    #["x", "y"] #["api/X.html#X", "api/K.html#K"]
+  let some (inlineTag, inlineContents) :=
+      spanWithClassAndSource fallbackHtml "smm-m" inlineSource
+    | throw <| IO.userError "fallback inline math span was not rendered"
+  assertFallbackLinks "inline" inlineSource inlineTag inlineContents inlineContents
+    #["x", "y"] #["api/X.html#X", "api/K.html#K"]
+  let some fallbackDataTex := attributeValue inlineTag "data-tex"
+    | throw <| IO.userError "fallback inline math is missing data-tex"
+  IO.println "PASS display and inline fallback anchors match their hidden API targets"
 
   let (childPage, childHtml) ← pageWithMarker site "CHILD-MATH-MARKER"
   let some inheritedHref := inlineHref childHtml "p"
@@ -896,6 +1075,7 @@ private def assertFixture (nodeAvailable : Bool) (site : System.FilePath)
   assertApiHrefTarget site recursiveMathPage recursiveMathHref "X"
   IO.println "PASS nested text-group math renders exactly one t link"
   checkLinkedEquationDom nodeAvailable recursiveMathPage recursiveMathDataTex
+    fallbackPage fallbackDataTex
 
   let limitedSource := r##"\operatorname{arg\,min}\limits_{x} f"##
   let (limitedPage, limitedDataTex, limitedContents) ←
