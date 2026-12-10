@@ -185,7 +185,7 @@ theorem toFrameScalar_components' (x : InFrame f .scalar k ℝ) :
     (InFrame.toFrameScalar (g := g) x).components = x.components := by
   rw [InFrame.toFrameScalar, InFrame.components, InFrame.components]
 
-/-! ## Orthonormal changes compose and invert, and every change is linear
+/-! ## Orthonormal changes compose and are undone by their transpose, and every change is linear
 
 What a computation that reorders, fuses or distributes changes of frame relies on. -/
 
@@ -213,7 +213,10 @@ theorem FrameChange.IsOrthonormal.comp {c₂ : FrameChange n ℝ g h} {c₁ : Fr
         simp
     _ = if i = j then 1 else 0 := h₁ i j
 
-/-- **The transpose of an orthonormal change undoes it**, on components. -/
+/-- **The transpose of an orthonormal change undoes it**, on components. The return trip
+applies `Cᵀ C`, which `IsOrthonormal` states to be the identity: orthonormal columns are the
+whole hypothesis, and no condition on the rows is used. The other order, `C Cᵀ`, is not
+claimed here. -/
 theorem mulVec_transpose_mulVec {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
     (v : Fin n → ℝ) : c.transpose.mulVec (c.mulVec v) = v := by
   rw [← mulVec_comp]
@@ -225,7 +228,7 @@ theorem mulVec_transpose_mulVec {c : FrameChange n ℝ f g} (hc : c.IsOrthonorma
   simp [hid]
 
 /-- **There and back**: a reading changed of frame by an orthonormal change and then by its
-transpose is the reading. -/
+transpose is the reading. In that order only: this is `Cᵀ C = I`. -/
 theorem toFrameVector_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
     (x : InFrame f .vector k (Fin n → ℝ)) :
     InFrame.toFrameVector c.transpose (InFrame.toFrameVector c x) = x := by
