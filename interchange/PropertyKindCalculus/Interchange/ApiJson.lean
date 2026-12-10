@@ -564,8 +564,15 @@ def Doc.refsOf (d : Doc) (pkg : Element) (e : Element) (field : String) : List S
     (d.kids f.id).findSome? fun r =>
       if r.type != "ReferenceSubsetting" then none else
       r.referencedFeature >>= d.get? >>= fun t =>
-        if t.chainingFeatures.isEmpty then some (relName pkg t)
-        else (d.quantityRef pkg (d.chainOf t)).map (·.path)
+        -- a part is named as the model's parts are; a feature written inside a usage (a
+        -- redefinition, say) or reached by a chain is named by its path, as an operand is
+        let chain := d.chainOf t
+        match chain.getLast? with
+        | none => none
+        | some last =>
+          if last.isPart then some (relName pkg last)
+          else if t.chainingFeatures.isEmpty && (d.usageAncestors t).isEmpty then some (relName pkg t)
+          else (d.quantityRef pkg chain).map (·.path)
 
 def readComposite (d : Doc) (pkg : Element) (e : Element) : ReadM CompositeDecl := do
   let name := relName pkg e
