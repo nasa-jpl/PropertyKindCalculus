@@ -998,7 +998,8 @@ lake exe doc-pins                       # the same program, built by Lake
 ```
 
 It hard-fails on seven of its eight checks: `blueprint/lean-toolchain` disagreeing with the
-root, any release-tag `inputRev` in either `lake-manifest.json` naming a different version, each
+root, any release-tag `inputRev` in either `lake-manifest.json` naming a different version
+(`prov`, versioned on its own line, is excepted in `Tools.DocPins.ownVersionLine`), each
 curated sentence in `Tools.DocPins.sites` not occurring the recorded number of times — the count
 being what makes a deleted claim fail as loudly as a stale one — the blueprint's status table
 and chapter counts drifting from the chapter sources, the package-version sites above

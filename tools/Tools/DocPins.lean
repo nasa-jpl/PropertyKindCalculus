@@ -16,7 +16,8 @@ sentence still compiles.
 Eight checks, each a predicate over a `Snapshot` of what was read, decided in `failures`:
 
 1. **Machine pins.** `blueprint/lean-toolchain` equals `lean-toolchain`, and every `inputRev` in
-   either `lake-manifest.json` shaped like a release tag (`vX.Y.Z`) names the pinned version.
+   either `lake-manifest.json` shaped like a release tag (`vX.Y.Z`) names the pinned version,
+   except for a package versioned on its own line (`ownVersionLine`: `prov`).
    The standalone linked-equations toolchain, Verso pins and lock revisions match the blueprint.
 2. **Curated prose sites.** Each `site` is a file, a sentence with `{VER}` for the pinned version,
    and how many times it must occur. The count is the point: a grep that finds nothing proves
@@ -278,9 +279,13 @@ end Snapshot
 
 /-! ## Check 1: machine pins -/
 
+/-- The packages versioned on their own line: a release tag of theirs is not a toolchain version.
+`prov` (prov.lean) is released as `v0.Y.Z`. -/
+def ownVersionLine : List String := ["prov"]
+
 def Pins (s : Snapshot) (ver : String) : Prop :=
   s.bpToolchain = s.toolchain ∧
-  ∀ m ∈ s.manifests, ∀ p ∈ m.2, isReleaseTag p.2 = true → p.2 = "v" ++ ver
+  ∀ m ∈ s.manifests, ∀ p ∈ m.2, p.1 ∉ ownVersionLine → isReleaseTag p.2 = true → p.2 = "v" ++ ver
 
 instance (s : Snapshot) (ver : String) : Decidable (Pins s ver) := by unfold Pins; infer_instance
 
@@ -288,7 +293,7 @@ def pinFails (s : Snapshot) (ver : String) : List String :=
   (if s.bpToolchain == s.toolchain then [] else
     [s!"blueprint/lean-toolchain is '{s.bpToolchain}', root is '{s.toolchain}'"]) ++
   s.manifests.flatMap fun m => m.2.filterMap fun p =>
-    if isReleaseTag p.2 && p.2 != "v" ++ ver then
+    if !ownVersionLine.contains p.1 && isReleaseTag p.2 && p.2 != "v" ++ ver then
       some s!"{m.1}: {p.1} pins inputRev {p.2}, expected v{ver}" else none
 
 theorem pinFails_nil_iff (s : Snapshot) (ver : String) : pinFails s ver = [] ↔ Pins s ver := by
@@ -300,18 +305,20 @@ theorem pinFails_nil_iff (s : Snapshot) (ver : String) : pinFails s ver = [] ↔
     · by_cases hb : (s.bpToolchain == s.toolchain) = true
       · exact beq_iff_eq.mp hb
       · simp [hb] at h
-    · intro m hm p hp hrel
+    · intro m hm p hp hown hrel
       have := List.filterMap_eq_nil_iff.mp (h.2 m hm) p hp
       by_cases hne : p.2 = "v" ++ ver
       · exact hne
-      · simp [hrel, hne] at this
+      · simp [hown, hrel, hne] at this
   · intro h
     refine ⟨by simp [h.1], ?_⟩
     intro m hm
     rw [List.filterMap_eq_nil_iff]
     intro p hp
+    by_cases hown : p.1 ∈ ownVersionLine
+    · simp [hown]
     by_cases hrel : isReleaseTag p.2 = true
-    · simp [h.2 m hm p hp hrel]
+    · simp [h.2 m hm p hp hown hrel]
     · simp [hrel]
 
 /-! ## Standalone linked-equations pins -/
