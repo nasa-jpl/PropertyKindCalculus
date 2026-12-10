@@ -185,6 +185,72 @@ theorem toFrameScalar_components' (x : InFrame f .scalar k ℝ) :
     (InFrame.toFrameScalar (g := g) x).components = x.components := by
   rw [InFrame.toFrameScalar, InFrame.components, InFrame.components]
 
+/-! ## Orthonormal changes compose and invert, and every change is linear
+
+What a computation that reorders, fuses or distributes changes of frame relies on. -/
+
+/-- **Orthonormal changes compose to an orthonormal change.** A chain of rotations is
+fused into one matrix without leaving the hypothesis of the invariance results. -/
+theorem FrameChange.IsOrthonormal.comp {c₂ : FrameChange n ℝ g h} {c₁ : FrameChange n ℝ f g}
+    (h₂ : c₂.IsOrthonormal) (h₁ : c₁.IsOrthonormal) : (c₂.comp c₁).IsOrthonormal := by
+  rw [isOrthonormal_iff] at h₁ h₂ ⊢
+  intro i j
+  calc ∑ m, (c₂.comp c₁).entry m i * (c₂.comp c₁).entry m j
+      = ∑ m, ∑ a, ∑ b, c₂.entry m a * c₂.entry m b * (c₁.entry a i * c₁.entry b j) := by
+        refine Finset.sum_congr rfl fun m _ => ?_
+        simp only [FrameChange.comp, sumFin_eq_sum]
+        rw [Finset.sum_mul]
+        refine Finset.sum_congr rfl fun a _ => ?_
+        rw [Finset.mul_sum]
+        exact Finset.sum_congr rfl fun b _ => by ring
+    _ = ∑ a, ∑ b, (∑ m, c₂.entry m a * c₂.entry m b) * (c₁.entry a i * c₁.entry b j) := by
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun a _ => ?_
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl fun b _ => by rw [Finset.sum_mul]
+    _ = ∑ a, c₁.entry a i * c₁.entry a j := by
+        simp only [h₂, ite_mul, one_mul, zero_mul]
+        simp
+    _ = if i = j then 1 else 0 := h₁ i j
+
+/-- **The transpose of an orthonormal change undoes it**, on components. -/
+theorem mulVec_transpose_mulVec {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
+    (v : Fin n → ℝ) : c.transpose.mulVec (c.mulVec v) = v := by
+  rw [← mulVec_comp]
+  funext i
+  have hid : ∀ j, (c.transpose.comp c).entry i j = if i = j then 1 else 0 := fun j => by
+    simp only [FrameChange.comp, FrameChange.transpose]
+    exact hc i j
+  rw [mulVec_eq_sum]
+  simp [hid]
+
+/-- **There and back**: a reading changed of frame by an orthonormal change and then by its
+transpose is the reading. -/
+theorem toFrameVector_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
+    (x : InFrame f .vector k (Fin n → ℝ)) :
+    InFrame.toFrameVector c.transpose (InFrame.toFrameVector c x) = x := by
+  cases x with | mk q => cases q with | mk m =>
+  simp only [InFrame.toFrameVector, InFrame.components, InFrame.mk.injEq, Quantity.mk.injEq]
+  exact mulVec_transpose_mulVec hc m
+
+/-- **A change of frame is additive on components.** No orthonormality is needed. -/
+theorem mulVec_add (c : FrameChange n ℝ f g) (v w : Fin n → ℝ) :
+    c.mulVec (v + w) = c.mulVec v + c.mulVec w := by
+  funext i
+  simp only [Pi.add_apply, mulVec_eq_sum, mul_add, Finset.sum_add_distrib]
+
+/-- **A change of frame commutes with the sum of two readings**, so a sum may be taken
+before the change or after it. -/
+theorem toFrameVector_add (hk : DifferenceKind k) (c : FrameChange n ℝ f g)
+    (x y : InFrame f .vector k (Fin n → ℝ)) :
+    InFrame.toFrameVector c (x.add hk y)
+      = (InFrame.toFrameVector c x).add hk (InFrame.toFrameVector c y) := by
+  cases x with | mk p => cases p with | mk v =>
+  cases y with | mk q => cases q with | mk w =>
+  simp only [InFrame.toFrameVector, InFrame.add, InFrame.components, Quantity.add,
+    InFrame.mk.injEq, Quantity.mk.injEq]
+  exact mulVec_add c v w
+
 /-! ## And what is *not* invariant
 
 Stated with a witness rather than left as a caveat. -/
