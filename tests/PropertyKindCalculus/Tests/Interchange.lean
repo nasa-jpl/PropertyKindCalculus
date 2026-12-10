@@ -54,6 +54,14 @@ run_meta do
   unless missing.isEmpty do throwError "unverified citations: {missing}"
   unless (EmitSysml.emit m).length > 0 do throwError "empty DSL emission"
 
+-- The kind catalogue alone keeps each kind's principle, as an element named after its id.
+run_meta do
+  let (m, _) ← Harvest.harvestKindCatalogue #[`PropertyKindCalculus.Iso80000.Part3] ⟨"Kinds"⟩
+  let some width := m.kind? ⟨"width"⟩ | throwError "no `width`"
+  let some p := width.principle | throwError "the catalogue's width should carry its principle"
+  unless m.principles.any (·.name == p) do
+    throwError "width's principle should be an element of the catalogue"
+
 -- The tutorial's modules, relations and requirements.
 run_meta do
   let (m, skipped) ← Harvest.harvest #[`Tutorial.HarmonicOscillator] ⟨"HarmonicOscillatorRequirements"⟩

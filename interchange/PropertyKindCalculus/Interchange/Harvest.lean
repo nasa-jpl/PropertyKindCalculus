@@ -120,14 +120,14 @@ def UnitData.of (u : PropertyKindCalculus.MetrologicalUnit) : UnitData :=
 /-! ## The harvester's state -/
 
 /-- The harvester's working state: the model under construction, the table from kind
-declarations to element names, the principle each kind names by its identity (until the
+declarations to element names, the principle each kind declaration names by its identity (until the
 principles are harvested and the kind can name the element), and the warnings — one per declaration in scope the
 harvester skipped, naming it and the reason. -/
 structure State where
   model : PkcModel
   kindOf : Std.HashMap Name KindName := {}
   kindById : Std.HashMap KindId KindName := {}
-  principleOf : Std.HashMap KindName PrincipleId := {}
+  principleOf : Std.HashMap DeclName PrincipleId := {}
   warnings : Array String := #[]
 
 abbrev HarvestM := StateRefT State MetaM
@@ -259,20 +259,42 @@ def harvestKinds (consts : Array Name) : HarvestM Unit := do
     if (← get).kindById.contains data.id && (← get).model.kinds.any (·.name == name) then
       modify fun s => { s with kindOf := s.kindOf.insert c name }
       continue
+    let decl : DeclName := ⟨toString c⟩
     let k : Kind :=
       { name, id := data.id, scale := data.scale,
         dimension := data.dimension, standardRef := data.standardRef,
         catalogueItem := data.catalogueItem, symbol := data.symbol,
-        coherentUnit := data.coherentUnit, source := some ⟨toString c⟩ }
+        coherentUnit := data.coherentUnit, source := some decl }
     modify fun s => { s with kindOf := s.kindOf.insert c name,
                              kindById := s.kindById.insertIfNew data.id name,
                              principleOf := match data.principle with
-                               | some p => s.principleOf.insert name p
+                               | some p => s.principleOf.insert decl p
                                | none => s.principleOf,
                              model := { s.model with kinds := s.model.kinds ++ [k] } }
 
-/-- Harvest the examination principles, and bind each kind's `examPrinciple` string to the
-principle element carrying that id. -/
+/-- Bind each kind's `examPrinciple` to the principle element carrying that id, `byId` being
+the principles harvested. A principle declared outside the scope becomes an element of its
+own, named after the id and cited to no declaration. -/
+def bindPrinciples (byId : Std.HashMap PrincipleId PrincipleName) : HarvestM Unit := do
+  let principleOf := (← get).principleOf
+  let idOf (k : Kind) : Option PrincipleId := k.source.bind (principleOf[·]?)
+  let mut byId := byId
+  let mut extra : List Principle := []
+  for k in (← get).model.kinds do
+    if let some id := idOf k then
+      unless byId.contains id do
+        let name : PrincipleName := ⟨id.id.map fun c => if c.isAlphanum then c else '_'⟩
+        extra := extra ++ [{ name := name, id := id }]
+        byId := byId.insert id name
+  let bound := byId
+  modifyModel fun m => { m with
+    principles := m.principles ++ extra,
+    kinds := m.kinds.map fun k =>
+      match idOf k with
+      | some id => { k with principle := bound[id]? }
+      | none => k }
+
+/-- Harvest the examination principles, and bind each kind to the one it names. -/
 def harvestPrinciples (consts : Array Name) : HarvestM Unit := do
   let env ← getEnv
   let ps := consts.filter (hasTypeHead env · ``ExaminationPrinciple)
@@ -286,22 +308,7 @@ def harvestPrinciples (consts : Array Name) : HarvestM Unit := do
     byId := byId.insertIfNew id name
     modifyModel fun m => { m with principles := m.principles ++
       [{ name, id, source := some ⟨toString c⟩ }] }
-  -- a kind whose principle is declared outside the scope keeps it: the id becomes a
-  -- principle element of its own (named after the id), cited to no declaration
-  let mut extra : List Principle := []
-  let principleOf := (← get).principleOf
-  for k in (← get).model.kinds do
-    if let some id := principleOf[k.name]? then
-      unless byId.contains id do
-        let name : PrincipleName := ⟨id.id.map fun c => if c.isAlphanum then c else '_'⟩
-        extra := extra ++ [{ name := name, id := id }]
-        byId := byId.insert id name
-  modifyModel fun m => { m with
-    principles := m.principles ++ extra,
-    kinds := m.kinds.map fun k =>
-      match principleOf[k.name]? with
-      | some id => { k with principle := byId[id]? }
-      | none => k }
+  bindPrinciples byId
 
 /-- Harvest the dedicated kinds and units. -/
 def harvestDedicatedAndUnits (consts : Array Name) : HarvestM Unit := do
@@ -666,13 +673,15 @@ def harvest (scope : Array Name) (packageName : PackageName) : MetaM (PkcModel �
 /-- The kinds alone — `harvestKinds` and `harvestSpecialization` over the scope — for a reader
 that wants the kind catalogue and nothing else: the warnings name only a kind declaration or a
 specialization witness the harvester skipped, so a contract, unit, module or requirement it
-cannot read does not stand in the way of the catalogue. -/
+cannot read does not stand in the way of the catalogue. A kind's principle is an element
+named after its id, the principles themselves not being harvested. -/
 def harvestKindCatalogue (scope : Array Name) (packageName : PackageName)
     : MetaM (PkcModel × Array String) := do
   let consts := scopedConstants (← getEnv) scope
   let act : HarvestM Unit := do
     harvestKinds consts
     harvestSpecialization consts
+    bindPrinciples {}
   let (_, s) ← act.run { model := { packageName } }
   return (s.model, s.warnings)
 
