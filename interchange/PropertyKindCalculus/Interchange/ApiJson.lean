@@ -452,6 +452,11 @@ partial def Doc.redefinitions (d : Doc) (e : Element) (fuel : Nat := 64) : List 
   | some t => e :: d.redefinitions t (fuel - 1)
   | none => []
 
+/-- Is the feature declared inside a definition, directly or in a usage the definition
+nests? Such a feature is named by its qualified name, not by a path from a part. -/
+def Doc.inDefinition (d : Doc) (e : Element) : Bool :=
+  ((d.usageAncestors e ++ [e]).head? >>= (·.owner) >>= d.get?).any (·.type.endsWith "Definition")
+
 /-- A chain of model elements as a path: the first by its relative name, the rest by their
 own names. -/
 def Doc.pathOf (d : Doc) (pkg : Element) (full : List Element) : String :=
@@ -508,8 +513,7 @@ def Doc.quantityRef (d : Doc) (pkg : Element) (chain : List Element) : Option Qu
       let part := individual <|> (if root.isPart then some (relName pkg root) else none)
       let last := full.getLast?.getD root
       -- a redefinition a definition declares: a port may type it and not the feature it redefines
-      let declared := (d.redefinitions last).filter fun r =>
-        (r.owner >>= d.get?).any (·.type.endsWith "Definition")
+      let declared := (d.redefinitions last).filter d.inDefinition
       some { path, part, feature := some (relName pkg (d.redefinitionRoot last)),
              redefinitions := declared.map (relName pkg),
              crossing := full.any (·.type == "PortUsage") || (!last.isPart && last.direction.isSome) }
@@ -628,7 +632,7 @@ def Doc.refsOf (d : Doc) (pkg : Element) (e : Element) (field : String) : List S
           let last := full.getLast?.getD first
           -- a feature a definition declares is named as an operand's `feature` is; only a
           -- path that starts at a usage of the model reaches one feature of one part
-          let declared := (full.head? >>= (·.owner) >>= d.get?).any fun o => o.type.endsWith "Definition"
+          let declared := d.inDefinition first
           if last.isPart then d.partName pkg full
           else if t.chainingFeatures.isEmpty && (full.length == 1 || declared) then some (relName pkg t)
           else (d.quantityRef pkg chain).map (·.path)

@@ -76,6 +76,18 @@ def tanks : Provenance.Contract String String where
 
 -- `tanks` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.
 
+def crates : Provenance.Contract String String where
+  name := "crates"
+  members := []
+  ports := [⟨"Crate.tank.volume", "mass", .input⟩]
+  exits := []
+  deciders := []
+  aggregations := [("Crate.tank.volume", .extensive)]
+  suppliers := []
+  role := .model
+
+-- `crates` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.
+
 /-! ## Bearers: whose quantity each operand is, and the same-system verdict on each formula -/
 
 /-- The systems the model declares: a whole and its listed parts under a sort. -/
@@ -119,6 +131,8 @@ def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .ind
   ⟨"Edge::tank1.volume", .usage "Edge::tank1", false, none⟩,
   ⟨"Edge::tank2.volume", .usage "Edge::tank2", false, none⟩,
   ⟨"Edge::plainTank.volume", .usage "Edge::plainTank", false, none⟩,
+  ⟨"Edge::crate1.tank.volume", .usage "Edge::crate1", false, none⟩,
+  ⟨"Edge::crate2.tank.volume", .usage "Edge::crate2", false, none⟩,
   ⟨"Crossing::detector.readout.counts", .individual "Crossing::detector", true, none⟩,
   ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩,
   ⟨"Edge::source.readout.counts", .individual "Edge::source", true, none⟩,
@@ -226,6 +240,11 @@ theorem Edge__volumes_bearers :
 theorem Edge__withPlain_bearers :
     SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Edge::withPlain", false, ["Edge::tank1.volume", "Edge::plainTank.volume"]⟩
       = .cannotAdjudicate [("Edge::tank1", "is not an individual"), ("Edge::plainTank", "is not an individual")] := by decide
+
+/-- Edge::crated = Edge::crate1.tank.volume + Edge::crate2.tank.volume: accepted: aggregation of an extensive kind -/
+theorem Edge__crated_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Edge::crated", true, ["Edge::crate1.tank.volume", "Edge::crate2.tank.volume"]⟩
+      = .aggregation := by decide
 
 end ObservatoryBearers
 

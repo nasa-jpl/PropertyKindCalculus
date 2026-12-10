@@ -121,6 +121,8 @@ def verdict (name : String) : Option SameSystem.Verdict :=
 -- and not the feature it redefines: a part of the base definition is outside the sum's kind
 #guard (verdict "Edge::withPlain").map (·.label) == some "cannot adjudicate"
 
+#guard verdict "Edge::crated" == some .aggregation
+
 -- Without the declared system, case 3 is a rejection: owning or referencing makes no system.
 #guard SameSystem.check [] (Bearers.sites observatory) (Bearers.links observatory)
     ⟨"southMargin", false, ["southObservatory.massLimit", "southTelescope.mountControl.mass"]⟩

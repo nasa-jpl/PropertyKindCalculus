@@ -207,5 +207,15 @@ package ObservatoryBearers {
 		attribute volumes : Real = tank1.volume + tank2.volume;
 		part plainTank : Tank;
 		attribute withPlain : Real = tank1.volume + plainTank.volume;
+		// A redefinition in a part a definition nests is typed in every usage of the definition.
+		part def Crate { part tank : Tank { attribute :>> volume = 2.0; } }
+		part crate1 : Crate;
+		part crate2 : Crate;
+		#module crates : Module {
+			:>> name = "crates";
+			port volume : KindPort { :>> node = "Crate.tank.volume"; :>> kind = mass; :>> dir = PortDir::input; ref :>> value ::> Crate::tank::volume; }
+			attribute volumeClass :> aggregations { :>> node = "Crate.tank.volume"; :>> 'class' = AggregationKind::extensive; }
+		}
+		attribute crated : Real = crate1.tank.volume + crate2.tank.volume;
 	}
 }
