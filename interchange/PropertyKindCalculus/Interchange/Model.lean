@@ -403,7 +403,7 @@ instance : FromJson QuantityRef where
     let crossing ← j.getObjValAs? Bool "crossing"
     let feature ← j.getObjValAs? (Option String) "feature"
     let redefinitions ← match j.getObjVal? "redefinitions" with
-      | .ok v => fromJson? v
+      | .ok v => Lean.fromJson? v
       | .error _ => pure ([] : List String)
     pure { path, part, crossing, feature, redefinitions }
 
