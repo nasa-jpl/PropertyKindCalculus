@@ -146,4 +146,28 @@ package ObservatoryBearers {
 		// The bearer stated on the port: the detector's counts with the detector's gain.
 		attribute stated : Real = Signal(northProcessor.labelled.counts, detector.gain);
 	}
+
+	// Parts and features a usage only inherits from its definition.
+	package Nested {
+		individual part def SensorUnit;
+		part def Rack {
+			individual part sensor : SensorUnit { attribute reading : Real = 40000.0; attribute gain : Real = 2.5; }
+			part shelf { attribute weight : Real = 3.0; }
+		}
+		part rack1 : Rack;
+		part rack2 : Rack;
+
+		#module racks : Module {
+			:>> name = "racks";
+			// A feature named where its definition declares it types it in every rack.
+			port shelfWeight : KindPort { :>> node = "Rack.shelf.weight"; :>> kind = mass; :>> dir = PortDir::input; ref :>> value ::> Rack::shelf::weight; }
+			attribute weightClass :> aggregations { :>> node = "Rack.shelf.weight"; :>> 'class' = AggregationKind::extensive; }
+		}
+
+		// A total over two racks: the port on the definition's feature classes both operands.
+		attribute weights : Real = rack1.shelf.weight + rack2.shelf.weight;
+		// Two racks' sensors are two parts, though one declaration gives both.
+		attribute crossed : Real = Signal(rack1.sensor.reading, rack2.sensor.gain);
+		attribute own : Real = Signal(rack1.sensor.reading, rack1.sensor.gain);
+	}
 }

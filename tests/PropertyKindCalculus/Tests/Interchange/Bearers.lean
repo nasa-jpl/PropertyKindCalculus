@@ -89,10 +89,16 @@ def verdict (name : String) : Option SameSystem.Verdict :=
 -- the bearer a port states overrides the part the feature is reached through
 #guard verdict "Crossing::stated" == some (.sameBearer "Crossing::detector")
 
+-- a port on a feature its definition declares classes that feature in every usage
+#guard verdict "Nested::weights" == some .aggregation
+-- two usages' inherited parts are two parts, not the one declaration they share
+#guard (verdict "Nested::crossed").map (·.label) == some "cannot adjudicate"
+#guard verdict "Nested::own" == some (.sameBearer "Nested::rack1.sensor")
+
 -- what the rule does not accept is exactly the rejected and the undecided
 #guard (Bearers.unaccepted observatory).map (·.name) ==
   ["Cases::mixedCharge", "Cases::mixedMargin", "Cases::plainMixedCharge", "Crossing::connected",
-   "Crossing::receivedCharge", "Crossing::dangling"]
+   "Crossing::receivedCharge", "Crossing::dangling", "Nested::crossed"]
 
 -- Without the declared system, case 3 is a rejection: owning or referencing makes no system.
 #guard SameSystem.check [] (Bearers.sites observatory) (Bearers.links observatory)

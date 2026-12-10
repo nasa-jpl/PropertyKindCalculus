@@ -443,6 +443,25 @@ partial def Doc.redefinitionRoot (d : Doc) (e : Element) (fuel : Nat := 64) : El
   | some t => d.redefinitionRoot t (fuel - 1)
   | none => e
 
+/-- A chain of model elements as a path: the first by its relative name, the rest by their
+own names. -/
+def Doc.pathOf (d : Doc) (pkg : Element) (full : List Element) : String :=
+  match full with
+  | [] => ""
+  | root :: rest =>
+    -- `:>> mass = …` declares no name of its own: it has the name of what it redefines
+    ".".intercalate (relName pkg root :: rest.map fun e =>
+      (e.name <|> (d.redefinitionRoot e).name).getD e.id)
+
+/-- The name of the part a chain ends at. A part the chain reaches through its own owners is
+named as the model's parts are (`rack1::sensor`); one it reaches through a usage that only
+inherits it is named by the path, so that `rack1.sensor` and `rack2.sensor` are two parts
+and not the one `Rack::sensor` they are both declared by. -/
+def Doc.partName (d : Doc) (pkg : Element) (full : List Element) : Option String :=
+  full.getLast?.map fun last =>
+    if (d.usageAncestors last ++ [last]).map (·.id) == full.map (·.id) then relName pkg last
+    else d.pathOf pkg full
+
 /-- A feature reached by a chain of model elements, as a `QuantityRef`. The chain is
 completed with the usages that own its first element. -/
 def Doc.quantityRef (d : Doc) (pkg : Element) (chain : List Element) : Option QuantityRef :=
@@ -452,14 +471,15 @@ def Doc.quantityRef (d : Doc) (pkg : Element) (chain : List Element) : Option Qu
     let full := d.usageAncestors first ++ chain
     match full with
     | [] => none
-    | root :: rest =>
-      -- `:>> mass = …` declares no name of its own: it has the name of what it redefines
-      let path := ".".intercalate (relName pkg root :: rest.map fun e =>
-        (e.name <|> (d.redefinitionRoot e).name).getD e.id)
-      let parts := full.filter (·.isPart)
-      let part := (parts.reverse.find? (·.isIndividual)) <|> (if root.isPart then some root else none)
+    | root :: _ =>
+      let path := d.pathOf pkg full
+      let individual := (List.range full.length).reverse.findSome? fun i =>
+        match full[i]? with
+        | some e => if e.isPart && e.isIndividual then d.partName pkg (full.take (i + 1)) else none
+        | none => none
+      let part := individual <|> (if root.isPart then some (relName pkg root) else none)
       let last := full.getLast?.getD root
-      some { path, part := part.map (relName pkg), feature := some (relName pkg (d.redefinitionRoot last)),
+      some { path, part, feature := some (relName pkg (d.redefinitionRoot last)),
              crossing := full.any (·.type == "PortUsage") || (!last.isPart && last.direction.isSome) }
 
 /-- The model elements a referenced feature stands for: its chain, or itself. -/
@@ -567,11 +587,16 @@ def Doc.refsOf (d : Doc) (pkg : Element) (e : Element) (field : String) : List S
         -- a part is named as the model's parts are; a feature written inside a usage (a
         -- redefinition, say) or reached by a chain is named by its path, as an operand is
         let chain := d.chainOf t
-        match chain.getLast? with
-        | none => none
-        | some last =>
-          if last.isPart then some (relName pkg last)
-          else if t.chainingFeatures.isEmpty && (d.usageAncestors t).isEmpty then some (relName pkg t)
+        match chain with
+        | [] => none
+        | first :: _ =>
+          let full := d.usageAncestors first ++ chain
+          let last := full.getLast?.getD first
+          -- a feature a definition declares is named as an operand's `feature` is; only a
+          -- path that starts at a usage of the model reaches one feature of one part
+          let declared := (full.head? >>= (·.owner) >>= d.get?).any fun o => o.type.endsWith "Definition"
+          if last.isPart then d.partName pkg full
+          else if t.chainingFeatures.isEmpty && (full.length == 1 || declared) then some (relName pkg t)
           else (d.quantityRef pkg chain).map (·.path)
 
 def readComposite (d : Doc) (pkg : Element) (e : Element) : ReadM CompositeDecl := do

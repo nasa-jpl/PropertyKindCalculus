@@ -10,3 +10,6 @@ Crossing::connected = Signal(Crossing::northProcessor.feed.counts, Crossing::nor
 Crossing::receivedCharge = Signal(Crossing::northProcessor.received, Crossing::northProcessor.gain): rejected: different bearers: Crossing::northProcessor.received is of Crossing::detector; Crossing::northProcessor.gain is of Crossing::northProcessor
 Crossing::dangling = Signal(Crossing::northProcessor.spare.counts, Crossing::northProcessor.gain): cannot adjudicate: Crossing::northProcessor.spare.counts crosses an interface, and no bearer is stated for it or propagated to it
 Crossing::stated = Signal(Crossing::northProcessor.labelled.counts, Crossing::detector.gain): accepted: same bearer Crossing::detector
+Nested::weights = Nested::rack1.shelf.weight + Nested::rack2.shelf.weight: accepted: aggregation of an extensive kind
+Nested::crossed = Signal(Nested::rack1.sensor.reading, Nested::rack2.sensor.gain): cannot adjudicate: Nested::rack1.sensor is not an individual; Nested::rack2.sensor is not an individual
+Nested::own = Signal(Nested::rack1.sensor.reading, Nested::rack1.sensor.gain): accepted: same bearer Nested::rack1.sensor

@@ -52,6 +52,18 @@ def labelling : Provenance.Contract String String where
 
 -- `labelling` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.
 
+def racks : Provenance.Contract String String where
+  name := "racks"
+  members := []
+  ports := [⟨"Rack.shelf.weight", "mass", .input⟩]
+  exits := []
+  deciders := []
+  aggregations := [("Rack.shelf.weight", .extensive)]
+  suppliers := []
+  role := .model
+
+-- `racks` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.
+
 /-! ## Bearers: whose quantity each operand is, and the same-system verdict on each formula -/
 
 /-- The systems the model declares: a whole and its listed parts under a sort. -/
@@ -81,6 +93,11 @@ def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .ind
   ⟨"Crossing::northProcessor.spare.counts", .individual "Crossing::northProcessor", true, none⟩,
   ⟨"Crossing::northProcessor.labelled.counts", .individual "Crossing::northProcessor", true, some (.individual "Crossing::detector")⟩,
   ⟨"Crossing::detector.gain", .individual "Crossing::detector", false, none⟩,
+  ⟨"Nested::rack1.shelf.weight", .usage "Nested::rack1", false, none⟩,
+  ⟨"Nested::rack2.shelf.weight", .usage "Nested::rack2", false, none⟩,
+  ⟨"Nested::rack1.sensor.reading", .usage "Nested::rack1.sensor", false, none⟩,
+  ⟨"Nested::rack2.sensor.gain", .usage "Nested::rack2.sensor", false, none⟩,
+  ⟨"Nested::rack1.sensor.gain", .usage "Nested::rack1.sensor", false, none⟩,
   ⟨"Crossing::detector.readout.counts", .individual "Crossing::detector", true, none⟩,
   ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩]
 
@@ -146,6 +163,21 @@ theorem Crossing__dangling_bearers :
 theorem Crossing__stated_bearers :
     SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Crossing::stated", false, ["Crossing::northProcessor.labelled.counts", "Crossing::detector.gain"]⟩
       = .sameBearer "Crossing::detector" := by decide
+
+/-- Nested::weights = Nested::rack1.shelf.weight + Nested::rack2.shelf.weight: accepted: aggregation of an extensive kind -/
+theorem Nested__weights_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Nested::weights", true, ["Nested::rack1.shelf.weight", "Nested::rack2.shelf.weight"]⟩
+      = .aggregation := by decide
+
+/-- Nested::crossed = Signal(Nested::rack1.sensor.reading, Nested::rack2.sensor.gain): cannot adjudicate: Nested::rack1.sensor is not an individual; Nested::rack2.sensor is not an individual -/
+theorem Nested__crossed_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Nested::crossed", false, ["Nested::rack1.sensor.reading", "Nested::rack2.sensor.gain"]⟩
+      = .cannotAdjudicate [("Nested::rack1.sensor", "is not an individual"), ("Nested::rack2.sensor", "is not an individual")] := by decide
+
+/-- Nested::own = Signal(Nested::rack1.sensor.reading, Nested::rack1.sensor.gain): accepted: same bearer Nested::rack1.sensor -/
+theorem Nested__own_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Nested::own", false, ["Nested::rack1.sensor.reading", "Nested::rack1.sensor.gain"]⟩
+      = .sameBearer "Nested::rack1.sensor" := by decide
 
 end ObservatoryBearers
 
