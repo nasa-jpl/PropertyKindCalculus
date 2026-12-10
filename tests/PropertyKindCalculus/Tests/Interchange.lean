@@ -37,15 +37,15 @@ open Lean PropertyKindCalculus.Interchange
 -- The harvested catalogue: read back from its JSON unchanged, every citation honoured, the
 -- catalogue's kinds and principles all present.
 run_meta do
-  let (m, skipped) ← Harvest.harvest #[`PropertyKindCalculus.Iso80000.Part3] "PKC_ISO80000_3"
+  let (m, skipped) ← Harvest.harvest #[`PropertyKindCalculus.Iso80000.Part3] ⟨"PKC_ISO80000_3"⟩
   unless skipped.isEmpty do throwError "the catalogue harvest skipped declarations: {skipped}"
   unless m.kinds.length == 42 do throwError "expected 42 kinds, harvested {m.kinds.length}"
   unless m.principles.length ≥ 8 do throwError "expected the length principles"
-  let some width := m.kind? "width" | throwError "no `width`"
-  unless width.specializes == ["length"] do throwError "width should specialize length"
-  unless width.principle == some "transverse" do throwError "width should carry its principle"
-  unless width.catalogueItem == some "3-1.2" do throwError "width should cite item 3-1.2"
-  unless width.dimension == [{ base := "length", num := 1, den := 1 }] do
+  let some width := m.kind? ⟨"width"⟩ | throwError "no `width`"
+  unless width.specializes == [⟨"length"⟩] do throwError "width should specialize length"
+  unless width.principle == some ⟨"transverse"⟩ do throwError "width should carry its principle"
+  unless width.catalogueItem == some ⟨"3-1.2"⟩ do throwError "width should cite item 3-1.2"
+  unless width.dimension == [{ base := ⟨"length"⟩, num := 1, den := 1 }] do
     throwError "width should carry the dimension L"
   match PkcModel.ofJsonString m.toJsonString with
   | .ok m' => unless m' == m do throwError "JSON round trip changed the catalogue model"
@@ -54,16 +54,24 @@ run_meta do
   unless missing.isEmpty do throwError "unverified citations: {missing}"
   unless (EmitSysml.emit m).length > 0 do throwError "empty DSL emission"
 
+-- The kind catalogue alone keeps each kind's principle, as an element named after its id.
+run_meta do
+  let (m, _) ← Harvest.harvestKindCatalogue #[`PropertyKindCalculus.Iso80000.Part3] ⟨"Kinds"⟩
+  let some width := m.kind? ⟨"width"⟩ | throwError "no `width`"
+  let some p := width.principle | throwError "the catalogue's width should carry its principle"
+  unless m.principles.any (·.name == p) do
+    throwError "width's principle should be an element of the catalogue"
+
 -- The tutorial's modules, relations and requirements.
 run_meta do
-  let (m, skipped) ← Harvest.harvest #[`Tutorial.HarmonicOscillator] "HarmonicOscillatorRequirements"
+  let (m, skipped) ← Harvest.harvest #[`Tutorial.HarmonicOscillator] ⟨"HarmonicOscillatorRequirements"⟩
   unless skipped.isEmpty do throwError "the tutorial harvest skipped declarations: {skipped}"
   unless m.modules.length == 5 do throwError "expected 5 boundaries, harvested {m.modules.length}"
   unless m.relations.length == 2 do throwError "expected 2 relations, harvested {m.relations.length}"
   unless m.requirements.length == 7 do throwError "expected 7 requirements"
-  let some b := m.modules.find? (·.name == "complianceBoundary") | throwError "no complianceBoundary"
+  let some b := m.modules.find? (·.name == ⟨"complianceBoundary"⟩) | throwError "no complianceBoundary"
   unless b.ports.length == 4 do throwError "complianceBoundary should have 4 ports"
-  unless b.ports.all (fun p => m.kind? p.kind.name |>.isSome) do
+  unless b.ports.all (fun p => m.kind? p.kind |>.isSome) do
     throwError "every port kind should be a harvested kind"
   unless m.modules.any (·.role == .specification) do throwError "a specification boundary is expected"
   match PkcModel.ofJsonString m.toJsonString with
@@ -99,8 +107,8 @@ def strayUnit : PropertyKindCalculus.MetrologicalUnit :=
 end Partial
 
 run_meta do
-  let (m, skipped) ← Harvest.harvest #[`PropertyKindCalculus.Tests.Interchange.Partial] "Partial"
-  unless m.kinds.map (·.name) == ["readableKind"] do
+  let (m, skipped) ← Harvest.harvest #[`PropertyKindCalculus.Tests.Interchange.Partial] ⟨"Partial"⟩
+  unless m.kinds.map (·.name) == [⟨"readableKind"⟩] do
     throwError "only the readable kind should be harvested, got {m.kinds.map (·.name)}"
   unless m.units.isEmpty do throwError "a unit of an out-of-scope kind should be skipped"
   unless (m.kinds.map (·.specializes)).all (·.isEmpty) do
@@ -138,20 +146,34 @@ run_meta do
 -- The `scope` binding: `render` and `parse` invert each other on every constructor, and a
 -- binding in another form (the report label `all`, a capitalized keyword) is refused, not read
 -- as `.all`.
-#guard [ReqScope.all, .sort "S", .objects ["A", "B"], .objects [], .decided "D"].all fun sc =>
+#guard [ReqScope.all, .sort ⟨"S"⟩, .objects [⟨"A"⟩, ⟨"B"⟩], .objects [], .decided ⟨"D"⟩].all fun sc =>
   ReqScope.parse sc.render == .ok sc
-#guard ReqScope.render (.objects ["A", "B"]) == some "objects A, B"
+#guard ReqScope.render (.objects [⟨"A"⟩, ⟨"B"⟩]) == some "objects A, B"
 -- a name containing the separator arrives `«…»`-escaped from `Name.toString` and stays one object
 #guard Harvest.ReqScope.ofProvenance (.objects [Name.mkSimple "Sensor, west", `B])
-  == ReqScope.objects ["«Sensor, west»", "B"]
-#guard ReqScope.parse (ReqScope.render (.objects ["«Sensor, west»", "B"]))
-  == .ok (.objects ["«Sensor, west»", "B"])
+  == ReqScope.objects [⟨"«Sensor, west»"⟩, ⟨"B"⟩]
+#guard ReqScope.parse (ReqScope.render (.objects [⟨"«Sensor, west»"⟩, ⟨"B"⟩]))
+  == .ok (.objects [⟨"«Sensor, west»"⟩, ⟨"B"⟩])
 #guard ReqScope.splitObjects "A, «x, y».z, B" == ["A", "«x, y».z", "B"]
 #guard match ReqScope.parse (some "all") with | .error _ => true | .ok _ => false
 #guard match ReqScope.parse (some "Sort S") with | .error _ => true | .ok _ => false
-#guard EmitLean.scopeCtor (.objects ["A", "B"]) == ".objects [`A, `B]"
-#guard EmitLean.scopeCtor (.sort "S") == ".sort `S"
-#guard match ReqScope.parse (some "sort S") with | .ok sc => sc == .sort "S" | .error _ => false
+#guard EmitLean.scopeCtor (.objects [⟨"A"⟩, ⟨"B"⟩]) == ".objects [`A, `B]"
+#guard EmitLean.scopeCtor (.sort ⟨"S"⟩) == ".sort `S"
+#guard match ReqScope.parse (some "sort S") with | .ok sc => sc == .sort ⟨"S"⟩ | .error _ => false
+
+-- A model written when the form of an edge and the wiring of a module were flags, and a
+-- decider a pair, still reads; each is written by name now.
+#guard ((fromJson? (Json.mkObj [("name", "e"), ("kind", "product"), ("operands", toJson ["a", "b"]),
+    ("result", "c"), ("table", true)]) : Except String Edge).toOption.map (·.form)) == some .table
+#guard ((fromJson? (Json.mkObj [("name", "e"), ("kind", "product"), ("operands", toJson ["a", "b"]),
+    ("result", "c")]) : Except String Edge).toOption.map (·.form)) == some .witness
+#guard (fromJson? (Json.bool true) : Except String Wiring).toOption == some .stated
+#guard (fromJson? (toJson Wiring.unstated) : Except String Wiring).toOption == some .unstated
+#guard (fromJson? (toJson EdgeForm.table) : Except String EdgeForm).toOption == some .table
+#guard toJson (Decider.mk ⟨"n"⟩ ⟨"D.decide"⟩) == toJson ("n", "D.decide")
+#guard (fromJson? (toJson ("n", "S.supply")) : Except String Supplier).toOption
+  == some ⟨⟨"n"⟩, ⟨"S.supply"⟩⟩
+#guard toJson (KindName.mk "mass") == toJson "mass"
 
 -- Model text cannot end, or nest, the generated comment it lands in.
 #guard EmitLean.commentText "a -/ b /- c\nd" == "a - / b / - c d"

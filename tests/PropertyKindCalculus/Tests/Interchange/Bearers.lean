@@ -41,7 +41,7 @@ def generatedModule : String := include_str "ObservatoryBearers.lean"
 def observatory : PkcModel :=
   match PkcModel.ofJsonString modelJson with | .ok m => m | .error _ => default
 
-#guard observatory.packageName == "ObservatoryBearers"
+#guard observatory.packageName == ⟨"ObservatoryBearers"⟩
 
 -- the report is the recorded one, and the kernel-checked module is the one the emitter writes
 #guard "\n".intercalate ((Bearers.report observatory).map (·.render)) ++ "\n" == expectedReport
@@ -238,12 +238,12 @@ def warnings : Array String := match readModel with | .ok (_, w) => w | .error e
   == [.cannotAdjudicate [.noBearer ⟨"a.x"⟩ (.statedOf [⟨"b"⟩, ⟨"a"⟩])]]
 -- a sum is an aggregation over one extensive kind, not over two
 def twoKinds : PkcModel :=
-  { packageName := "M"
+  { packageName := ⟨"M"⟩
     modules := [
-      { name := "m", title := "m"
+      { name := ⟨"m"⟩, title := ⟨"m"⟩
         ports := [{ name := ⟨"p"⟩, node := ⟨"n"⟩, kind := ⟨"mass"⟩, dir := .input, value := some ⟨"x"⟩ },
                   { name := ⟨"q"⟩, node := ⟨"o"⟩, kind := ⟨"charge"⟩, dir := .input, value := some ⟨"y"⟩ }]
-        aggregations := [{ node := "n", cls := .extensive }, { node := "o", cls := .extensive }] }] }
+        aggregations := [{ node := ⟨"n"⟩, cls := .extensive }, { node := ⟨"o"⟩, cls := .extensive }] }] }
 #guard Bearers.extensive twoKinds [{ path := ⟨"x"⟩ }, { path := ⟨"x"⟩ }] == .ofOneExtensiveKind
 #guard Bearers.extensive twoKinds [{ path := ⟨"x"⟩ }, { path := ⟨"y"⟩ }] == .notOfOne
 -- with neither, `b` is not an individual and the model does not say

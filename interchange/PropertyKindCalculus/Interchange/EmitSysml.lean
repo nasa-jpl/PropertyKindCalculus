@@ -52,14 +52,17 @@ def reservedWords : List String :=
    "verify", "via", "view", "viewpoint", "when", "while", "xor"]
 
 /-- Write a name as the notation admits it: bare when a plain non-reserved identifier,
-otherwise quoted with `'…'` (escaping the quote and backslash). -/
-def ident (s : String) : String :=
+otherwise quoted with `'…'` (escaping the quote and backslash). Any name of the model is
+written by its text. -/
+def ident {α : Type} [ToString α] (a : α) : String :=
+  let s := toString a
   if isPlainIdent s && !reservedWords.contains s then s
   else "'" ++ (s.foldl (fun acc c =>
     if c == '\'' then acc ++ "\\'" else if c == '\\' then acc ++ "\\\\" else acc.push c) "") ++ "'"
 
-/-- A string literal of the notation. -/
-def str (s : String) : String :=
+/-- A string literal of the notation, of the text of any name or wording of the model. -/
+def str {α : Type} [ToString α] (a : α) : String :=
+  let s := toString a
   "\"" ++ (s.foldl (fun acc c =>
     if c == '"' then acc ++ "\\\"" else if c == '\\' then acc ++ "\\\\"
     else if c == '\n' then acc ++ "\\n" else acc.push c) "") ++ "\""
@@ -71,7 +74,7 @@ def natSeq : List Nat → String
   | ns => "(" ++ String.intercalate ", " (ns.map toString) ++ ")"
 
 /-- An ordered sequence expression of strings. -/
-def strSeq : List String → String
+def strSeq {α : Type} [ToString α] : List α → String
   | [] => "()"
   | [s] => str s
   | ss => "(" ++ String.intercalate ", " (ss.map str) ++ ")"
@@ -153,7 +156,7 @@ def render (p : Printer) : String := String.intercalate "\n" p.lines.toList ++ "
 end Printer
 
 /-- The citation annotations of an element. -/
-def citations (p : Printer) (source : Option String) (checked : List Checked) : Printer :=
+def citations (p : Printer) (source : Option DeclName) (checked : List Checked) : Printer :=
   let p := match source with
     | some d => p.line s!"@Source \{ decl = {str d}; }"
     | none => p
@@ -163,11 +166,11 @@ def citations (p : Printer) (source : Option String) (checked : List Checked) : 
     | none => p.line s!"@Checked \{ decl = {str c.decl}; }"
 
 /-- An optional string-valued binding. -/
-def optBind (p : Printer) (field : String) (dflt : Bool) : Option String → Printer
+def optBind {α : Type} [ToString α] (p : Printer) (field : String) (dflt : Bool) : Option α → Printer
   | some v => p.line s!":>> {field}{if dflt then " default" else ""} = {str v};"
   | none => p
 
-def listBind (p : Printer) (field : String) (dflt : Bool) : List String → Printer
+def listBind {α : Type} [ToString α] (p : Printer) (field : String) (dflt : Bool) : List α → Printer
   | [] => p
   | vs => p.line s!":>> {field}{if dflt then " default" else ""} = {strSeq vs};"
 
@@ -208,7 +211,7 @@ def edge (p : Printer) (e : Edge) : Printer :=
   let kinds := e.operands ++ (e.result.map ([·])).getD []
   let binds := String.intercalate ", " ((ends.zip kinds).map fun (en, k) => s!"{en} ::> {ident k}")
   p.block s!"#{kw} connection {ident e.name} : {defn} connect ({binds})" fun p =>
-    let p := if e.table then p.line ":>> table = true;" else p
+    let p := match e.form with | .table => p.line ":>> table = true;" | .witness => p
     let p := match e.kind, e.powerNum, e.powerDen with
       | .power, some n, d => p.line s!":>> num = {n}; :>> den = {d.getD 1};"
       | _, _, _ => p
@@ -216,7 +219,7 @@ def edge (p : Printer) (e : Edge) : Printer :=
 
 def dedicated (p : Printer) (d : Dedicated) : Printer :=
   p.block s!"#dedicated {ident d.name}" fun p =>
-    let p := p.line s!":>> sort = {str d.sort}; :>> component = {str d.component}; :>> kind = {ident d.kind};"
+    let p := p.line s!":>> sort = {str d.sort.id}; :>> component = {str d.component.id}; :>> kind = {ident d.kind};"
     citations p d.source []
 
 def unit (p : Printer) (u : MetrologicalUnit) : Printer :=
@@ -251,13 +254,13 @@ def module (p : Printer) (m : MetrologyModule) : Printer :=
       let bearer := match pt.bearer with | some b => s!" ref :>> bearer ::> {b};" | none => ""
       p.line s!"port {ident pt.name.name} : KindPort \{ :>> node = {str pt.node.name}; :>> kind = {ident pt.kind.name}; :>> dir = {portDirLit pt.dir};{value}{bearer} }"
     let p := listBind p "exits" false m.exits
-    let p := listBind p "deciders" false (m.deciders.map fun (n, d) => s!"{n} := {d}")
+    let p := listBind p "deciders" false (m.deciders.map fun d => s!"{d.node} := {d.decider}")
     let p := m.aggregations.foldl (init := (p, 0)) (fun (p, j) a =>
       let w := match a.witness with | some w => s!" :>> witness = {str w};" | none => ""
       (p.line s!"attribute agg{j} :> aggregations \{ :>> node = {str a.node}; :>> class = {aggregationLit a.cls};{w} }", j + 1)) |>.1
-    let p := listBind p "suppliers" false (m.suppliers.map fun (n, d) => s!"{n} := {d}")
+    let p := listBind p "suppliers" false (m.suppliers.map fun d => s!"{d.node} := {d.supplier}")
     let p := if m.role == .model then p else p.line s!":>> role = {roleLit m.role};"
-    let p := if m.hypergraph then p.line ":>> hypergraph = true;" else p
+    let p := match m.hypergraph with | .stated => p.line ":>> hypergraph = true;" | .unstated => p
     let p := m.intros.foldl (init := (p, 0)) (fun (p, j) i =>
       let r := match i.reason with | some r => s!" :>> reason = {str r};" | none => ""
       (p.line s!"attribute intro{j} :> intros \{ :>> node = {str i.node}; :>> kind = {ident i.kind}; :>> tier = {tierLit i.tier};{r} }", j + 1)) |>.1

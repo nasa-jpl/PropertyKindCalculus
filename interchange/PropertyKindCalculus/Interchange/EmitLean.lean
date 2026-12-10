@@ -27,29 +27,31 @@ namespace PropertyKindCalculus.Interchange.EmitLean
 open PropertyKindCalculus.Interchange
 
 /-- A Lean identifier for an element name: letters, digits and `_` kept, everything else
-replaced by `_`; a leading digit prefixed. -/
-def ident (s : String) : String :=
+replaced by `_`; a leading digit prefixed. Any name of the model is written by its text. -/
+def ident {α : Type} [ToString α] (a : α) : String :=
+  let s := toString a
   let core := s.map fun c => if c.isAlphanum || c == '_' then c else '_'
   let core := if core.isEmpty then "_" else core
   if core.front.isDigit then "_" ++ core else core
 
-/-- A Lean string literal. -/
-def str (s : String) : String :=
+/-- A Lean string literal, of the text of any name or wording of the model. -/
+def str {α : Type} [ToString α] (a : α) : String :=
+  let s := toString a
   "\"" ++ (s.foldl (fun acc c =>
     if c == '"' then acc ++ "\\\"" else if c == '\\' then acc ++ "\\\\"
     else if c == '\n' then acc ++ "\\n" else acc.push c) "") ++ "\""
 
-def optStr : Option String → String
+def optStr {α : Type} [ToString α] : Option α → String
   | some s => s!"some {str s}"
   | none => "none"
 
-def strList (ss : List String) : String := "[" ++ String.intercalate ", " (ss.map str) ++ "]"
+def strList {α : Type} [ToString α] (ss : List α) : String := "[" ++ String.intercalate ", " (ss.map str) ++ "]"
 
-def nameList (ss : List String) : String := "[" ++ String.intercalate ", " (ss.map ("`" ++ ·)) ++ "]"
+def nameList (ss : List DeclName) : String := "[" ++ String.intercalate ", " (ss.map ("`" ++ ·.name)) ++ "]"
 
 /-- A `Lean.Name` literal, `.anonymous` for none. -/
-def nameLit : Option String → String
-  | some s => if s.isEmpty then ".anonymous" else "`" ++ s
+def nameLit {α : Type} [ToString α] : Option α → String
+  | some a => let s := toString a; if s.isEmpty then ".anonymous" else "`" ++ s
   | none => ".anonymous"
 
 def natList (ns : List Nat) : String := "[" ++ String.intercalate ", " (ns.map toString) ++ "]"
@@ -69,8 +71,8 @@ def relationCtor : RelationKind → String
 
 def transferCtor (l : License) : String :=
   match l.transfer with
-  | .exact => ".exact `" ++ l.witness | .nonneg => ".nonneg `" ++ l.witness
-  | .restated => ".restated `" ++ l.witness
+  | .exact => ".exact `" ++ l.witness.name | .nonneg => ".nonneg `" ++ l.witness.name
+  | .restated => ".restated `" ++ l.witness.name
 
 def requirementCtor : RequirementKind → String
   | .provable => ".provable" | .empirical => ".empirical"
@@ -82,10 +84,11 @@ def scopeCtor : ReqScope → String
 /-- Text destined for a comment: one line, with neither a comment terminator nor a nested
 comment opener in it — a model is input, not code, and must not be able to end its comment
 and start a command. -/
-def commentText (s : String) : String :=
+def commentText {α : Type} [ToString α] (a : α) : String :=
+  let s := toString a
   ((s.map fun c => if c == '\n' || c == '\r' then ' ' else c).replace "-/" "- /").replace "/-" "/ -"
 
-def citationComment (source : Option String) (checked : List Checked) : List String :=
+def citationComment (source : Option DeclName) (checked : List Checked) : List String :=
   (source.map fun s => s!"-- source: {commentText s}").toList
     ++ checked.map fun c =>
       s!"-- checked: {commentText c.decl}" ++ (c.statement.map (s!" — {commentText ·}")).getD ""
@@ -127,18 +130,18 @@ def algebra (m : PkcModel) : List String :=
     let ks := e.operands ++ e.result.toList |>.map ident
     let args := String.intercalate " " ks
     citationComment e.source e.checked ++
-    (match e.kind, e.table, ks.length with
-    | .product, true, 3 => [s!"instance : KindMul {args} := ⟨ProductKind.ofRatio {args}⟩"]
-    | .quotient, true, 3 => [s!"instance : KindDiv {args} := ⟨QuotientKind.ofRatio {args}⟩"]
-    | .product, false, 3 => [s!"theorem {ident e.name} : ProductKind {args} := ProductKind.ofRatio {args}"]
-    | .quotient, false, 3 => [s!"theorem {ident e.name} : QuotientKind {args} := QuotientKind.ofRatio {args}"]
+    (match e.kind, e.form, ks.length with
+    | .product, .table, 3 => [s!"instance : KindMul {args} := ⟨ProductKind.ofRatio {args}⟩"]
+    | .quotient, .table, 3 => [s!"instance : KindDiv {args} := ⟨QuotientKind.ofRatio {args}⟩"]
+    | .product, .witness, 3 => [s!"theorem {ident e.name} : ProductKind {args} := ProductKind.ofRatio {args}"]
+    | .quotient, .witness, 3 => [s!"theorem {ident e.name} : QuotientKind {args} := QuotientKind.ofRatio {args}"]
     | k, _, _ => [commentText s!"-- {repr k} edge {e.name}: {args} (witness required; not generated)"]) ++ [""]
 
 def dedicated (m : PkcModel) : List String :=
   m.dedicated.flatMap fun d =>
     citationComment d.source [] ++
     [s!"def {ident d.name} : DedicatedKind :=",
-     s!"  \{ sort := \{ id := {str d.sort} }, component := \{ id := {str d.component} }, kind := {ident d.kind} }", ""]
+     s!"  \{ sort := \{ id := {str d.sort.id} }, component := \{ id := {str d.component.id} }, kind := {ident d.kind} }", ""]
 
 def units (m : PkcModel) : List String :=
   m.units.flatMap fun u =>
@@ -148,7 +151,7 @@ def units (m : PkcModel) : List String :=
 def tierCtor (i : Intro) : String :=
   match i.tier with
   | .derived => ".derived" | .gated => ".gated"
-  | .attested => s!".attested {str (i.reason.getD "")}"
+  | .attested => s!".attested {str ((i.reason.map (·.text)).getD "")}"
 
 def aggregationCtor (a : Aggregation) : String :=
   let w := nameLit a.witness
@@ -186,13 +189,14 @@ def modules (m : PkcModel) : List String :=
      s!"  members := {nameList b.members}",
      s!"  ports := [{String.intercalate ", " ports}]",
      s!"  exits := {strList b.exits}",
-     s!"  deciders := [{String.intercalate ", " (b.deciders.map fun (n, d) => s!"({str n}, " ++ "`" ++ d ++ ")")}]",
+     s!"  deciders := [{String.intercalate ", " (b.deciders.map fun d => s!"({str d.node}, " ++ "`" ++ d.decider.name ++ ")")}]",
      s!"  aggregations := [{String.intercalate ", " (b.aggregations.map fun a => s!"({str a.node}, {aggregationCtor a})")}]",
-     s!"  suppliers := [{String.intercalate ", " (b.suppliers.map fun (n, d) => s!"({str n}, " ++ "`" ++ d ++ ")")}]",
+     s!"  suppliers := [{String.intercalate ", " (b.suppliers.map fun d => s!"({str d.node}, " ++ "`" ++ d.supplier.name ++ ")")}]",
      s!"  role := {roleCtor b.role}", ""] ++
-    (if !b.hypergraph then
+    (match b.hypergraph with
+     | .unstated =>
       [s!"-- `{name}` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.", ""]
-     else
+     | .stated =>
       [s!"/-- The provenance hypergraph the model states for `{name}`. -/",
        s!"def {name}_graph : Provenance String String where",
        s!"  ports := [{String.intercalate ", " ports}]",
@@ -207,7 +211,7 @@ def relations (m : PkcModel) : List String :=
     citationComment r.source [] ++
     [s!"def {ident r.name} : Provenance.Relation where",
      s!"  left := {nameLit (some r.left)}", s!"  right := {nameLit (some r.right)}", s!"  kind := {relationCtor r.kind}",
-     s!"  witness := {nameLit (some r.witness)}", s!"  claim := {str (r.claim.getD "")}",
+     s!"  witness := {nameLit (some r.witness)}", s!"  claim := {str ((r.claim.map (·.text)).getD "")}",
      s!"  tolerance := {nameLit r.tolerance}", s!"  hypotheses := {nameList r.hypotheses}",
      s!"  licenses := [{String.intercalate ", " (r.licenses.map fun l => s!"⟨{str l.rung}, {transferCtor l}⟩")}]",
      s!"  wellPosed := {nameLit r.wellPosed}", s!"  domain := {nameLit r.domain}",
@@ -241,9 +245,9 @@ def tapeMatches (m : PkcModel) : List String :=
      s!"  \{ components := [{String.intercalate ", " (x.components.map fun c => s!"({str c.node}, {natList c.vertices})")}],",
      s!"    realized := [{String.intercalate ", " (x.realized.map fun r => s!"⟨{r.occ}, {natList r.interior}⟩")}] }",
      (match m.modules.find? (·.name == x.moduleName) with
-      | some b => if !b.hypergraph
-          then s!"-- `{ident x.moduleName}` states no hypergraph: no acceptance verdict for this match."
-          else s!"example : ({ident x.name}).accepts {ident x.moduleName}_graph {ident x.tape} = true := by decide"
+      | some b => match b.hypergraph with
+          | .unstated => s!"-- `{ident x.moduleName}` states no hypergraph: no acceptance verdict for this match."
+          | .stated => s!"example : ({ident x.name}).accepts {ident x.moduleName}_graph {ident x.tape} = true := by decide"
       | none => s!"-- module `{ident x.moduleName}` is not in this model: no acceptance verdict for this match."), ""]
 
 def partCtor (n : SameSystem.PartName) : String := s!"⟨{str n.name}⟩"

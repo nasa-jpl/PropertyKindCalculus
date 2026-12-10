@@ -30,33 +30,33 @@ def yamlQuote (s : String) : String :=
   "\"" ++ (s.replace "\\" "\\\\").replace "\"" "\\\"" ++ "\""
 
 structure Entry where
-  id : String
+  id : KindId
   scale : Scale
-  specializes : List String
+  specializes : List KindId
 deriving Inhabited
 
 def catalogueYaml (scopes : Array Name) : MetaM String := do
-  let (m, warnings) ← Harvest.harvestKindCatalogue scopes "PhysLibKinds"
+  let (m, warnings) ← Harvest.harvestKindCatalogue scopes ⟨"PhysLibKinds"⟩
   -- a kind declaration or specialization the harvester skipped is one the catalogue would silently lack: refuse
   for w in warnings do IO.eprintln s!"PhysLibKinds: {w}"
   if !warnings.isEmpty then
     throwError s!"{warnings.size} kind declaration(s) or specialization(s) in scope were skipped; the catalogue would be incomplete"
-  let idOf : Std.HashMap String String :=
+  let idOf : Std.HashMap KindName KindId :=
     m.kinds.foldl (init := {}) fun acc k => acc.insert k.name k.id
-  let mut entries : Std.HashMap String Entry := {}
+  let mut entries : Std.HashMap KindId Entry := {}
   for k in m.kinds do
     let parents := k.specializes.filterMap fun n => idOf[n]?
     match entries[k.id]? with
     | some e =>
       if e.scale != k.scale then
-        throwError s!"kind {yamlQuote k.id} is declared at two scales ({scaleName e.scale}, {scaleName k.scale})"
+        throwError s!"kind {yamlQuote k.id.id} is declared at two scales ({scaleName e.scale}, {scaleName k.scale})"
       entries := entries.insert k.id { e with specializes := e.specializes ++ parents.filter (!e.specializes.contains ·) }
     | none => entries := entries.insert k.id { id := k.id, scale := k.scale, specializes := parents }
-  let sorted := (entries.toList.map (·.2)).toArray.qsort (fun a b => a.id < b.id)
+  let sorted := (entries.toList.map (·.2)).toArray.qsort (fun a b => a.id.id < b.id.id)
   let mut out := "# The kind catalogue of the PhysLib contributor's ladder — written by\n# `lake env lean scripts/emit-sbvr-kinds.lean` from the harvested kinds; do not edit.\nkinds:\n"
   for e in sorted do
-    out := out ++ s!"  - id: {yamlQuote e.id}\n    scale: {scaleName e.scale}\n"
-    let ps := (e.specializes.filter (· != e.id)).toArray.qsort (· < ·)
+    out := out ++ s!"  - id: {yamlQuote e.id.id}\n    scale: {scaleName e.scale}\n"
+    let ps := ((e.specializes.filter (· != e.id)).map (·.id)).toArray.qsort (· < ·)
     if !ps.isEmpty then
       out := out ++ "    specializes:\n"
       for p in ps do out := out ++ s!"      - {yamlQuote p}\n"

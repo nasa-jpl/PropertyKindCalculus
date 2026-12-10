@@ -128,21 +128,21 @@ def warningCount : Nat := match readModel with | .ok (_, w) => w.size | .error _
 def readError : String := match readModel with | .ok _ => "" | .error e => e
 
 #guard readError == ""
-#guard got.packageName == "M"
+#guard got.packageName == ⟨"M"⟩
 #guard warningCount == 0
-#guard got.kinds.map (·.name) == ["length", "width"]
-#guard (got.kind? "length").map (·.id) == some "length"
-#guard (got.kind? "length").map (·.dimension) == some [{ base := "length", num := -1, den := 1 }]
-#guard (got.kind? "width").map (·.id) == some "width"
-#guard (got.kind? "width").map (·.specializes) == some ["length"]
+#guard got.kinds.map (·.name) == [⟨"length"⟩, ⟨"width"⟩]
+#guard (got.kind? ⟨"length"⟩).map (·.id) == some ⟨"length"⟩
+#guard (got.kind? ⟨"length"⟩).map (·.dimension) == some [{ base := ⟨"length"⟩, num := -1, den := 1 }]
+#guard (got.kind? ⟨"width"⟩).map (·.id) == some ⟨"width"⟩
+#guard (got.kind? ⟨"width"⟩).map (·.specializes) == some [⟨"length"⟩]
 -- the species inherits the genus's scale and dimension through the subsetting
-#guard (got.kind? "width").map (·.scale) == some .ratio
-#guard (got.kind? "width").map (·.dimension) == some [{ base := "length", num := -1, den := 1 }]
-#guard (got.kind? "width").map (·.checked) == some [{ decl := "E.w" }]
+#guard (got.kind? ⟨"width"⟩).map (·.scale) == some .ratio
+#guard (got.kind? ⟨"width"⟩).map (·.dimension) == some [{ base := ⟨"length"⟩, num := -1, den := 1 }]
+#guard (got.kind? ⟨"width"⟩).map (·.checked) == some [{ decl := ⟨"E.w"⟩ }]
 #guard got.edges.map (·.kind) == [.product]
-#guard got.edges.map (·.operands) == [["length", "width"]]
-#guard got.edges.map (·.result) == [some "width"]
-#guard got.tapes.map (·.vertices) == [[{ name := some "k", parents := [0, 1] }]]
+#guard got.edges.map (·.operands) == [[⟨"length"⟩, ⟨"width"⟩]]
+#guard got.edges.map (·.result) == [some ⟨"width"⟩]
+#guard got.tapes.map (·.vertices) == [[{ name := some ⟨"k"⟩, parents := [0, 1] }]]
 -- what is read reads back from its JSON unchanged, and emits as a package in the DSL
 #guard (match PkcModel.ofJsonString got.toJsonString with | .ok m => m == got | .error _ => false)
 #guard (EmitSysml.emit got).startsWith "package M {"
