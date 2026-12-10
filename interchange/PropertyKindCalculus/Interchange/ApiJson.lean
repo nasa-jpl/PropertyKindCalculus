@@ -831,7 +831,10 @@ def readModel (d : Doc) (packageName : Option String := none) : ReadM PkcModel :
     ++ m.composites.flatMap fun c => c.whole :: c.parts
   let wanted := named.eraseDups.filter fun n => !m.parts.any (·.name == n)
   let inherited := if wanted.isEmpty then [] else
-    (d.elements.toList.filter fun e => e.isPart && m.parts.any (·.name == relName pkg e)).flatMap fun e =>
+    -- the model's own parts: another package's part of the same relative name is not one
+    let own := (pkg.qualifiedName.getD (pkg.name.getD "")) ++ "::"
+    (d.elements.toList.filter fun e => e.isPart && (e.qualifiedName.getD "").startsWith own
+      && m.parts.any (·.name == relName pkg e)).flatMap fun e =>
       d.inheritedParts pkg wanted (d.usageAncestors e ++ [e])
   let m := { m with parts := m.parts ++ inherited.eraseDups }
   match inheritFromGenus m unscaled with
