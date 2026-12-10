@@ -118,6 +118,7 @@ def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .ind
   ⟨"Edge::loose", .unknown "is a feature of no part", false, none⟩,
   ⟨"Edge::tank1.volume", .usage "Edge::tank1", false, none⟩,
   ⟨"Edge::tank2.volume", .usage "Edge::tank2", false, none⟩,
+  ⟨"Edge::plainTank.volume", .usage "Edge::plainTank", false, none⟩,
   ⟨"Crossing::detector.readout.counts", .individual "Crossing::detector", true, none⟩,
   ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩,
   ⟨"Edge::source.readout.counts", .individual "Edge::source", true, none⟩,
@@ -220,6 +221,11 @@ theorem Edge__bound_bearers :
 theorem Edge__volumes_bearers :
     SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Edge::volumes", true, ["Edge::tank1.volume", "Edge::tank2.volume"]⟩
       = .aggregation := by decide
+
+/-- Edge::withPlain = Edge::tank1.volume + Edge::plainTank.volume: cannot adjudicate: Edge::tank1 is not an individual; Edge::plainTank is not an individual -/
+theorem Edge__withPlain_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Edge::withPlain", false, ["Edge::tank1.volume", "Edge::plainTank.volume"]⟩
+      = .cannotAdjudicate [("Edge::tank1", "is not an individual"), ("Edge::plainTank", "is not an individual")] := by decide
 
 end ObservatoryBearers
 

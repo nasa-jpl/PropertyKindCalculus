@@ -384,13 +384,15 @@ deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- A feature of the model as a formula or a link reaches it: its path, the part it is
 reached through (the innermost individual on the path, else the first part), whether it
-crosses an interface (a feature of a port, or a directed one), and the feature of a
-definition it is, which is what a port's `value` names. -/
+crosses an interface (a feature of a port, or a directed one), the feature of a
+definition it is, which is what a port's `value` names, and the redefinitions of that
+feature in definitions it is reached by (`BigTank::volume` for a `BigTank`'s volume). -/
 structure QuantityRef where
   path : String
   part : Option String := none
   crossing : Bool := false
   feature : Option String := none
+  redefinitions : List String := []
 deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- What relates two features so that a bearer travels between them. -/

@@ -110,14 +110,16 @@ def verdict (name : String) : Option SameSystem.Verdict :=
 #guard (Bearers.unaccepted observatory).map (·.name) ==
   ["Cases::mixedCharge", "Cases::mixedMargin", "Cases::plainMixedCharge", "Crossing::connected",
    "Crossing::receivedCharge", "Crossing::dangling", "Nested::crossed",
-   "Nested::deep", "Edge::relayed"]
+   "Nested::deep", "Edge::relayed", "Edge::withPlain"]
 -- a port definition directs across what the definition it specializes does
 #guard verdict "Edge::relayed" == some (.different
   [("Edge::sink.feed.counts", "Edge::source"), ("Edge::sink.gain", "Edge::sink")])
 -- a feature of no part has the bearer of the feature it is bound to
 #guard verdict "Edge::bound" == some (.sameBearer "Edge::source")
--- a port that types a redefinition in a definition types the feature it redefines
+-- a port that types a redefinition in a definition types it in every usage of the definition
 #guard verdict "Edge::volumes" == some .aggregation
+-- and not the feature it redefines: a part of the base definition is outside the sum's kind
+#guard (verdict "Edge::withPlain").map (·.label) == some "cannot adjudicate"
 
 -- Without the declared system, case 3 is a rejection: owning or referencing makes no system.
 #guard SameSystem.check [] (Bearers.sites observatory) (Bearers.links observatory)

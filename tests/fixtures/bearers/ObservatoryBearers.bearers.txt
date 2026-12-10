@@ -17,3 +17,4 @@ Nested::deep = Signal(Nested::tree.left.left.leaf.reading, Nested::tree.right.le
 Edge::relayed = Signal(Edge::sink.feed.counts, Edge::sink.gain): rejected: different bearers: Edge::sink.feed.counts is of Edge::source; Edge::sink.gain is of Edge::sink
 Edge::bound = Signal(Edge::source.measured, Edge::loose): accepted: same bearer Edge::source
 Edge::volumes = Edge::tank1.volume + Edge::tank2.volume: accepted: aggregation of an extensive kind
+Edge::withPlain = Edge::tank1.volume + Edge::plainTank.volume: cannot adjudicate: Edge::tank1 is not an individual; Edge::plainTank is not an individual

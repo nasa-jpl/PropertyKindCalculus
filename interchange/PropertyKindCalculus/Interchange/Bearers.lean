@@ -32,9 +32,12 @@ open PropertyKindCalculus (SameSystem.Bearer SameSystem.Site SameSystem.SystemDe
 def bearerOfPart (m : PkcModel) (name : String) : SameSystem.Bearer :=
   if m.parts.any fun p => p.name == name && p.individual then .individual name else .usage name
 
-/-- Does the port type the feature, by its `value` reference? -/
+/-- Does the port type the feature, by its `value` reference? A port on a feature types its
+redefinitions; a port on a redefinition does not type the feature it redefines. -/
 def Port.types (p : Port) (r : QuantityRef) : Bool :=
-  p.value.isSome && (p.value == some r.path || p.value == r.feature)
+  match p.value with
+  | none => false
+  | some v => v == r.path || some v == r.feature || r.redefinitions.contains v
 
 /-- The bearer the model states for a feature: the `bearer` of a port that types it. Two
 ports stating different bearers state none, and the rule does not pick one by their order. -/

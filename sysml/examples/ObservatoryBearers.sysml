@@ -194,7 +194,7 @@ package ObservatoryBearers {
 		attribute loose : Real;
 		bind loose = source.gain;
 		attribute bound : Real = Signal(source.measured, loose);
-		// A port that types a redefinition in a definition types the feature it redefines.
+		// A port that types a redefinition in a definition types it, not the feature it redefines.
 		part def Tank { attribute volume : Real; }
 		part def BigTank :> Tank { attribute :>> volume = 5.0; }
 		part tank1 : BigTank;
@@ -205,5 +205,7 @@ package ObservatoryBearers {
 			attribute volumeClass :> aggregations { :>> node = "BigTank.volume"; :>> 'class' = AggregationKind::extensive; }
 		}
 		attribute volumes : Real = tank1.volume + tank2.volume;
+		part plainTank : Tank;
+		attribute withPlain : Real = tank1.volume + plainTank.volume;
 	}
 }

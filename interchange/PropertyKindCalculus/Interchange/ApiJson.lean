@@ -444,6 +444,14 @@ partial def Doc.redefinitionRoot (d : Doc) (e : Element) (fuel : Nat := 64) : El
   | some t => d.redefinitionRoot t (fuel - 1)
   | none => e
 
+/-- The redefinitions between a feature and the feature it redefines in the end, the
+feature first if it redefines one. -/
+partial def Doc.redefinitions (d : Doc) (e : Element) (fuel : Nat := 64) : List Element :=
+  if fuel == 0 then [] else
+  match (d.kids e.id).find? (·.type == "Redefinition") >>= (·.redefinedFeature) >>= d.get? with
+  | some t => e :: d.redefinitions t (fuel - 1)
+  | none => []
+
 /-- A chain of model elements as a path: the first by its relative name, the rest by their
 own names. -/
 def Doc.pathOf (d : Doc) (pkg : Element) (full : List Element) : String :=
@@ -499,7 +507,11 @@ def Doc.quantityRef (d : Doc) (pkg : Element) (chain : List Element) : Option Qu
         | none => none
       let part := individual <|> (if root.isPart then some (relName pkg root) else none)
       let last := full.getLast?.getD root
+      -- a redefinition a definition declares: a port may type it and not the feature it redefines
+      let declared := (d.redefinitions last).filter fun r =>
+        (r.owner >>= d.get?).any (·.type.endsWith "Definition")
       some { path, part, feature := some (relName pkg (d.redefinitionRoot last)),
+             redefinitions := declared.map (relName pkg),
              crossing := full.any (·.type == "PortUsage") || (!last.isPart && last.direction.isSome) }
 
 /-- The model elements a referenced feature stands for: its chain, or itself. -/
@@ -618,9 +630,7 @@ def Doc.refsOf (d : Doc) (pkg : Element) (e : Element) (field : String) : List S
           -- path that starts at a usage of the model reaches one feature of one part
           let declared := (full.head? >>= (·.owner) >>= d.get?).any fun o => o.type.endsWith "Definition"
           if last.isPart then d.partName pkg full
-          -- and a redefinition in a definition is the feature it redefines, as it is there
-          else if t.chainingFeatures.isEmpty && declared then some (relName pkg (d.redefinitionRoot t))
-          else if t.chainingFeatures.isEmpty && full.length == 1 then some (relName pkg t)
+          else if t.chainingFeatures.isEmpty && (full.length == 1 || declared) then some (relName pkg t)
           else (d.quantityRef pkg chain).map (·.path)
 
 def readComposite (d : Doc) (pkg : Element) (e : Element) : ReadM CompositeDecl := do
