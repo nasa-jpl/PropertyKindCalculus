@@ -124,6 +124,17 @@
     "crossing": true},
    "kind": "flow"},
   {"target":
+   {"path": "Crossing::northProcessor.received",
+    "part": "Crossing::northProcessor",
+    "feature": "Crossing::northProcessor::received",
+    "crossing": false},
+   "source":
+   {"path": "Crossing::detector.readout.counts",
+    "part": "Crossing::detector",
+    "feature": "CountsPort::counts",
+    "crossing": true},
+   "kind": "flow"},
+  {"target":
    {"path": "Crossing::northProcessor.feed.counts",
     "part": "Crossing::northProcessor",
     "feature": "CountsPort::counts",
@@ -336,6 +347,20 @@
      "feature": "Crossing::northProcessor::gain",
      "crossing": false}],
    "name": "Crossing::connected",
+   "function": "Signal"},
+  {"text":
+   "Signal(Crossing::northProcessor.received, Crossing::northProcessor.gain)",
+   "sum": false,
+   "operands":
+   [{"path": "Crossing::northProcessor.received",
+     "part": "Crossing::northProcessor",
+     "feature": "Crossing::northProcessor::received",
+     "crossing": false},
+    {"path": "Crossing::northProcessor.gain",
+     "part": "Crossing::northProcessor",
+     "feature": "Crossing::northProcessor::gain",
+     "crossing": false}],
+   "name": "Crossing::receivedCharge",
    "function": "Signal"},
   {"text":
    "Signal(Crossing::northProcessor.spare.counts, Crossing::northProcessor.gain)",

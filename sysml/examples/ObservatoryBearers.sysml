@@ -119,9 +119,12 @@ package ObservatoryBearers {
 			port feed : ~CountsPort;
 			port spare : ~CountsPort;
 			port labelled : ~CountsPort;
+			attribute received : Real;
 		}
 		// The counts flow from the detector to both processors, and keep the detector as bearer.
 		flow detector.readout.counts to processor.feed.counts;
+		// A flow into a plain attribute: its payload is still the detector's.
+		flow detector.readout.counts to northProcessor.received;
 		interface detector.readout to northProcessor.feed;
 		#composite part southChain : Composite { :>> sort = "detector chain"; ref :>> whole ::> detector; ref p :> parts ::> processor; }
 
@@ -136,6 +139,8 @@ package ObservatoryBearers {
 		attribute flowed : Real = Signal(processor.feed.counts, processor.gain);
 		// Propagated by the connection: the detector's counts, with another system's gain.
 		attribute connected : Real = Signal(northProcessor.feed.counts, northProcessor.gain);
+		// Propagated by the flow into an attribute: not the receiver's for having arrived.
+		attribute receivedCharge : Real = Signal(northProcessor.received, northProcessor.gain);
 		// Nothing reaches this port, and nothing states its bearer.
 		attribute dangling : Real = Signal(northProcessor.spare.counts, northProcessor.gain);
 		// The bearer stated on the port: the detector's counts with the detector's gain.

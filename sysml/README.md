@@ -115,18 +115,22 @@ SysML (`ApiJson`), and `EmitLean` states each verdict as a theorem the kernel re
   (a reference, where `node` is a name) and state another `bearer` for it.
 * **A quantity that crosses an interface** — a directed feature of a port — is not presumed to
   be of the part that receives it. Its bearer is the one stated on a `KindPort` whose `value`
-  it is, or else the one a flow, a binding or a connection brings from its other end.
+  it is, or else the one a flow, a binding or a connection brings from its other end. The
+  target of a flow crosses too, port or plain attribute.
 * **One system** is declared, never inferred: `#composite part s : Composite` states a `sort`,
   the `whole` and the `parts`, by reference. Owning or referencing a part is a carving, and a
   carving does not supply the whole (`PropertyKindCalculus.Composite`).
 * **A formula** is an attribute whose value is a calculation invocation or an arithmetic
-  expression over features; its operands are the features the expression reaches.
+  expression over features; its operands are the features the expression reaches. Only a
+  formula of a usage is read: one written inside a definition (a `calc def` body, a computed
+  attribute of a `part def`) is about that definition's own features and is not adjudicated,
+  also where a usage inherits it.
 
 | Verdict | When |
 |---|---|
 | accepted: same bearer | every operand has one bearer (individual or not) |
 | accepted: same system | the bearers are the whole or parts of one declared composite |
-| accepted: aggregation | a sum of quantities of one kind a module declares in `aggregations` |
+| accepted: aggregation | a sum of quantities of one kind a module classes `extensive` in `aggregations` |
 | rejected: different bearers | individuals that no declared composite holds together; names each operand and its bearer |
 | cannot adjudicate | a bearer that is not an individual beside another bearer, or a crossing quantity with no stated or propagated bearer |
 

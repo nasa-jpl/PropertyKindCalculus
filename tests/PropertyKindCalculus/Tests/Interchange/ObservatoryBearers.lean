@@ -77,6 +77,7 @@ def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .ind
   ⟨"Crossing::processor.gain", .individual "Crossing::processor", false, none⟩,
   ⟨"Crossing::northProcessor.feed.counts", .individual "Crossing::northProcessor", true, none⟩,
   ⟨"Crossing::northProcessor.gain", .individual "Crossing::northProcessor", false, none⟩,
+  ⟨"Crossing::northProcessor.received", .individual "Crossing::northProcessor", true, none⟩,
   ⟨"Crossing::northProcessor.spare.counts", .individual "Crossing::northProcessor", true, none⟩,
   ⟨"Crossing::northProcessor.labelled.counts", .individual "Crossing::northProcessor", true, some (.individual "Crossing::detector")⟩,
   ⟨"Crossing::detector.gain", .individual "Crossing::detector", false, none⟩,
@@ -84,7 +85,7 @@ def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .ind
   ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩]
 
 /-- The features a flow, a binding or a connection relates. -/
-def bearerLinks : List (String × String) := [("Crossing::detector.readout.counts", "Crossing::detector.measured"), ("Crossing::detector.readout.counts", "Crossing::processor.feed.counts"), ("Crossing::detector.readout.counts", "Crossing::northProcessor.feed.counts")]
+def bearerLinks : List (String × String) := [("Crossing::detector.readout.counts", "Crossing::detector.measured"), ("Crossing::detector.readout.counts", "Crossing::processor.feed.counts"), ("Crossing::detector.readout.counts", "Crossing::northProcessor.received"), ("Crossing::detector.readout.counts", "Crossing::northProcessor.feed.counts")]
 
 /-- Cases::southCharge = Signal(southObservatory.rawCounts, southObservatory.detectorGain): accepted: same bearer southObservatory -/
 theorem Cases__southCharge_bearers :
@@ -130,6 +131,11 @@ theorem Crossing__flowed_bearers :
 theorem Crossing__connected_bearers :
     SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Crossing::connected", false, ["Crossing::northProcessor.feed.counts", "Crossing::northProcessor.gain"]⟩
       = .different [("Crossing::northProcessor.feed.counts", "Crossing::detector"), ("Crossing::northProcessor.gain", "Crossing::northProcessor")] := by decide
+
+/-- Crossing::receivedCharge = Signal(Crossing::northProcessor.received, Crossing::northProcessor.gain): rejected: different bearers: Crossing::northProcessor.received is of Crossing::detector; Crossing::northProcessor.gain is of Crossing::northProcessor -/
+theorem Crossing__receivedCharge_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Crossing::receivedCharge", false, ["Crossing::northProcessor.received", "Crossing::northProcessor.gain"]⟩
+      = .different [("Crossing::northProcessor.received", "Crossing::detector"), ("Crossing::northProcessor.gain", "Crossing::northProcessor")] := by decide
 
 /-- Crossing::dangling = Signal(Crossing::northProcessor.spare.counts, Crossing::northProcessor.gain): cannot adjudicate: Crossing::northProcessor.spare.counts crosses an interface, and no bearer is stated for it or propagated to it -/
 theorem Crossing__dangling_bearers :

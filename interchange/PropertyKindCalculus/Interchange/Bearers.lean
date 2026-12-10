@@ -13,7 +13,7 @@ Three things are decided here, each from a model reference and none from a node 
 * **the stated bearer** of a feature is the `bearer` of a port whose `value` references the
   feature, by its path or by the feature of the definition it is;
 * **a formula is an extensive sum** when it is nothing but additions and each operand is the
-  `value` of a port whose node the module classes `extensive`.
+  `value` of a port whose node the module classes `extensive`, all of one kind.
 -/
 
 module
@@ -36,15 +36,28 @@ def bearerOfPart (m : PkcModel) (name : String) : SameSystem.Bearer :=
 def Port.types (p : Port) (r : QuantityRef) : Bool :=
   p.value.isSome && (p.value == some r.path || p.value == r.feature)
 
-/-- The bearer the model states for a feature: the `bearer` of a port that types it. -/
+/-- The bearer the model states for a feature: the `bearer` of a port that types it. Two
+ports stating different bearers state none, and the rule does not pick one by their order. -/
 def stated (m : PkcModel) (r : QuantityRef) : Option SameSystem.Bearer :=
-  m.modules.findSome? fun b => b.ports.findSome? fun p =>
-    if Port.types p r then p.bearer.map (bearerOfPart m) else none
+  let all := (m.modules.flatMap fun b => b.ports.filterMap fun p =>
+    if Port.types p r then p.bearer else none).eraseDups
+  match all with
+  | [] => none
+  | [b] => some (bearerOfPart m b)
+  | bs => some (.unknown s!"is stated of different bearers ({", ".intercalate bs})")
 
-/-- Is the feature of a kind a module classes `extensive`? -/
-def extensive (m : PkcModel) (r : QuantityRef) : Bool :=
-  m.modules.any fun b => b.ports.any fun p =>
-    Port.types p r && b.aggregations.any fun a => a.node == p.node && a.cls == .extensive
+/-- The kinds a module classes `extensive` for the feature, by the ports that type it. -/
+def extensiveKinds (m : PkcModel) (r : QuantityRef) : List String :=
+  m.modules.flatMap fun b => b.ports.filterMap fun p =>
+    if Port.types p r && b.aggregations.any fun a => a.node == p.node && a.cls == .extensive
+    then some p.kind else none
+
+/-- Are the features all of one kind a module classes `extensive`? A sum over two extensive
+kinds is no total of either. -/
+def extensive (m : PkcModel) (rs : List QuantityRef) : Bool :=
+  match rs with
+  | [] => false
+  | r :: rest => (extensiveKinds m r).any fun k => rest.all fun r' => (extensiveKinds m r').contains k
 
 /-- Every feature the formulas and the links reach, once each. -/
 def refs (m : PkcModel) : List QuantityRef :=
@@ -58,7 +71,8 @@ def sites (m : PkcModel) : List SameSystem.Site :=
       owner := match r.part with
         | some p => bearerOfPart m p
         | none => .unknown "is a feature of no part"
-      crossing := r.crossing
+      -- the payload of a flow is not its receiver's merely by arriving, port or no port
+      crossing := r.crossing || m.links.any fun l => l.kind == .flow && l.target.path == r.path
       stated := stated m r }
 
 /-- The links a bearer travels by. -/
@@ -72,7 +86,7 @@ def systems (m : PkcModel) : List SameSystem.SystemDecl :=
 /-- A formula as the rule takes it. -/
 def formula (m : PkcModel) (f : Formula) : SameSystem.Formula :=
   { name := f.name
-    extensiveSum := f.sum && f.function.isNone && f.operands.all (extensive m)
+    extensiveSum := f.sum && f.function.isNone && extensive m f.operands
     operands := f.operands.map (·.path) }
 
 /-- The verdict on each formula of the model. -/

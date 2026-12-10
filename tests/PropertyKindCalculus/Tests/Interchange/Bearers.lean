@@ -80,6 +80,10 @@ def verdict (name : String) : Option SameSystem.Verdict :=
 #guard verdict "Crossing::connected" == some (.different
   [("Crossing::northProcessor.feed.counts", "Crossing::detector"),
    ("Crossing::northProcessor.gain", "Crossing::northProcessor")])
+-- the payload of a flow into a plain attribute is the detector's too
+#guard verdict "Crossing::receivedCharge" == some (.different
+  [("Crossing::northProcessor.received", "Crossing::detector"),
+   ("Crossing::northProcessor.gain", "Crossing::northProcessor")])
 -- with nothing stated and nothing propagated there is no bearer
 #guard (verdict "Crossing::dangling").map (·.label) == some "cannot adjudicate"
 -- the bearer a port states overrides the part the feature is reached through
@@ -87,7 +91,8 @@ def verdict (name : String) : Option SameSystem.Verdict :=
 
 -- what the rule does not accept is exactly the rejected and the undecided
 #guard (Bearers.unaccepted observatory).map (·.name) ==
-  ["Cases::mixedCharge", "Cases::mixedMargin", "Cases::plainMixedCharge", "Crossing::connected", "Crossing::dangling"]
+  ["Cases::mixedCharge", "Cases::mixedMargin", "Cases::plainMixedCharge", "Crossing::connected",
+   "Crossing::receivedCharge", "Crossing::dangling"]
 
 -- Without the declared system, case 3 is a rejection: owning or referencing makes no system.
 #guard SameSystem.check [] (Bearers.sites observatory) (Bearers.links observatory)
@@ -191,12 +196,26 @@ def warnings : Array String := match readModel with | .ok (_, w) => w | .error e
   { path := "a.p.c", part := some "a", crossing := true, feature := some "PD::c" },
   { path := "b.y", part := some "b", feature := some "b::y" }⟩]
 -- the port's value and bearer are references, not node names
-#guard got.modules.map (·.ports.map fun p => (p.node, p.value, p.bearer)) == [[("a.x", some "a::x", some "b")]]
+#guard got.modules.map (·.ports.map fun p => (p.node, p.value, p.bearer)) == [[("a.x", some "a.x", some "b")]]
 #guard got.composites == [{ name := "s", sort := "pair", whole := "a", parts := ["b"] }]
 -- `a.x` is `b`'s by the port's statement, so the formula is over one bearer
 #guard Bearers.report got == ["f = a.x * b.y: accepted: same bearer b"]
 -- and without that statement, the declared system holds the two
 #guard (Bearers.verdicts { got with modules := [] }).map (·.2) == [.sameSystem "s" "pair"]
+-- two ports stating different bearers for one feature state none
+#guard (Bearers.verdicts { got with modules := got.modules ++ (got.modules.map fun b =>
+    { b with ports := b.ports.map fun p => { p with bearer := some "a" } }) }).map (·.2.label)
+  == ["cannot adjudicate"]
+-- a sum is an aggregation over one extensive kind, not over two
+def twoKinds : PkcModel :=
+  { packageName := "M"
+    modules := [
+      { name := "m", title := "m"
+        ports := [{ name := "p", node := "n", kind := "mass", dir := .input, value := some "x" },
+                  { name := "q", node := "o", kind := "charge", dir := .input, value := some "y" }]
+        aggregations := [{ node := "n", cls := .extensive }, { node := "o", cls := .extensive }] }] }
+#guard Bearers.extensive twoKinds [{ path := "x" }, { path := "x" }]
+#guard !Bearers.extensive twoKinds [{ path := "x" }, { path := "y" }]
 -- with neither, `b` is not an individual and the model does not say
 #guard (Bearers.verdicts { got with modules := [], composites := [] }).map (·.2.label) == ["cannot adjudicate"]
 

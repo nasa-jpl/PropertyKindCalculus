@@ -7,5 +7,6 @@ Cases::plainMixedCharge = Signal(plainSouth.rawCounts, plainNorth.detectorGain):
 Cases::plainCharge = Signal(plainSouth.rawCounts, plainSouth.detectorGain): accepted: same bearer plainSouth
 Crossing::flowed = Signal(Crossing::processor.feed.counts, Crossing::processor.gain): accepted: same system Crossing::southChain (sort "detector chain")
 Crossing::connected = Signal(Crossing::northProcessor.feed.counts, Crossing::northProcessor.gain): rejected: different bearers: Crossing::northProcessor.feed.counts is of Crossing::detector; Crossing::northProcessor.gain is of Crossing::northProcessor
+Crossing::receivedCharge = Signal(Crossing::northProcessor.received, Crossing::northProcessor.gain): rejected: different bearers: Crossing::northProcessor.received is of Crossing::detector; Crossing::northProcessor.gain is of Crossing::northProcessor
 Crossing::dangling = Signal(Crossing::northProcessor.spare.counts, Crossing::northProcessor.gain): cannot adjudicate: Crossing::northProcessor.spare.counts crosses an interface, and no bearer is stated for it or propagated to it
 Crossing::stated = Signal(Crossing::northProcessor.labelled.counts, Crossing::detector.gain): accepted: same bearer Crossing::detector
