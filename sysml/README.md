@@ -103,6 +103,44 @@ Lean environment ──Harvest──▶ PkcModel ──EmitSysml──▶ Model.
 
 Both scripts take `SYSML=/path/to/sysml` when OpenSysML's binary is not on `PATH`.
 
+## The bearer of a quantity
+
+A formula such as `Signal(counts, gain)` is about one system: counts of one observatory with
+the gain of another is a metrological error no kind or unit detects. The rule that detects it
+is `PropertyKindCalculus.SameSystem`; the interchange reads what it needs from the model's own
+SysML (`ApiJson`), and `EmitLean` states each verdict as a theorem the kernel recomputes.
+
+* **The bearer** of a quantity is the part it is reached through: `southObservatory.rawCounts`
+  is of `southObservatory`. A `KindPort` may link its `value` to the model feature it types
+  (a reference, where `node` is a name) and state another `bearer` for it.
+* **A quantity that crosses an interface** — a directed feature of a port — is not presumed to
+  be of the part that receives it. Its bearer is the one stated on a `KindPort` whose `value`
+  it is, or else the one a flow, a binding or a connection brings from its other end. The
+  target of a flow crosses too, port or plain attribute.
+* **One system** is declared, never inferred: `#composite part s : Composite` states a `sort`,
+  the `whole` and the `parts`, by reference. Owning or referencing a part is a carving, and a
+  carving does not supply the whole (`PropertyKindCalculus.Composite`).
+* **A formula** is an attribute whose value is a calculation invocation or an arithmetic
+  expression over features; its operands are the features the expression reaches. Only a
+  formula of a usage is read: one written inside a definition (a `calc def` body, a computed
+  attribute of a `part def`) is about that definition's own features and is not adjudicated,
+  also where a usage inherits it.
+
+| Verdict | When |
+|---|---|
+| accepted: same bearer | every operand has one bearer (individual or not) |
+| accepted: same system | the bearers are the whole or parts of one declared composite |
+| accepted: aggregation | a sum of quantities of one kind a module classes `extensive` in `aggregations` |
+| rejected: different bearers | individuals that no declared composite holds together; names each operand and its bearer |
+| cannot adjudicate | a bearer that is not an individual beside another bearer, or a crossing quantity with no stated or propagated bearer |
+
+`scripts/ingest-sysml.sh` prints the verdicts and writes them to
+`.lake/build/sysml/Generated/<Package>.bearers.txt`; with `PKC_BEARERS=strict` a formula that
+is not accepted fails the run. `sysml/examples/ObservatoryBearers.sysml` is the acceptance
+model; `scripts/check-bearers.sh` runs it from SysML and compares with the copies
+`lake build Tests` checks without OpenSysML
+(`tests/PropertyKindCalculus/Tests/Interchange/Bearers.lean`).
+
 ## Conventions the emitter follows (and the reader relies on)
 
 * A kind's values are bound with `default =`: `#kind width :> length` *subsets* `length` and

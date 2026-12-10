@@ -245,7 +245,11 @@ def module (p : Printer) (m : MetrologyModule) : Printer :=
     let p := p.line s!":>> name = {str m.title};"
     let p := listBind p "members" false m.members
     let p := m.ports.foldl (init := p) fun p pt =>
-      p.line s!"port {ident pt.name} : KindPort \{ :>> node = {str pt.node}; :>> kind = {ident pt.kind}; :>> dir = {portDirLit pt.dir}; }"
+      -- `value` and `bearer` reference the model's own features and parts, by the name the
+      -- model reaches them (a qualified name or a feature path), so they are written as read
+      let value := match pt.value with | some v => s!" ref :>> value ::> {v};" | none => ""
+      let bearer := match pt.bearer with | some b => s!" ref :>> bearer ::> {b};" | none => ""
+      p.line s!"port {ident pt.name} : KindPort \{ :>> node = {str pt.node}; :>> kind = {ident pt.kind}; :>> dir = {portDirLit pt.dir};{value}{bearer} }"
     let p := listBind p "exits" false m.exits
     let p := listBind p "deciders" false (m.deciders.map fun (n, d) => s!"{n} := {d}")
     let p := m.aggregations.foldl (init := (p, 0)) (fun (p, j) a =>
@@ -259,6 +263,24 @@ def module (p : Printer) (m : MetrologyModule) : Printer :=
       (p.line s!"attribute intro{j} :> intros \{ :>> node = {str i.node}; :>> kind = {ident i.kind}; :>> tier = {tierLit i.tier};{r} }", j + 1)) |>.1
     let p := m.occurrences.foldl (init := (p, 0)) (fun (p, j) o => (occurrence p j o, j + 1)) |>.1
     citations p m.source m.checked
+
+/-- `#composite part name : Composite { … }` -/
+def composite (p : Printer) (c : CompositeDecl) : Printer :=
+  p.block s!"#composite part {ident c.name} : Composite" fun p =>
+    let p := p.line s!":>> sort = {str c.sort}; ref :>> whole ::> {c.whole};"
+    c.parts.foldl (init := (p, 0)) (fun (p, j) part =>
+      (p.line s!"ref part{j} :> parts ::> {part};", j + 1)) |>.1
+
+/-- The rest of the bearer layer — the parts, the links, the formulas — is the model's own
+SysML, read from it and never harvested from Lean; the DSL has no statement for it. It is
+written as comments, so that an emitted model says what it leaves out. -/
+def bearerNotes (p : Printer) (m : PkcModel) : Printer :=
+  let p := m.parts.foldl (init := p) fun p x =>
+    p.line s!"// {if x.individual then "individual " else ""}part {x.name}"
+  let p := m.links.foldl (init := p) fun p l =>
+    let kind := match l.kind with | .flow => "flow" | .binding => "binding" | .connection => "connection"
+    p.line s!"// {kind} {l.source.path} to {l.target.path}"
+  m.formulas.foldl (init := p) fun p f => p.line s!"// formula {f.name} = {f.text}"
 
 def relation (p : Printer) (r : Relation) : Printer :=
   p.block s!"#relation connection {ident r.name} : Relation connect (left ::> {ident r.left}, right ::> {ident r.right})" fun p =>
@@ -327,7 +349,9 @@ def emit (m : PkcModel) : String :=
     let p := m.relations.foldl (init := p) fun p x => relation p.blank x
     let p := m.requirements.foldl (init := p) fun p x => requirement p.blank x
     let p := m.tapes.foldl (init := p) fun p x => tape p.blank x
-    m.tapeMatches.foldl (init := p) fun p x => tapeMatch p.blank x
+    let p := m.tapeMatches.foldl (init := p) fun p x => tapeMatch p.blank x
+    let p := m.composites.foldl (init := p) fun p x => composite p.blank x
+    if m.parts.isEmpty && m.links.isEmpty && m.formulas.isEmpty then p else bearerNotes p.blank m
   p.render
 
 end PropertyKindCalculus.Interchange.EmitSysml
