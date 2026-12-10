@@ -17,6 +17,13 @@ module reads that list into a `PkcModel`, by the DSL's conventions:
 * a **connection**'s `connectorEnd`s each carry a `ReferenceSubsetting` to the element they
   bind, in the order of the connection definition's ends.
 
+The **bearer layer** is read from the model's own SysML, which carries no keyword: its part
+usages (and which are individuals), its flows, bindings, interfaces and connections as links
+between features, and every feature whose value is an invocation or an operator expression
+as a formula over the features it references. A reference is a model reference throughout:
+an expression's `referent` and `targetFeature`, a connector end's `chainingFeature`s, a
+port's `value` and `bearer` by `ReferenceSubsetting`.
+
 Values are literals, sequences (`OperatorExpression` `,`) and feature references (an
 enumeration literal, a kind). Nothing is evaluated: the reader is a pure function of the
 element list, and what it cannot place is reported, not dropped.
@@ -55,6 +62,12 @@ structure Element where
   literalInt : Option Int := none
   literalBool : Option Bool := none
   isDefault : Bool := false
+  isIndividual : Bool := false
+  direction : Option String := none
+  chainingFeatures : List String := []
+  arguments : List String := []
+  function : Option String := none
+  targetFeature : Option String := none
 deriving Repr, Inhabited
 
 /-- A value as the DSL binds it. -/
@@ -111,7 +124,11 @@ def decodeElement (j : Json) : Option Element := do
            operator := getStr? j "operator",
            literalStr := if type == "LiteralString" then getStr? j "value" else none,
            literalInt, literalBool,
-           isDefault := (match j.getObjVal? "isDefault" with | .ok (.bool b) => b | _ => false) }
+           isDefault := (match j.getObjVal? "isDefault" with | .ok (.bool b) => b | _ => false),
+           isIndividual := (match j.getObjVal? "isIndividual" with | .ok (.bool b) => b | _ => false),
+           direction := getStr? j "direction", chainingFeatures := getIds j "chainingFeature",
+           arguments := getIds j "argument", function := getId? j "function",
+           targetFeature := getId? j "targetFeature" }
 
 /-- Index an element list: by id, and each element's owned elements in file order. -/
 def Doc.ofJson (j : Json) : Except String Doc := do
@@ -398,6 +415,166 @@ def readUnit (d : Doc) (e : Element) : ReadM MetrologicalUnit := do
   return { name, kind := ← need b "kind" s!"#unit {name}", symbol := ← need b "symbol" s!"#unit {name}",
            source }
 
+/-! ## The bearer layer -/
+
+/-- An element's name relative to the model package (`Crossing::detector`). -/
+def relName (pkg : Element) (e : Element) : String :=
+  let q := e.qualifiedName.getD (e.name.getD e.id)
+  let pre := (pkg.qualifiedName.getD (pkg.name.getD "")) ++ "::"
+  if q.startsWith pre then (q.drop pre.length).toString else q
+
+/-- Is the element a part the model can speak of as a bearer? -/
+def Element.isPart (e : Element) : Bool :=
+  e.type == "PartUsage" || e.type == "ItemUsage" || e.type == "OccurrenceUsage"
+
+/-- The usages that own an element, outermost first: the parts and ports a feature written
+inside a part is reached through. -/
+partial def Doc.usageAncestors (d : Doc) (e : Element) (fuel : Nat := 64) : List Element :=
+  if fuel == 0 then [] else
+  match e.owner >>= d.get? with
+  | some o => if o.isPart || o.type == "PortUsage" then d.usageAncestors o (fuel - 1) ++ [o] else []
+  | none => []
+
+/-- The feature of a definition a feature ultimately redefines (itself, if it redefines
+none). -/
+partial def Doc.redefinitionRoot (d : Doc) (e : Element) (fuel : Nat := 64) : Element :=
+  if fuel == 0 then e else
+  match (d.kids e.id).find? (·.type == "Redefinition") >>= (·.redefinedFeature) >>= d.get? with
+  | some t => d.redefinitionRoot t (fuel - 1)
+  | none => e
+
+/-- A feature reached by a chain of model elements, as a `QuantityRef`. The chain is
+completed with the usages that own its first element. -/
+def Doc.quantityRef (d : Doc) (pkg : Element) (chain : List Element) : Option QuantityRef :=
+  match chain with
+  | [] => none
+  | first :: _ =>
+    let full := d.usageAncestors first ++ chain
+    match full with
+    | [] => none
+    | root :: rest =>
+      -- `:>> mass = …` declares no name of its own: it has the name of what it redefines
+      let path := ".".intercalate (relName pkg root :: rest.map fun e =>
+        (e.name <|> (d.redefinitionRoot e).name).getD e.id)
+      let parts := full.filter (·.isPart)
+      let part := (parts.reverse.find? (·.isIndividual)) <|> (if root.isPart then some root else none)
+      let last := full.getLast?.getD root
+      some { path, part := part.map (relName pkg), feature := some (relName pkg (d.redefinitionRoot last)),
+             crossing := full.any (·.type == "PortUsage") || (!last.isPart && last.direction.isSome) }
+
+/-- The model elements a referenced feature stands for: its chain, or itself. -/
+def Doc.chainOf (d : Doc) (e : Element) : List Element :=
+  if e.chainingFeatures.isEmpty then [e] else e.chainingFeatures.filterMap d.get?
+
+/-- The chain of model elements an expression reaches, if it is a feature reference or a
+feature chain. -/
+partial def Doc.exprChain? (d : Doc) (e : Element) : Option (List Element) :=
+  match e.type with
+  | "FeatureReferenceExpression" => e.referent >>= d.get? >>= fun r => some (d.chainOf r)
+  | "FeatureChainExpression" => do
+    let head ← e.arguments.head? >>= d.get? >>= d.exprChain?
+    let target ← e.targetFeature >>= d.get?
+    some (head ++ d.chainOf target)
+  | _ => none
+
+/-- An expression as a formula sees it: its text, whether it is nothing but additions, and
+the features it references. `none` when the expression is of no shape the reader knows. -/
+partial def Doc.exprParts (d : Doc) (pkg : Element) (e : Element) :
+    Option (String × Bool × List QuantityRef) :=
+  match d.exprChain? e with
+  | some chain => (d.quantityRef pkg chain).map fun r => (r.path, true, [r])
+  | none =>
+    match e.type with
+    | "InvocationExpression" => do
+      let args ← e.arguments.mapM fun a => d.get? a >>= d.exprParts pkg
+      let f := (e.function >>= d.get?).map (relName pkg) |>.getD "?"
+      some (s!"{f}({", ".intercalate (args.map (·.1))})", false, args.flatMap (·.2.2))
+    | "OperatorExpression" => do
+      let args ← e.arguments.mapM fun a => d.get? a >>= d.exprParts pkg
+      let op := e.operator.getD "?"
+      let text := match args.map (·.1) with
+        | [a] => s!"{op}{a}"
+        | ts => s!" {op} ".intercalate ts
+      some (text, op == "+" && args.all (·.2.1), args.flatMap (·.2.2))
+    | "LiteralInteger" | "LiteralRational" | "LiteralString" | "LiteralBoolean" =>
+      some ((e.literalInt.map toString <|> e.literalStr <|> e.literalBool.map toString).getD "…", true, [])
+    | _ => none
+
+/-- The formula a feature's value states, if the value computes from other features. -/
+def Doc.formula? (d : Doc) (pkg : Element) (e : Element) : Option Formula := do
+  let v ← (e.value <|> ((d.kids e.id).find? (·.type == "FeatureValue") >>= (·.value))) >>= d.get?
+  if v.type != "InvocationExpression" && v.type != "OperatorExpression" then none
+  let (text, sum, operands) ← d.exprParts pkg v
+  if operands.isEmpty then none
+  some { name := relName pkg e, text, sum,
+         function := if v.type == "InvocationExpression" then (v.function >>= d.get?).map (relName pkg) else none,
+         operands }
+
+/-- The features a port definition directs across the port; a conjugated definition has
+those of the definition it conjugates. -/
+def Doc.portFeatures (d : Doc) (port : Element) : List Element :=
+  match port.typeIds.head? >>= d.get? with
+  | none => []
+  | some t =>
+    let defn := if t.type == "ConjugatedPortDefinition" then (t.owner >>= d.get?).getD t else t
+    (d.kids defn.id).filter fun f => f.direction.isSome
+
+/-- What a connector end reaches: the chain of the feature it references, and the payload
+feature a flow end adds to it. -/
+def Doc.endChain (d : Doc) (en : Element) : List Element :=
+  let target := (d.kids en.id).findSome? fun r =>
+    if r.type == "ReferenceSubsetting" then r.referencedFeature >>= d.get? else none
+  let payload := (d.kids en.id).findSome? fun f =>
+    if f.type != "ReferenceUsage" then none else
+    (d.kids f.id).find? (·.type == "Redefinition") >>= (·.redefinedFeature) >>= d.get?
+  (target.map d.chainOf).getD [] ++ payload.toList
+
+def linkKindOf : String → Option LinkKind
+  | "FlowUsage" | "FlowConnectionUsage" | "SuccessionFlowUsage" | "SuccessionFlowConnectionUsage" => some .flow
+  | "BindingConnectorAsUsage" => some .binding
+  | "InterfaceUsage" | "ConnectionUsage" => some .connection
+  | _ => none
+
+/-- The links a connector states: its two ends as features; between two ports, one link
+for each feature the port definition directs across (none, for a port that directs nothing
+across). `none` when the connector does not have two ends the reader can follow. -/
+def Doc.linksOf (d : Doc) (pkg : Element) (e : Element) (kind : LinkKind) : Option (List Link) :=
+  match e.connectorEnds.filterMap d.get? |>.map d.endChain with
+  | [a, b] => do
+    let pa ← a.getLast?
+    let pb ← b.getLast?
+    let pairs : List (List Element × List Element) :=
+      if pa.type == "PortUsage" && pb.type == "PortUsage" then
+        (d.portFeatures pa).map fun f => (a ++ [f], b ++ [f])
+      else [(a, b)]
+    pairs.mapM fun (x, y) => do
+      let source ← d.quantityRef pkg x
+      let target ← d.quantityRef pkg y
+      some { kind, source, target }
+  | _ => none
+
+/-- What a `ref` feature of a DSL record references, by the name of the DSL feature it
+redefines or subsets: a model element's relative name, or a feature path. -/
+def Doc.refsOf (d : Doc) (pkg : Element) (e : Element) (field : String) : List String :=
+  (d.kids e.id).filterMap fun f =>
+    let root := d.rootName? f <|>
+      ((d.kids f.id).find? (·.type == "Subsetting") >>= (·.subsettedFeature) >>= d.get? >>= fun t =>
+        if t.isLibrary then t.name else none)
+    if root != some field then none else
+    (d.kids f.id).findSome? fun r =>
+      if r.type != "ReferenceSubsetting" then none else
+      r.referencedFeature >>= d.get? >>= fun t =>
+        if t.chainingFeatures.isEmpty then some (relName pkg t)
+        else (d.quantityRef pkg (d.chainOf t)).map (·.path)
+
+def readComposite (d : Doc) (pkg : Element) (e : Element) : ReadM CompositeDecl := do
+  let name := relName pkg e
+  let ctx := s!"#composite {name}"
+  let some whole := (d.refsOf pkg e "whole").head? | throw s!"{ctx}: missing 'whole'"
+  let parts := d.refsOf pkg e "parts"
+  if parts.isEmpty then throw s!"{ctx}: missing 'parts'"
+  return { name, sort := ← need (d.bindings e) "sort" ctx, whole, parts }
+
 def readOccurrence (d : Doc) (f : Element) (ctx : String) : ReadM Occurrence := do
   let b := d.bindings f
   let operands ← (d.nested f).filterMapM fun (root, op) => do
@@ -410,7 +587,7 @@ def readOccurrence (d : Doc) (f : Element) (ctx : String) : ReadM Occurrence := 
            inst := natField b "instance", arity := natField b "arity",
            powerNum := intField b "powerNum", powerDen := natField b "powerDen" }
 
-def readModule (d : Doc) (e : Element) : ReadM MetrologyModule := do
+def readModule (d : Doc) (pkg : Element) (e : Element) : ReadM MetrologyModule := do
   let name := e.name.getD e.id
   let ctx := s!"#module {name}"
   let b := d.bindings e
@@ -420,7 +597,9 @@ def readModule (d : Doc) (e : Element) : ReadM MetrologyModule := do
     let pb := d.bindings p
     return some ({ name := p.name.getD p.id, node := ← need pb "node" s!"{ctx} port",
                    kind := ← need pb "kind" s!"{ctx} port",
-                   dir := ← enumField pb "dir" portDirOf s!"{ctx} port" } : Port)
+                   dir := ← enumField pb "dir" portDirOf s!"{ctx} port",
+                   value := (d.refsOf pkg p "value").head?,
+                   bearer := (d.refsOf pkg p "bearer").head? } : Port)
   let mut aggregations : List Aggregation := []
   let mut intros : List Intro := []
   let mut occurrences : List Occurrence := []
@@ -540,15 +719,19 @@ def inheritFromGenus (m : PkcModel) (unscaled : List String) : Except String Pkc
   | [] => return { m with kinds := ks }
   | n :: _ => throw s!"#kind {n}: missing 'scale', and no genus states one"
 
-/-- Read the model package: the one top-level package outside the DSL library (or the one
-named), and every keyworded usage it owns. -/
-def readModel (d : Doc) (packageName : Option String := none) : ReadM PkcModel := do
-  let pkgs := d.elements.toList.filter fun e => e.type == "Package" && !e.isLibrary && e.name != some "PKC"
-    && (packageName.isNone || e.name == packageName)
-  let some pkg := pkgs.head? | throw "no model package found in the element list"
-  let mut m : PkcModel := { packageName := pkg.name.getD pkg.id }
-  let mut unscaled : List String := []
-  for e in d.kids pkg.id do
+/-- Does the reader take the element's content by reference from the usages it reads —
+a definition, whose features a port's `value`, a formula or a link names — so that it has
+nothing to place of its own? -/
+def Element.isReferenceOnly (e : Element) : Bool :=
+  e.type.endsWith "Definition"
+
+/-- Read a namespace of the model — the package, a nested package, or a part — into the
+model: every keyworded usage, and the bearer layer of the unkeyworded ones. -/
+partial def readNamespace (d : Doc) (pkg : Element) (owner : Element) (m : PkcModel)
+    (unscaled : List String) : ReadM (PkcModel × List String) := do
+  let mut m := m
+  let mut unscaled := unscaled
+  for e in d.kids owner.id do
     match d.keyword? e with
     | some "principle" => m := { m with principles := m.principles ++ [← readPrinciple d e] }
     | some "kind" =>
@@ -557,18 +740,40 @@ def readModel (d : Doc) (packageName : Option String := none) : ReadM PkcModel :
       unless r.scaleWritten do unscaled := unscaled ++ [r.kind.name]
     | some "dedicated" => m := { m with dedicated := m.dedicated ++ [← readDedicated d e] }
     | some "unit" => m := { m with units := m.units ++ [← readUnit d e] }
-    | some "module" => m := { m with modules := m.modules ++ [← readModule d e] }
+    | some "module" => m := { m with modules := m.modules ++ [← readModule d pkg e] }
     | some "relation" => m := { m with relations := m.relations ++ [← readRelation d e] }
     | some "req" => m := { m with requirements := m.requirements ++ [← readRequirement d e] }
     | some "tape" => m := { m with tapes := m.tapes ++ [← readTape d e] }
     | some "match" => m := { m with tapeMatches := m.tapeMatches ++ [← readMatch d e] }
+    | some "composite" => m := { m with composites := m.composites ++ [← readComposite d pkg e] }
     | some kw =>
       match edgeKindOf kw with
       | some k => m := { m with edges := m.edges ++ [← readEdge d e k] }
       | none => warn s!"unknown keyword '#{kw}' on {e.name.getD e.id}"
     | none =>
-      unless e.isStructural do
+      if e.isStructural || e.isReferenceOnly then continue
+      if e.type == "Package" then
+        (m, unscaled) ← readNamespace d pkg e m unscaled
+      else if e.isPart then
+        m := { m with parts := m.parts ++ [{ name := relName pkg e, individual := e.isIndividual }] }
+        (m, unscaled) ← readNamespace d pkg e m unscaled
+      else if let some kind := linkKindOf e.type then
+        match d.linksOf pkg e kind with
+        | none => warn s!"{e.type} {relName pkg e}: its ends are not two features; no bearer travels by it"
+        | some ls => m := { m with links := m.links ++ ls }
+      else if let some f := d.formula? pkg e then
+        m := { m with formulas := m.formulas ++ [f] }
+      else if owner.id == pkg.id && !e.type.endsWith "Usage" then
         warn s!"unkeyworded element {e.name.getD e.id} ({e.type}) ignored"
+  return (m, unscaled)
+
+/-- Read the model package: the one top-level package outside the DSL library (or the one
+named), every keyworded usage it owns, and its bearer layer. -/
+def readModel (d : Doc) (packageName : Option String := none) : ReadM PkcModel := do
+  let pkgs := d.elements.toList.filter fun e => e.type == "Package" && !e.isLibrary && e.name != some "PKC"
+    && ((e.owner >>= d.get?).map (·.type != "Package")).getD true && (packageName.isNone || e.name == packageName)
+  let some pkg := pkgs.head? | throw "no model package found in the element list"
+  let (m, unscaled) ← readNamespace d pkg pkg { packageName := pkg.name.getD pkg.id } []
   match inheritFromGenus m unscaled with
   | .ok m' => return m'
   | .error e => throw e

@@ -39,6 +39,7 @@ public import PropertyKindCalculus.PartWhole
 public import PropertyKindCalculus.Decimal
 public import PropertyKindCalculus.IndividualQuantity
 public import PropertyKindCalculus.Composite
+public import PropertyKindCalculus.SameSystem
 public import PropertyKindCalculus.QuantityFunction
 public import PropertyKindCalculus.Measurand
 public import PropertyKindCalculus.Complex

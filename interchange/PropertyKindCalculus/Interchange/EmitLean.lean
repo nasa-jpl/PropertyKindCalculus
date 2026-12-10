@@ -18,6 +18,7 @@ refuses, which is how a SysML model receives the calculus's verdicts.
 module
 
 public import PropertyKindCalculus.Interchange.Model
+public import PropertyKindCalculus.Interchange.Bearers
 
 @[expose] public section Blanket
 
@@ -245,6 +246,48 @@ def tapeMatches (m : PkcModel) : List String :=
           else s!"example : ({ident x.name}).accepts {ident x.moduleName}_graph {ident x.tape} = true := by decide"
       | none => s!"-- module `{ident x.moduleName}` is not in this model: no acceptance verdict for this match."), ""]
 
+def bearerCtor : SameSystem.Bearer → String
+  | .individual n => s!".individual {str n}"
+  | .usage n => s!".usage {str n}"
+  | .unknown w => s!".unknown {str w}"
+
+def pairList (ps : List (String × String)) : String :=
+  "[" ++ String.intercalate ", " (ps.map fun (a, b) => s!"({str a}, {str b})") ++ "]"
+
+def verdictCtor : SameSystem.Verdict → String
+  | .sameBearer b => s!".sameBearer {str b}"
+  | .sameSystem s sort => s!".sameSystem {str s} {str sort}"
+  | .aggregation => ".aggregation"
+  | .different ops => s!".different {pairList ops}"
+  | .cannotAdjudicate why => s!".cannotAdjudicate {pairList why}"
+
+/-- The bearer layer: the declared systems, the features with their owners and stated
+bearers, the links, and for each formula the same-system verdict as a theorem — the kernel
+recomputes `SameSystem.check` and refuses the module if the verdict written is not the one
+the rule gives. A rejection and a "cannot adjudicate" are theorems too: the module records
+them, and `Bearers.report` is how they are reported. Nothing is written for a model with no
+formula. -/
+def bearers (m : PkcModel) : List String :=
+  if m.formulas.isEmpty then [] else
+  let systems := (Bearers.systems m).map fun s =>
+    s!"⟨{str s.name}, ⟨{str s.sort.id}⟩, {str s.whole}, {strList s.parts}⟩"
+  let sites := (Bearers.sites m).map fun s =>
+    s!"⟨{str s.path}, {bearerCtor s.owner}, {s.crossing}, " ++
+      (match s.stated with | some b => s!"some ({bearerCtor b})" | none => "none") ++ "⟩"
+  ["/-! ## Bearers: whose quantity each operand is, and the same-system verdict on each formula -/", "",
+   "/-- The systems the model declares: a whole and its listed parts under a sort. -/",
+   s!"def bearerSystems : List SameSystem.SystemDecl := [{String.intercalate ",\n  " systems}]", "",
+   "/-- The features the formulas and links reach: path, owner, crossing, stated bearer. -/",
+   s!"def bearerSites : List SameSystem.Site := [{String.intercalate ",\n  " sites}]", "",
+   "/-- The features a flow, a binding or a connection relates. -/",
+   s!"def bearerLinks : List (String × String) := {pairList (Bearers.links m)}", ""] ++
+  (Bearers.verdicts m).flatMap fun (f, v) =>
+    let g := Bearers.formula m f
+    ["/-- " ++ commentText (Bearers.reportLine f v) ++ " -/",
+     s!"theorem {ident f.name}_bearers :",
+     s!"    SameSystem.check bearerSystems bearerSites bearerLinks ⟨{str g.name}, {g.extensiveSum}, {strList g.operands}⟩",
+     s!"      = {verdictCtor v} := by decide", ""]
+
 /-- The whole module. `moduleName` is the Lean module the text is written as. -/
 def emit (m : PkcModel) (moduleName : String := s!"Generated.{ident m.packageName}") : String :=
   let header := [
@@ -265,7 +308,7 @@ def emit (m : PkcModel) (moduleName : String := s!"Generated.{ident m.packageNam
     "open PropertyKindCalculus",
     ""]
   let body := principles m ++ kinds m ++ specialization m ++ algebra m ++ dedicated m ++ units m
-    ++ modules m ++ relations m ++ requirements m ++ tapes m ++ tapeMatches m
+    ++ modules m ++ relations m ++ requirements m ++ tapes m ++ tapeMatches m ++ bearers m
   let footer := [s!"end {ident m.packageName}", "", "end Blanket", ""]
   String.intercalate "\n" (header ++ body ++ footer)
 

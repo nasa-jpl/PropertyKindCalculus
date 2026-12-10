@@ -1,0 +1,146 @@
+module
+
+public import PropertyKindCalculus
+public import PropertyKindCalculus.Paradigm.TapeGraph
+
+/-! # `PropertyKindCalculus.Tests.Interchange.ObservatoryBearers` — generated from the SysML v2 PKC model `ObservatoryBearers`
+
+Written by `PropertyKindCalculus.Interchange.EmitLean`; the kernel's acceptance of this module is
+the calculus's verdict on the model. Do not edit — re-import the model instead. -/
+
+@[expose] public section Blanket
+
+namespace ObservatoryBearers
+
+open PropertyKindCalculus
+
+-- source: PropertyKindCalculus.Iso80000.Part4.mass
+/-- dimension: mass^1 -/
+def mass : KindOfProperty :=
+  { id := "mass", scale := .ratio, examPrinciple := none }
+
+def detectorGain : KindOfProperty :=
+  { id := "detector gain", scale := .ratio, examPrinciple := none }
+
+def rawSignal : KindOfProperty :=
+  { id := "raw signal", scale := .ratio, examPrinciple := none }
+
+def collectedCharge : KindOfProperty :=
+  { id := "collected charge", scale := .ratio, examPrinciple := none }
+
+def observing : Provenance.Contract String String where
+  name := "observing"
+  members := []
+  ports := [⟨"Signal.counts", "rawSignal", .input⟩, ⟨"Signal.gain", "detectorGain", .input⟩, ⟨"Signal.result", "collectedCharge", .output⟩, ⟨"MassMargin.limit", "mass", .input⟩, ⟨"MassMargin.total", "mass", .input⟩, ⟨"MassMargin.result", "mass", .output⟩, ⟨"Subsystem.mass", "mass", .input⟩]
+  exits := ["Signal.result", "MassMargin.result"]
+  deciders := []
+  aggregations := [("Subsystem.mass", .extensive), ("Signal.gain", .intensive)]
+  suppliers := []
+  role := .model
+
+-- `observing` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.
+
+def labelling : Provenance.Contract String String where
+  name := "labelling"
+  members := []
+  ports := [⟨"labelled.counts", "rawSignal", .input⟩]
+  exits := []
+  deciders := []
+  aggregations := []
+  suppliers := []
+  role := .model
+
+-- `labelling` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.
+
+/-! ## Bearers: whose quantity each operand is, and the same-system verdict on each formula -/
+
+/-- The systems the model declares: a whole and its listed parts under a sort. -/
+def bearerSystems : List SameSystem.SystemDecl := [⟨"northSystem", ⟨"observatory"⟩, "observatory", ["telescope"]⟩,
+  ⟨"southSystem", ⟨"observatory"⟩, "southObservatory", ["southTelescope"]⟩,
+  ⟨"Crossing::southChain", ⟨"detector chain"⟩, "Crossing::detector", ["Crossing::processor"]⟩]
+
+/-- The features the formulas and links reach: path, owner, crossing, stated bearer. -/
+def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .individual "southObservatory", false, none⟩,
+  ⟨"southObservatory.detectorGain", .individual "southObservatory", false, none⟩,
+  ⟨"observatory.detectorGain", .individual "observatory", false, none⟩,
+  ⟨"southObservatory.massLimit", .individual "southObservatory", false, none⟩,
+  ⟨"southTelescope.primaryMirror.mass", .individual "southTelescope", false, none⟩,
+  ⟨"southTelescope.instrumentCluster.mass", .individual "southTelescope", false, none⟩,
+  ⟨"southTelescope.mountControl.mass", .individual "southTelescope", false, none⟩,
+  ⟨"telescope.primaryMirror.mass", .individual "telescope", false, none⟩,
+  ⟨"telescope.instrumentCluster.mass", .individual "telescope", false, none⟩,
+  ⟨"telescope.mountControl.mass", .individual "telescope", false, none⟩,
+  ⟨"plainSouth.rawCounts", .usage "plainSouth", false, none⟩,
+  ⟨"plainNorth.detectorGain", .usage "plainNorth", false, none⟩,
+  ⟨"plainSouth.detectorGain", .usage "plainSouth", false, none⟩,
+  ⟨"Crossing::processor.feed.counts", .individual "Crossing::processor", true, none⟩,
+  ⟨"Crossing::processor.gain", .individual "Crossing::processor", false, none⟩,
+  ⟨"Crossing::northProcessor.feed.counts", .individual "Crossing::northProcessor", true, none⟩,
+  ⟨"Crossing::northProcessor.gain", .individual "Crossing::northProcessor", false, none⟩,
+  ⟨"Crossing::northProcessor.spare.counts", .individual "Crossing::northProcessor", true, none⟩,
+  ⟨"Crossing::northProcessor.labelled.counts", .individual "Crossing::northProcessor", true, some (.individual "Crossing::detector")⟩,
+  ⟨"Crossing::detector.gain", .individual "Crossing::detector", false, none⟩,
+  ⟨"Crossing::detector.readout.counts", .individual "Crossing::detector", true, none⟩,
+  ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩]
+
+/-- The features a flow, a binding or a connection relates. -/
+def bearerLinks : List (String × String) := [("Crossing::detector.readout.counts", "Crossing::detector.measured"), ("Crossing::detector.readout.counts", "Crossing::processor.feed.counts"), ("Crossing::detector.readout.counts", "Crossing::northProcessor.feed.counts")]
+
+/-- Cases::southCharge = Signal(southObservatory.rawCounts, southObservatory.detectorGain): accepted: same bearer southObservatory -/
+theorem Cases__southCharge_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Cases::southCharge", false, ["southObservatory.rawCounts", "southObservatory.detectorGain"]⟩
+      = .sameBearer "southObservatory" := by decide
+
+/-- Cases::mixedCharge = Signal(southObservatory.rawCounts, observatory.detectorGain): rejected: different bearers: southObservatory.rawCounts is of southObservatory; observatory.detectorGain is of observatory -/
+theorem Cases__mixedCharge_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Cases::mixedCharge", false, ["southObservatory.rawCounts", "observatory.detectorGain"]⟩
+      = .different [("southObservatory.rawCounts", "southObservatory"), ("observatory.detectorGain", "observatory")] := by decide
+
+/-- Cases::southMargin = MassMargin(southObservatory.massLimit, southTelescope.primaryMirror.mass + southTelescope.instrumentCluster.mass + southTelescope.mountControl.mass): accepted: same system southSystem (sort "observatory") -/
+theorem Cases__southMargin_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Cases::southMargin", false, ["southObservatory.massLimit", "southTelescope.primaryMirror.mass", "southTelescope.instrumentCluster.mass", "southTelescope.mountControl.mass"]⟩
+      = .sameSystem "southSystem" "observatory" := by decide
+
+/-- Cases::mixedMargin = MassMargin(southObservatory.massLimit, telescope.primaryMirror.mass + telescope.instrumentCluster.mass + telescope.mountControl.mass): rejected: different bearers: southObservatory.massLimit is of southObservatory; telescope.primaryMirror.mass is of telescope; telescope.instrumentCluster.mass is of telescope; telescope.mountControl.mass is of telescope -/
+theorem Cases__mixedMargin_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Cases::mixedMargin", false, ["southObservatory.massLimit", "telescope.primaryMirror.mass", "telescope.instrumentCluster.mass", "telescope.mountControl.mass"]⟩
+      = .different [("southObservatory.massLimit", "southObservatory"), ("telescope.primaryMirror.mass", "telescope"), ("telescope.instrumentCluster.mass", "telescope"), ("telescope.mountControl.mass", "telescope")] := by decide
+
+/-- Cases::bothMass = telescope.primaryMirror.mass + telescope.instrumentCluster.mass + telescope.mountControl.mass + southTelescope.primaryMirror.mass + southTelescope.instrumentCluster.mass + southTelescope.mountControl.mass: accepted: aggregation of an extensive kind -/
+theorem Cases__bothMass_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Cases::bothMass", true, ["telescope.primaryMirror.mass", "telescope.instrumentCluster.mass", "telescope.mountControl.mass", "southTelescope.primaryMirror.mass", "southTelescope.instrumentCluster.mass", "southTelescope.mountControl.mass"]⟩
+      = .aggregation := by decide
+
+/-- Cases::plainMixedCharge = Signal(plainSouth.rawCounts, plainNorth.detectorGain): cannot adjudicate: plainSouth is not an individual; plainNorth is not an individual -/
+theorem Cases__plainMixedCharge_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Cases::plainMixedCharge", false, ["plainSouth.rawCounts", "plainNorth.detectorGain"]⟩
+      = .cannotAdjudicate [("plainSouth", "is not an individual"), ("plainNorth", "is not an individual")] := by decide
+
+/-- Cases::plainCharge = Signal(plainSouth.rawCounts, plainSouth.detectorGain): accepted: same bearer plainSouth -/
+theorem Cases__plainCharge_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Cases::plainCharge", false, ["plainSouth.rawCounts", "plainSouth.detectorGain"]⟩
+      = .sameBearer "plainSouth" := by decide
+
+/-- Crossing::flowed = Signal(Crossing::processor.feed.counts, Crossing::processor.gain): accepted: same system Crossing::southChain (sort "detector chain") -/
+theorem Crossing__flowed_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Crossing::flowed", false, ["Crossing::processor.feed.counts", "Crossing::processor.gain"]⟩
+      = .sameSystem "Crossing::southChain" "detector chain" := by decide
+
+/-- Crossing::connected = Signal(Crossing::northProcessor.feed.counts, Crossing::northProcessor.gain): rejected: different bearers: Crossing::northProcessor.feed.counts is of Crossing::detector; Crossing::northProcessor.gain is of Crossing::northProcessor -/
+theorem Crossing__connected_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Crossing::connected", false, ["Crossing::northProcessor.feed.counts", "Crossing::northProcessor.gain"]⟩
+      = .different [("Crossing::northProcessor.feed.counts", "Crossing::detector"), ("Crossing::northProcessor.gain", "Crossing::northProcessor")] := by decide
+
+/-- Crossing::dangling = Signal(Crossing::northProcessor.spare.counts, Crossing::northProcessor.gain): cannot adjudicate: Crossing::northProcessor.spare.counts crosses an interface, and no bearer is stated for it or propagated to it -/
+theorem Crossing__dangling_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Crossing::dangling", false, ["Crossing::northProcessor.spare.counts", "Crossing::northProcessor.gain"]⟩
+      = .cannotAdjudicate [("Crossing::northProcessor.spare.counts", "crosses an interface, and no bearer is stated for it or propagated to it")] := by decide
+
+/-- Crossing::stated = Signal(Crossing::northProcessor.labelled.counts, Crossing::detector.gain): accepted: same bearer Crossing::detector -/
+theorem Crossing__stated_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Crossing::stated", false, ["Crossing::northProcessor.labelled.counts", "Crossing::detector.gain"]⟩
+      = .sameBearer "Crossing::detector" := by decide
+
+end ObservatoryBearers
+
+end Blanket

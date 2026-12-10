@@ -23,6 +23,7 @@ public import PropertyKindCalculus.Interchange
 public import PropertyKindCalculus.Iso80000.Part3
 public import Tutorial.HarmonicOscillatorRequirements
 public import PropertyKindCalculus.Tests.Interchange.ApiJson
+public import PropertyKindCalculus.Tests.Interchange.Bearers
 meta import PropertyKindCalculus.Interchange
 meta import PropertyKindCalculus.Iso80000.Part3
 meta import Tutorial.HarmonicOscillatorRequirements

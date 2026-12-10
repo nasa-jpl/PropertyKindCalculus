@@ -205,12 +205,16 @@ def ReqScope.parse : Option String → Except String ReqScope
     else if let some os := after "objects " then pure (.objects (ReqScope.splitObjects os))
     else throw s!"unknown scope '{s}' (expected `sort S`, `objects A, B` or `decided D`)"
 
-/-- A kind-typed port: the node, the kind the signature states, and its role. -/
+/-- A kind-typed port: the node, the kind the signature states, and its role. `value` is the
+model feature whose values the port types, by reference (a qualified name, or a feature
+path); `bearer` the part the model states that quantity to be a quantity of. -/
 structure Port where
   name : String
   node : String
   kind : String
   dir : PortDir
+  value : Option String := none
+  bearer : Option String := none
 deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- A node introduced at a kind by an evidence tier. -/
@@ -357,6 +361,61 @@ structure TapeMatch where
   checked : List Checked := []
 deriving Repr, BEq, Inhabited, ToJson, FromJson
 
+/-! ## The bearer layer
+
+What the same-system rule (`PropertyKindCalculus.SameSystem`) needs of a SysML model, and
+what only a SysML model has: its parts and which of them are individuals, the systems it
+declares, the features its flows, bindings and connections relate, and its formulas with the
+features they are over. None of it is harvested from Lean. -/
+
+/-- A part of the model, and whether it is declared an individual. -/
+structure PartDecl where
+  name : String
+  individual : Bool := false
+deriving Repr, BEq, Inhabited, ToJson, FromJson
+
+/-- A system declared as one: a whole and its listed parts under a sort of system. -/
+structure CompositeDecl where
+  name : String
+  sort : String
+  whole : String
+  parts : List String := []
+deriving Repr, BEq, Inhabited, ToJson, FromJson
+
+/-- A feature of the model as a formula or a link reaches it: its path, the part it is
+reached through (the innermost individual on the path, else the first part), whether it
+crosses an interface (a feature of a port, or a directed one), and the feature of a
+definition it is, which is what a port's `value` names. -/
+structure QuantityRef where
+  path : String
+  part : Option String := none
+  crossing : Bool := false
+  feature : Option String := none
+deriving Repr, BEq, Inhabited, ToJson, FromJson
+
+/-- What relates two features so that a bearer travels between them. -/
+inductive LinkKind where
+  | flow | binding | connection
+deriving Repr, BEq, DecidableEq, Inhabited, ToJson, FromJson
+
+/-- Two features related by a flow, a binding or a connection. -/
+structure Link where
+  kind : LinkKind
+  source : QuantityRef
+  target : QuantityRef
+deriving Repr, BEq, Inhabited, ToJson, FromJson
+
+/-- A formula: a feature whose value is computed from other features. `function` is the
+calculation it invokes, if it is an invocation; `sum` says it is nothing but additions;
+`text` is the expression as the model writes it. -/
+structure Formula where
+  name : String
+  text : String
+  function : Option String := none
+  sum : Bool := false
+  operands : List QuantityRef := []
+deriving Repr, BEq, Inhabited, ToJson, FromJson
+
 /-! ## The model -/
 
 /-- A PKC model in its neutral interchange form. `packageName` names the SysML package the
@@ -374,6 +433,10 @@ structure PkcModel where
   requirements : List Requirement := []
   tapes : List Tape := []
   tapeMatches : List TapeMatch := []
+  parts : List PartDecl := []
+  composites : List CompositeDecl := []
+  links : List Link := []
+  formulas : List Formula := []
 deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- The model's JSON text. -/
@@ -393,7 +456,7 @@ def PkcModel.names (m : PkcModel) : List String :=
   m.principles.map (·.name) ++ m.kinds.map (·.name) ++ m.edges.map (·.name)
     ++ m.dedicated.map (·.name) ++ m.units.map (·.name) ++ m.modules.map (·.name)
     ++ m.relations.map (·.name) ++ m.requirements.map (·.name) ++ m.tapes.map (·.name)
-    ++ m.tapeMatches.map (·.name)
+    ++ m.tapeMatches.map (·.name) ++ m.composites.map (·.name)
 
 end PropertyKindCalculus.Interchange
 

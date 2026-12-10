@@ -204,10 +204,21 @@ package PKC {
         enum def RequirementKind { provable; empirical; }
 
         port def KindPort {
-            doc /* A kind-typed port: the node, the kind the signature states, its role. */
+            doc
+            /*
+             * A kind-typed port: the node, the kind the signature states, its role.
+             *
+             * `value` links the port to the model feature whose values it types, by reference
+             * rather than by the node name. `bearer` states which system the quantity at that
+             * feature is a quantity of; it overrides the default (the individual that owns an
+             * undirected attribute) and is how a quantity that crosses an interface is given
+             * a bearer when no flow, binding or connection propagates one.
+             */
             attribute node : String;
             ref attribute kind : KindOfProperty;
             attribute dir : PortDir;
+            ref value[0..1];
+            ref bearer[0..1];
         }
 
         attribute def Intro {
@@ -269,6 +280,23 @@ package PKC {
         part modules : Module[*];
         metadata def <module> ModuleOf :> SemanticMetadata {
             :>> baseType = modules meta SysML::Usage;
+        }
+
+        part def Composite {
+            doc
+            /*
+             * A system declared as one: a whole and its parts, under a sort of system
+             * (`PropertyKindCalculus.Composite`). Owning or referencing between parts is a
+             * carving and makes no system; this declaration does. The quantities of the whole
+             * and of the listed parts are quantities of the same system, under this sort.
+             */
+            attribute sort : String;
+            ref whole[1];
+            ref parts[1..*];
+        }
+        part composites : Composite[*];
+        metadata def <composite> CompositeOf :> SemanticMetadata {
+            :>> baseType = composites meta SysML::Usage;
         }
 
         attribute def RelationLicense {
