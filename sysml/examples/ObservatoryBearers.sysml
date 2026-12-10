@@ -156,7 +156,7 @@ package ObservatoryBearers {
 		}
 		part rack1 : Rack;
 		part rack2 : Rack;
-		// A definition that contains itself: its usage lists each branch once, not without end.
+		// A definition that contains itself: no part of it is listed that the model does not refer to.
 		part def Tree { part left : Tree; part right : Tree; }
 		part tree : Tree;
 

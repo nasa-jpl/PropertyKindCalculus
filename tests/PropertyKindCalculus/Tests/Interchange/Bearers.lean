@@ -97,9 +97,9 @@ def verdict (name : String) : Option SameSystem.Verdict :=
    ("Nested::rack2.sensor.gain", "Nested::rack2.sensor")])
 #guard verdict "Nested::own" == some (.sameBearer "Nested::rack1.sensor")
 
--- a definition that contains itself is entered once on a path
-#guard (observatory.parts.filter (·.name.startsWith "Nested::tree")).map (·.name) ==
-  ["Nested::tree", "Nested::tree.left", "Nested::tree.right"]
+-- an inherited part is listed when the model refers to it, and only then
+#guard (observatory.parts.filter (·.name.startsWith "Nested::")).map (·.name) ==
+  ["Nested::rack1", "Nested::rack2", "Nested::tree", "Nested::rack1.sensor", "Nested::rack2.sensor"]
 
 -- what the rule does not accept is exactly the rejected and the undecided
 #guard (Bearers.unaccepted observatory).map (·.name) ==

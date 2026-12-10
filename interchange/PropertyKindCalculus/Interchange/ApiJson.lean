@@ -462,21 +462,24 @@ def Doc.partName (d : Doc) (pkg : Element) (full : List Element) : Option String
     if (d.usageAncestors last ++ [last]).map (·.id) == full.map (·.id) then relName pkg last
     else d.pathOf pkg full
 
-/-- The parts a usage has by inheriting them from its definition, each under the path that
-reaches it through this usage and with the individuality its declaration gives it:
-`rack1.sensor` and `rack2.sensor` are two parts of the model, as `partName` names them. A
-definition already on the path is not entered again, so the parts listed are those of the
-usage's finite structure and a definition that contains itself does not multiply them. -/
-partial def Doc.inheritedParts (d : Doc) (pkg : Element) (full : List Element)
-    (entered : List String := []) : List PartDecl :=
+/-- The parts a usage has by inheriting them from its definition, among those the model
+refers to (`wanted`): each under the path that reaches it through this usage and with the
+individuality its declaration gives it, so that `rack1.sensor` and `rack2.sensor` are two
+parts of the model, as `partName` names them. Only a path that leads to a wanted part is
+followed, so the parts listed are as many as the model's references, however wide or deep
+the structure the usage inherits, and whether or not a definition contains itself. -/
+partial def Doc.inheritedParts (d : Doc) (pkg : Element) (wanted : List String) (full : List Element) :
+    List PartDecl :=
   match full.getLast? with
   | none => []
   | some last =>
-    ((last.typeIds.filter fun t => !entered.contains t).filterMap d.get?).flatMap fun t =>
+    (last.typeIds.filterMap d.get?).flatMap fun t =>
       ((d.kids t.id).filter (·.isPart)).flatMap fun k =>
         let reached := full ++ [k]
-        { name := d.pathOf pkg reached, individual := k.isIndividual } ::
-          d.inheritedParts pkg reached (t.id :: entered)
+        let name := d.pathOf pkg reached
+        let ahead := wanted.filter (·.startsWith (name ++ "."))
+        (if wanted.contains name then [{ name, individual := k.isIndividual }] else [])
+          ++ (if ahead.isEmpty then [] else d.inheritedParts pkg ahead reached)
 
 /-- A feature reached by a chain of model elements, as a `QuantityRef`. The chain is
 completed with the usages that own its first element. -/
@@ -803,8 +806,7 @@ partial def readNamespace (d : Doc) (pkg : Element) (owner : Element) (m : PkcMo
       if e.type == "Package" then
         (m, unscaled) ← readNamespace d pkg e m unscaled
       else if e.isPart then
-        m := { m with parts := m.parts ++ [{ name := relName pkg e, individual := e.isIndividual }]
-                        ++ d.inheritedParts pkg (d.usageAncestors e ++ [e]) }
+        m := { m with parts := m.parts ++ [{ name := relName pkg e, individual := e.isIndividual }] }
         (m, unscaled) ← readNamespace d pkg e m unscaled
       else if let some kind := linkKindOf e.type then
         match d.linksOf pkg e kind with
@@ -823,6 +825,15 @@ def readModel (d : Doc) (packageName : Option String := none) : ReadM PkcModel :
     && ((e.owner >>= d.get?).map (·.type != "Package")).getD true && (packageName.isNone || e.name == packageName)
   let some pkg := pkgs.head? | throw "no model package found in the element list"
   let (m, unscaled) ← readNamespace d pkg pkg { packageName := pkg.name.getD pkg.id } []
+  -- the parts the model refers to and does not declare: those a usage inherits
+  let refs := m.formulas.flatMap (·.operands) ++ m.links.flatMap fun l => [l.source, l.target]
+  let named := refs.filterMap (·.part) ++ m.modules.flatMap (·.ports.filterMap (·.bearer))
+    ++ m.composites.flatMap fun c => c.whole :: c.parts
+  let wanted := named.eraseDups.filter fun n => !m.parts.any (·.name == n)
+  let inherited := if wanted.isEmpty then [] else
+    (d.elements.toList.filter fun e => e.isPart && m.parts.any (·.name == relName pkg e)).flatMap fun e =>
+      d.inheritedParts pkg wanted (d.usageAncestors e ++ [e])
+  let m := { m with parts := m.parts ++ inherited.eraseDups }
   match inheritFromGenus m unscaled with
   | .ok m' => return m'
   | .error e => throw e
