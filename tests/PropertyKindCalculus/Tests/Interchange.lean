@@ -63,7 +63,7 @@ run_meta do
   unless m.requirements.length == 7 do throwError "expected 7 requirements"
   let some b := m.modules.find? (·.name == "complianceBoundary") | throwError "no complianceBoundary"
   unless b.ports.length == 4 do throwError "complianceBoundary should have 4 ports"
-  unless b.ports.all (fun p => m.kind? p.kind |>.isSome) do
+  unless b.ports.all (fun p => m.kind? p.kind.name |>.isSome) do
     throwError "every port kind should be a harvested kind"
   unless m.modules.any (·.role == .specification) do throwError "a specification boundary is expected"
   match PkcModel.ofJsonString m.toJsonString with

@@ -38,6 +38,64 @@ public import PropertyKindCalculus.Composite
 
 namespace PropertyKindCalculus.SameSystem
 
+/-! ## What the rule speaks of
+
+Each name the rule handles is of one sort of thing, and has its own type: a part is not
+named where a feature is reached, nor a system where a formula is. -/
+
+/-- **The name of a part of the model**, as the model names its parts (`southObservatory`;
+`rack1.sensor` for a part a usage inherits). -/
+structure PartName where
+  /-- The name, relative to the model's package. -/
+  name : String
+deriving DecidableEq, Repr, Inhabited
+
+instance : ToString PartName := ⟨(·.name)⟩
+
+/-- **A feature as the model reaches it**: the path from a part of the model to the feature
+(`southObservatory.rawCounts`, `processor.feed.counts`). -/
+structure FeaturePath where
+  /-- The path, relative to the model's package. -/
+  path : String
+deriving DecidableEq, Repr, Inhabited
+
+instance : ToString FeaturePath := ⟨(·.path)⟩
+
+/-- **The name of a declared system** (`southSystem`). -/
+structure SystemName where
+  /-- The name, relative to the model's package. -/
+  name : String
+deriving DecidableEq, Repr, Inhabited
+
+instance : ToString SystemName := ⟨(·.name)⟩
+
+/-- **The name of a formula**: the feature the formula gives a value to. -/
+structure FormulaName where
+  /-- The name, relative to the model's package. -/
+  name : String
+deriving DecidableEq, Repr, Inhabited
+
+instance : ToString FormulaName := ⟨(·.name)⟩
+
+/-- **Why a feature has no bearer.** -/
+inductive NoBearer where
+  /-- The feature is a feature of no part, and nothing brings it a bearer. -/
+  | noPart
+  /-- The feature crosses an interface, and no bearer is stated for it or propagated to it. -/
+  | unpropagated
+  /-- Different bearers reach the feature through its flows, bindings and connections. -/
+  | contradicted
+  /-- The model states the feature of different bearers. -/
+  | statedOf (bearers : List PartName)
+deriving DecidableEq, Repr, Inhabited
+
+/-- The reason, as a report words it after the feature it is about. -/
+def NoBearer.describe : NoBearer → String
+  | .noPart => "is a feature of no part"
+  | .unpropagated => "crosses an interface, and no bearer is stated for it or propagated to it"
+  | .contradicted => "is reached by different bearers through its flows, bindings and connections"
+  | .statedOf bs => s!"is stated of different bearers ({", ".intercalate (bs.map (·.name))})"
+
 /-- **Whose quantity an operand is**, as far as a model says.
 
 `individual` and `usage` both name a part; they differ in what the name settles. Two
@@ -45,29 +103,28 @@ individuals with different names are two things. Two usages with different names
 things or one, and the model has not said which. -/
 inductive Bearer where
   /-- A part declared as an individual: one thing, distinct from every other individual. -/
-  | individual (name : String)
+  | individual (part : PartName)
   /-- A part that is not an individual. Operands reached through the same usage have the
   same bearer; operands reached through two usages are not thereby of two. -/
-  | usage (name : String)
-  /-- No bearer: the reason the model gives none (a quantity that crosses an interface with
-  no bearer stated or propagated, a feature of no part). -/
-  | unknown (why : String)
+  | usage (part : PartName)
+  /-- No bearer, and why the model gives none. -/
+  | unknown (why : NoBearer)
 deriving DecidableEq, Repr, Inhabited
 
-/-- The name a bearer is known by, if it has one. -/
-def Bearer.name? : Bearer → Option String
+/-- The part a bearer is, if it is one. -/
+def Bearer.part? : Bearer → Option PartName
   | .individual n | .usage n => some n
   | .unknown _ => none
 
-/-- Is the bearer an individual? -/
-def Bearer.isIndividual : Bearer → Bool
-  | .individual _ => true
-  | _ => false
+/-- The individual a bearer is, if it is one. -/
+def Bearer.individual? : Bearer → Option PartName
+  | .individual n => some n
+  | _ => none
 
 /-- An operand of a formula: how the model reaches it, and its bearer. -/
 structure Operand where
   /-- The operand as the model writes it (`southObservatory.rawCounts`). -/
-  path : String
+  path : FeaturePath
   /-- Whose quantity it is. -/
   bearer : Bearer
 deriving DecidableEq, Repr, Inhabited
@@ -76,62 +133,109 @@ deriving DecidableEq, Repr, Inhabited
 statement of a `Composite`; owning or referencing between parts is not one. -/
 structure SystemDecl where
   /-- The name of the declaration. -/
-  name : String
+  name : SystemName
   /-- The sort of system the parts make a whole under. -/
   sort : SortOfSystem
   /-- The whole. -/
-  whole : String
+  whole : PartName
   /-- The parts, as listed: nothing is added from the model's structure. -/
-  parts : List String
+  parts : List PartName
 deriving DecidableEq, Repr
 
 /-- **Where a bearer sits in a declared system**: the whole, one of its parts, or nowhere.
 The bridge to the object layer: a `SystemDecl` is a `Composite` over the names of its
-parts. -/
-def SystemDecl.locate (s : SystemDecl) (b : String) : Option (Composite s.sort String) :=
+parts. A system holds a bearer exactly when it sits somewhere in it. -/
+def SystemDecl.locate (s : SystemDecl) (b : PartName) : Option (Composite s.sort PartName) :=
   if b = s.whole then some .whole
   else if b ∈ s.parts then some (.part b)
   else none
 
-/-- Does the system hold the bearer, as its whole or as a part? -/
-def SystemDecl.holds (s : SystemDecl) (b : String) : Bool := (s.locate b).isSome
+/-- An operand of a rejected formula, with the individual it is a quantity of. -/
+structure Borne where
+  /-- The operand as the model writes it. -/
+  path : FeaturePath
+  /-- The individual that bears it. -/
+  part : PartName
+deriving DecidableEq, Repr, Inhabited
+
+/-- **What a model does not say**, that leaves a formula undecided. -/
+inductive Gap where
+  /-- An operand has no bearer. -/
+  | noBearer (path : FeaturePath) (why : NoBearer)
+  /-- A bearer is not an individual: the model does not say it is another thing than the
+  other bearers. -/
+  | notIndividual (part : PartName)
+  /-- The formula has no operand with a bearer. -/
+  | noOperand
+deriving DecidableEq, Repr, Inhabited
+
+/-- The gap, as a report words it. -/
+def Gap.describe : Gap → String
+  | .noBearer p why => s!"{p} {why.describe}"
+  | .notIndividual n => s!"{n} is not an individual"
+  | .noOperand => "the formula has no operand with a bearer"
 
 /-- **The verdict on a formula.** Three outcomes; the accepted one says on what ground. -/
 inductive Verdict where
   /-- Accepted: every operand has this one bearer. -/
-  | sameBearer (bearer : String)
+  | sameBearer (bearer : PartName)
   /-- Accepted: the bearers differ, and one declared system holds them all. -/
-  | sameSystem (system : String) (sort : String)
+  | sameSystem (system : SystemName) (sort : SortOfSystem)
   /-- Accepted: a sum of operands of an extensive kind, which is a total over any carving. -/
   | aggregation
   /-- Rejected: individuals that no declared system holds together, each operand with its
   bearer. -/
-  | different (operands : List (String × String))
-  /-- Not decided: what the model does not say, as the subject (an operand, a bearer) and
-  what is missing about it. -/
-  | cannotAdjudicate (why : List (String × String))
+  | different (operands : List Borne)
+  /-- Not decided: what the model does not say. -/
+  | cannotAdjudicate (why : List Gap)
 deriving DecidableEq, Repr, Inhabited
 
-/-- Is the formula accepted? Only a positive ground accepts; `cannotAdjudicate` does not. -/
-def Verdict.accepted : Verdict → Bool
-  | .sameBearer _ | .sameSystem _ _ | .aggregation => true
-  | .different _ | .cannotAdjudicate _ => false
+/-- **The three outcomes of the rule.** -/
+inductive Outcome where
+  /-- The operands are of one bearer or one system, or the formula is an extensive sum. -/
+  | accepted
+  /-- The operands are of different systems. -/
+  | rejected
+  /-- The model does not say. -/
+  | undecided
+deriving DecidableEq, Repr, Inhabited
 
-/-- The distinct names among the operands' bearers, in order of first appearance. -/
-def bearerNames (ops : List Operand) : List String :=
-  (ops.filterMap (·.bearer.name?)).eraseDups
+/-- The outcome of a verdict. Only a positive ground accepts; `cannotAdjudicate` does not. -/
+def Verdict.outcome : Verdict → Outcome
+  | .sameBearer _ | .sameSystem _ _ | .aggregation => .accepted
+  | .different _ => .rejected
+  | .cannotAdjudicate _ => .undecided
+
+/-- **Is a formula a sum of operands of one extensive kind?** -/
+inductive Summation where
+  /-- Nothing but additions, over operands of one kind a module classes extensive. -/
+  | ofExtensiveKind
+  /-- Anything else. -/
+  | other
+deriving DecidableEq, Repr, Inhabited
+
+/-- The distinct parts among the operands' bearers, in order of first appearance. -/
+def bearerParts (ops : List Operand) : List PartName :=
+  (ops.filterMap (·.bearer.part?)).eraseDups
 
 /-- What the model fails to say about operands whose bearer is unknown. -/
-def unknowns (ops : List Operand) : List (String × String) :=
+def unknowns (ops : List Operand) : List Gap :=
   ops.filterMap fun o => match o.bearer with
-    | .unknown why => some (o.path, why)
+    | .unknown why => some (.noBearer o.path why)
     | _ => none
 
 /-- What the model fails to say about operands whose bearer is not an individual. -/
-def notIndividuals (ops : List Operand) : List (String × String) :=
+def notIndividuals (ops : List Operand) : List Gap :=
   (ops.filterMap fun o => match o.bearer with
-    | .usage n => some (n, "is not an individual")
+    | .usage n => some (.notIndividual n)
     | _ => none).eraseDups
+
+/-- The operands with the individuals that bear them, if every bearer is an individual. -/
+def borne : List Operand → Option (List Borne)
+  | [] => some []
+  | o :: os => match o.bearer.individual?, borne os with
+    | some n, some rest => some (⟨o.path, n⟩ :: rest)
+    | _, _ => none
 
 /-- **The same-system rule.** In order:
 
@@ -142,20 +246,23 @@ def notIndividuals (ops : List Operand) : List (String × String) :=
 5. several individuals that no system holds are different;
 6. otherwise some bearer is not an individual, and the model has not said whether it is the
    same thing as the others. -/
-def adjudicate (systems : List SystemDecl) (extensiveSum : Bool) (ops : List Operand) : Verdict :=
-  if extensiveSum then .aggregation
-  else match unknowns ops with
+def adjudicate (systems : List SystemDecl) (sum : Summation) (ops : List Operand) : Verdict :=
+  match sum with
+  | .ofExtensiveKind => .aggregation
+  | .other =>
+    match unknowns ops with
     | w :: ws => .cannotAdjudicate (w :: ws)
     | [] =>
-      match bearerNames ops with
-      | [] => .cannotAdjudicate [("the formula", "has no operand with a bearer")]
+      match bearerParts ops with
+      | [] => .cannotAdjudicate [.noOperand]
       | [b] => .sameBearer b
       | bs =>
-        match systems.find? fun s => bs.all s.holds with
-        | some s => .sameSystem s.name s.sort.id
+        match systems.find? fun s => bs.all fun b => (s.locate b).isSome with
+        | some s => .sameSystem s.name s.sort
         | none =>
-          if ops.all (·.bearer.isIndividual) then .different (ops.map fun o => (o.path, (o.bearer.name?).getD ""))
-          else .cannotAdjudicate (notIndividuals ops)
+          match borne ops with
+          | some named => .different named
+          | none => .cannotAdjudicate (notIndividuals ops)
 
 /-! ## Whose quantity a feature is
 
@@ -166,15 +273,23 @@ leaves, and the part it is reached through is its carrier, not thereby its beare
 is the one the model states for it, or the one a flow, binding or connection brings from a
 feature whose bearer is settled; failing both it has none. -/
 
+/-- **Does a feature cross an interface?** -/
+inductive Crossing where
+  /-- The feature stays with the part it is reached through. -/
+  | stays
+  /-- The feature crosses an interface: the part it is reached through only carries it. -/
+  | crosses
+deriving DecidableEq, Repr, Inhabited
+
 /-- **A feature of the model as the rule sees it**: its path, the part it is reached
 through, whether it crosses an interface, and the bearer the model states for it, if any. -/
 structure Site where
   /-- The feature as the model reaches it (`processor.feed.counts`). -/
-  path : String
+  path : FeaturePath
   /-- The part the feature is reached through. -/
   owner : Bearer
-  /-- Does the feature cross an interface? Then `owner` only carries it. -/
-  crossing : Bool
+  /-- Whether the feature crosses an interface. Then `owner` only carries it. -/
+  crossing : Crossing
   /-- The bearer the model states for the feature, overriding every default. -/
   stated : Option Bearer := none
 deriving DecidableEq, Repr, Inhabited
@@ -185,19 +300,30 @@ no part: a binding may still bring it one). -/
 def Site.settled (s : Site) : Option Bearer :=
   match s.stated with
   | some b => some b
-  | none => if s.crossing || s.owner.name?.isNone then none else some s.owner
+  | none =>
+    match s.crossing, s.owner with
+    | .crosses, _ | .stays, .unknown _ => none
+    | .stays, owner => some owner
+
+/-- **Two features a flow, a binding or a connection relates.** -/
+structure Link where
+  /-- The source end. -/
+  source : FeaturePath
+  /-- The target end. -/
+  target : FeaturePath
+deriving DecidableEq, Repr, Inhabited
 
 /-- The features one link away: a flow, a binding and a connection all relate two features,
 and a bearer travels either way along them to the end that has none. -/
-def neighbors (links : List (String × String)) (p : String) : List String :=
-  links.filterMap fun (a, b) => if a = p then some b else if b = p then some a else none
+def neighbors (links : List Link) (p : FeaturePath) : List FeaturePath :=
+  links.filterMap fun l => if l.source = p then some l.target else if l.target = p then some l.source else none
 
 /-- **The bearers that reach a feature**: breadth first from the feature, going on through
 the features that only carry and stopping at the first distance where a bearer is settled.
 The nearest bearers are the answer: one found farther off, along a longer branch, is hidden
 by them and is not weighed against them. -/
-def reach (sites : List Site) (links : List (String × String)) :
-    Nat → List String → List String → List Bearer
+def reach (sites : List Site) (links : List Link) :
+    Nat → List FeaturePath → List FeaturePath → List Bearer
   | 0, _, _ => []
   | _ + 1, [], _ => []
   | fuel + 1, frontier, visited =>
@@ -211,51 +337,50 @@ def reach (sites : List Site) (links : List (String × String)) :
 /-- **The bearer of a feature**: its own if it has one, else the nearest one propagated to it.
 Two different bearers arriving from the same distance are no bearer: the model contradicts itself, and the rule does
 not pick. -/
-def bearerOf (sites : List Site) (links : List (String × String)) (path : String) : Bearer :=
+def bearerOf (sites : List Site) (links : List Link) (path : FeaturePath) : Bearer :=
   match (reach sites links (links.length + 1) [path] []).eraseDups with
   | [] =>
     -- a feature of no part that nothing reaches keeps why it has no owner
     match sites.find? (·.path = path) with
-    | some ⟨_, .unknown why, false, none⟩ => .unknown why
-    | _ => .unknown "crosses an interface, and no bearer is stated for it or propagated to it"
+    | some ⟨_, .unknown why, .stays, none⟩ => .unknown why
+    | _ => .unknown .unpropagated
   | [b] => b
-  | _ => .unknown "is reached by different bearers through its flows, bindings and connections"
+  | _ => .unknown .contradicted
 
 /-- A formula of the model: its name, whether it is a sum of operands of an extensive kind,
 and the paths of its operands. -/
 structure Formula where
   /-- The name of the feature the formula gives a value to. -/
-  name : String
-  /-- Is the formula a sum whose operands are all of an extensive kind? -/
-  extensiveSum : Bool
+  name : FormulaName
+  /-- Whether the formula is a sum whose operands are all of one extensive kind. -/
+  sum : Summation
   /-- Its operands, as the model reaches them. -/
-  operands : List String
+  operands : List FeaturePath
 deriving DecidableEq, Repr, Inhabited
 
 /-- **The verdict on a formula of a model**: each operand's bearer found by `bearerOf`, and
 the operands adjudicated together. -/
-def check (systems : List SystemDecl) (sites : List Site) (links : List (String × String))
-    (f : Formula) : Verdict :=
-  adjudicate systems f.extensiveSum (f.operands.map fun p => ⟨p, bearerOf sites links p⟩)
+def check (systems : List SystemDecl) (sites : List Site) (links : List Link) (f : Formula) : Verdict :=
+  adjudicate systems f.sum (f.operands.map fun p => ⟨p, bearerOf sites links p⟩)
 
 /-- The outcome, as a report names it: one of three words. -/
-def Verdict.label : Verdict → String
-  | .sameBearer _ | .sameSystem _ _ | .aggregation => "accepted"
-  | .different _ => "rejected"
-  | .cannotAdjudicate _ => "cannot adjudicate"
+def Outcome.label : Outcome → String
+  | .accepted => "accepted"
+  | .rejected => "rejected"
+  | .undecided => "cannot adjudicate"
 
 /-- The ground of the verdict: the bearer or system that accepts, the operands that differ,
 or what the model does not say. -/
 def Verdict.ground : Verdict → String
   | .sameBearer b => s!"same bearer {b}"
-  | .sameSystem s sort => s!"same system {s} (sort \"{sort}\")"
+  | .sameSystem s sort => s!"same system {s} (sort \"{sort.id}\")"
   | .aggregation => "aggregation of an extensive kind"
   | .different ops =>
-    "different bearers: " ++ "; ".intercalate (ops.map fun (p, b) => s!"{p} is of {b}")
-  | .cannotAdjudicate why => "; ".intercalate (why.map fun (subject, missing) => s!"{subject} {missing}")
+    "different bearers: " ++ "; ".intercalate (ops.map fun o => s!"{o.path} is of {o.part}")
+  | .cannotAdjudicate why => "; ".intercalate (why.map (·.describe))
 
 /-- The verdict in one line, as a report prints it. -/
-def Verdict.render (v : Verdict) : String := v.label ++ ": " ++ v.ground
+def Verdict.render (v : Verdict) : String := v.outcome.label ++ ": " ++ v.ground
 
 /-! ## Laws -/
 
@@ -264,35 +389,45 @@ theorem SystemDecl.locate_whole (s : SystemDecl) : s.locate s.whole = some .whol
   simp [SystemDecl.locate]
 
 /-- A listed part that is not the whole sits in the `Composite` as that part. -/
-theorem SystemDecl.locate_part (s : SystemDecl) {b : String} (hb : b ∈ s.parts) (hw : b ≠ s.whole) :
+theorem SystemDecl.locate_part (s : SystemDecl) {b : PartName} (hb : b ∈ s.parts) (hw : b ≠ s.whole) :
     s.locate b = some (.part b) := by
   simp [SystemDecl.locate, hb, hw]
 
 /-- A system holds exactly its whole and its listed parts: nothing reaches it by structure. -/
-theorem SystemDecl.holds_iff (s : SystemDecl) (b : String) :
-    s.holds b = true ↔ b = s.whole ∨ b ∈ s.parts := by
-  unfold SystemDecl.holds SystemDecl.locate
+theorem SystemDecl.locate_isSome_iff (s : SystemDecl) (b : PartName) :
+    (s.locate b).isSome = true ↔ b = s.whole ∨ b ∈ s.parts := by
+  unfold SystemDecl.locate
   by_cases hw : b = s.whole
   · simp [hw]
   · by_cases hp : b ∈ s.parts <;> simp [hw, hp]
 
 /-- **An extensive sum needs no system**: it is accepted over any operands. -/
 theorem adjudicate_extensive (systems : List SystemDecl) (ops : List Operand) :
-    adjudicate systems true ops = .aggregation := rfl
+    adjudicate systems .ofExtensiveKind ops = .aggregation := rfl
 
 /-- **Never silently accepted**: a formula with an operand whose bearer is unknown is not
 accepted unless it is an extensive sum, whatever systems are declared. -/
 theorem not_accepted_of_unknown (systems : List SystemDecl) (ops : List Operand)
-    (h : unknowns ops ≠ []) : (adjudicate systems false ops).accepted = false := by
+    (h : unknowns ops ≠ []) : (adjudicate systems .other ops).outcome = .undecided := by
   unfold adjudicate
   cases hu : unknowns ops with
   | nil => exact absurd hu h
   | cons w ws => rfl
 
+/-- The operands `borne` names are the operands it is given, in order. -/
+theorem borne_paths : ∀ (ops : List Operand) (named : List Borne),
+    borne ops = some named → named.map (·.path) = ops.map (·.path)
+  | [], named, h => by cases h; rfl
+  | o :: os, named, h => by
+    unfold borne at h
+    split at h
+    · next n rest _ hr => cases h; simp [borne_paths os rest hr]
+    · cases h
+
 /-- A rejection names every operand of the formula, each with its bearer. -/
 theorem different_names_operands (systems : List SystemDecl) (ops : List Operand)
-    (named : List (String × String)) (h : adjudicate systems false ops = .different named) :
-    named.map (·.1) = ops.map (·.path) := by
+    (named : List Borne) (h : adjudicate systems .other ops = .different named) :
+    named.map (·.path) = ops.map (·.path) := by
   unfold adjudicate at h
   split at h
   · cases h
@@ -304,89 +439,95 @@ theorem different_names_operands (systems : List SystemDecl) (ops : List Operand
       · split at h
         · cases h
         · split at h
-          · cases h; simp [List.map_map, Function.comp_def]
+          · next hb => cases h; exact borne_paths ops _ hb
           · cases h
 
 /-- Without a declared system, two individuals are never accepted as one. -/
-theorem two_individuals_different (a b pa pb : String) (h : a ≠ b) :
-    adjudicate [] false [⟨pa, .individual a⟩, ⟨pb, .individual b⟩] = .different [(pa, a), (pb, b)] := by
+theorem two_individuals_different (a b : PartName) (pa pb : FeaturePath) (h : a ≠ b) :
+    adjudicate [] .other [⟨pa, .individual a⟩, ⟨pb, .individual b⟩] = .different [⟨pa, a⟩, ⟨pb, b⟩] := by
   have hba : (b == a) = false := by simpa using fun e => h e.symm
-  simp [adjudicate, unknowns, bearerNames, Bearer.name?, Bearer.isIndividual, List.eraseDups,
+  simp [adjudicate, unknowns, bearerParts, Bearer.part?, Bearer.individual?, borne, List.eraseDups,
     List.eraseDupsBy, List.eraseDupsBy.loop, hba]
 
 /-- Nothing reaches from no feature. -/
-theorem reach_nil (sites : List Site) (links : List (String × String)) (fuel : Nat)
-    (visited : List String) : reach sites links fuel [] visited = [] := by
+theorem reach_nil (sites : List Site) (links : List Link) (fuel : Nat)
+    (visited : List FeaturePath) : reach sites links fuel [] visited = [] := by
   cases fuel <;> simp [reach]
 
 /-- **The nearest bearer hides a farther one**: a carrier one link from a settled feature has
 that feature's bearer, whatever a longer branch would bring. -/
 theorem bearerOf_nearest :
     bearerOf
-      [⟨"c", .usage "p", true, none⟩, ⟨"d", .usage "p", true, none⟩,
-       ⟨"near", .individual "a", false, none⟩, ⟨"far", .individual "b", false, none⟩]
-      [("near", "c"), ("c", "d"), ("d", "far")] "c" = .individual "a" := by decide
+      [⟨⟨"c"⟩, .usage ⟨"p"⟩, .crosses, none⟩, ⟨⟨"d"⟩, .usage ⟨"p"⟩, .crosses, none⟩,
+       ⟨⟨"near"⟩, .individual ⟨"a"⟩, .stays, none⟩, ⟨⟨"far"⟩, .individual ⟨"b"⟩, .stays, none⟩]
+      [⟨⟨"near"⟩, ⟨"c"⟩⟩, ⟨⟨"c"⟩, ⟨"d"⟩⟩, ⟨⟨"d"⟩, ⟨"far"⟩⟩] ⟨"c"⟩ = .individual ⟨"a"⟩ := by decide
 
 /-- **The search reaches as far as the links go**: a bearer as many links away as the model
 has links is found, the search's first step being the feature itself. -/
 theorem bearerOf_farthest :
     bearerOf
-      [⟨"c", .usage "p", true, none⟩, ⟨"d", .usage "p", true, none⟩, ⟨"far", .individual "b", false, none⟩]
-      [("c", "d"), ("d", "far")] "c" = .individual "b" := by decide
+      [⟨⟨"c"⟩, .usage ⟨"p"⟩, .crosses, none⟩, ⟨⟨"d"⟩, .usage ⟨"p"⟩, .crosses, none⟩,
+       ⟨⟨"far"⟩, .individual ⟨"b"⟩, .stays, none⟩]
+      [⟨⟨"c"⟩, ⟨"d"⟩⟩, ⟨⟨"d"⟩, ⟨"far"⟩⟩] ⟨"c"⟩ = .individual ⟨"b"⟩ := by decide
 
 /-- **A cycle of links ends the search**: carriers linked in a ring, with no bearer among
 them, have none, and the bearer one of them is linked to is still found. -/
 theorem bearerOf_cycle :
-    bearerOf [⟨"c", .usage "p", true, none⟩, ⟨"d", .usage "p", true, none⟩, ⟨"e", .usage "p", true, none⟩]
-        [("c", "d"), ("d", "e"), ("e", "c")] "c"
-      = .unknown "crosses an interface, and no bearer is stated for it or propagated to it"
+    bearerOf
+        [⟨⟨"c"⟩, .usage ⟨"p"⟩, .crosses, none⟩, ⟨⟨"d"⟩, .usage ⟨"p"⟩, .crosses, none⟩,
+         ⟨⟨"e"⟩, .usage ⟨"p"⟩, .crosses, none⟩]
+        [⟨⟨"c"⟩, ⟨"d"⟩⟩, ⟨⟨"d"⟩, ⟨"e"⟩⟩, ⟨⟨"e"⟩, ⟨"c"⟩⟩] ⟨"c"⟩
+      = .unknown .unpropagated
     ∧ bearerOf
-        [⟨"c", .usage "p", true, none⟩, ⟨"d", .usage "p", true, none⟩, ⟨"e", .usage "p", true, none⟩,
-         ⟨"far", .individual "b", false, none⟩]
-        [("c", "d"), ("d", "e"), ("e", "c"), ("e", "far")] "c" = .individual "b" := by decide
+        [⟨⟨"c"⟩, .usage ⟨"p"⟩, .crosses, none⟩, ⟨⟨"d"⟩, .usage ⟨"p"⟩, .crosses, none⟩,
+         ⟨⟨"e"⟩, .usage ⟨"p"⟩, .crosses, none⟩, ⟨⟨"far"⟩, .individual ⟨"b"⟩, .stays, none⟩]
+        [⟨⟨"c"⟩, ⟨"d"⟩⟩, ⟨⟨"d"⟩, ⟨"e"⟩⟩, ⟨⟨"e"⟩, ⟨"c"⟩⟩, ⟨⟨"e"⟩, ⟨"far"⟩⟩] ⟨"c"⟩ = .individual ⟨"b"⟩ := by
+  decide
 
 /-- **A stated bearer wins**, whatever the feature's owner and whether or not it crosses. -/
-theorem bearerOf_stated (sites : List Site) (links : List (String × String)) (s : Site) (b : Bearer)
+theorem bearerOf_stated (sites : List Site) (links : List Link) (s : Site) (b : Bearer)
     (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = some b) :
     bearerOf sites links s.path = b := by
   simp [bearerOf, reach, reach_nil, hs, Site.settled, hb, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
 /-- **The default**: a feature of a part that does not cross an interface, with no stated
 bearer, is its owner's. -/
-theorem bearerOf_owned (sites : List Site) (links : List (String × String)) (s : Site)
-    (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = none) (hc : s.crossing = false)
-    (ho : s.owner.name?.isSome) :
+theorem bearerOf_owned (sites : List Site) (links : List Link) (s : Site)
+    (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = none) (hc : s.crossing = .stays)
+    (ho : s.owner.part?.isSome) :
     bearerOf sites links s.path = s.owner := by
-  have : s.owner.name?.isNone = false := by cases h : s.owner.name? <;> simp_all
-  simp [bearerOf, reach, reach_nil, hs, Site.settled, hb, hc, this, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
+  have hset : s.settled = some s.owner := by
+    unfold Site.settled
+    rw [hb, hc]
+    cases h : s.owner <;> simp_all [Bearer.part?]
+  simp [bearerOf, reach, reach_nil, hs, hset, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
 /-- **A feature of no part takes the bearer a binding brings it**: it has no owner to be its
 bearer, so the feature it is bound to supplies one. -/
 theorem bearerOf_unowned_bound :
     bearerOf
-      [⟨"loose", .unknown "is a feature of no part", false, none⟩, ⟨"d.gain", .individual "d", false, none⟩]
-      [("loose", "d.gain")] "loose" = .individual "d" := by decide
+      [⟨⟨"loose"⟩, .unknown .noPart, .stays, none⟩, ⟨⟨"d.gain"⟩, .individual ⟨"d"⟩, .stays, none⟩]
+      [⟨⟨"loose"⟩, ⟨"d.gain"⟩⟩] ⟨"loose"⟩ = .individual ⟨"d"⟩ := by decide
 
 /-- **A feature of no part that nothing reaches** keeps the reason it has no bearer. -/
 theorem bearerOf_unowned_unlinked :
-    bearerOf [⟨"loose", .unknown "is a feature of no part", false, none⟩] [] "loose"
-      = .unknown "is a feature of no part" := by decide
+    bearerOf [⟨⟨"loose"⟩, .unknown .noPart, .stays, none⟩] [] ⟨"loose"⟩ = .unknown .noPart := by decide
 
 /-- **A crossing feature is not its carrier's**: with no stated bearer and no link, it has
 no bearer, whoever owns the port. -/
 theorem bearerOf_crossing_unlinked (sites : List Site) (s : Site)
-    (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = none) (hc : s.crossing = true) :
-    (bearerOf sites [] s.path).name? = none := by
-  simp [bearerOf, reach, reach_nil, hs, Site.settled, hb, hc, neighbors, List.eraseDups, List.eraseDupsBy,
-    List.eraseDupsBy.loop]
+    (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = none) (hc : s.crossing = .crosses) :
+    (bearerOf sites [] s.path).part? = none := by
+  have hset : s.settled = none := by unfold Site.settled; rw [hb, hc]
+  simp [bearerOf, reach, reach_nil, hs, hset, neighbors, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
   split <;> rfl
 
 /-- A report says "accepted" exactly when the verdict accepts. -/
-theorem label_accepted (v : Verdict) : v.label = "accepted" ↔ v.accepted = true := by
-  cases v <;> simp [Verdict.label, Verdict.accepted]
+theorem label_accepted (v : Verdict) : v.outcome.label = "accepted" ↔ v.outcome = .accepted := by
+  cases v <;> simp [Verdict.outcome, Outcome.label]
 
 /-- A report line begins with the outcome. -/
-theorem render_eq (v : Verdict) : v.render = v.label ++ ": " ++ v.ground := rfl
+theorem render_eq (v : Verdict) : v.render = v.outcome.label ++ ": " ++ v.ground := rfl
 
 end PropertyKindCalculus.SameSystem
 

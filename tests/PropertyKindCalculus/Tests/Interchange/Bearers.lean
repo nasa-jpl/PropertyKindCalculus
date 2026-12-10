@@ -44,23 +44,23 @@ def observatory : PkcModel :=
 #guard observatory.packageName == "ObservatoryBearers"
 
 -- the report is the recorded one, and the kernel-checked module is the one the emitter writes
-#guard "\n".intercalate (Bearers.report observatory) ++ "\n" == expectedReport
+#guard "\n".intercalate ((Bearers.report observatory).map (·.render)) ++ "\n" == expectedReport
 #guard EmitLean.emit observatory "PropertyKindCalculus.Tests.Interchange.ObservatoryBearers" == generatedModule
 
 /-- The verdict on a formula of the observatory model, by name. -/
 def verdict (name : String) : Option SameSystem.Verdict :=
-  (Bearers.verdicts observatory).findSome? fun (f, v) => if f.name == name then some v else none
+  (Bearers.report observatory).findSome? fun a => if a.formula.name == ⟨name⟩ then some a.verdict else none
 
 -- 1. counts and gain of one observatory: the same bearer
-#guard verdict "Cases::southCharge" == some (.sameBearer "southObservatory")
+#guard verdict "Cases::southCharge" == some (.sameBearer ⟨"southObservatory"⟩)
 -- 2. counts of one, gain of the other: rejected, naming both bearers and both operands
 #guard verdict "Cases::mixedCharge" == some (.different
-  [("southObservatory.rawCounts", "southObservatory"), ("observatory.detectorGain", "observatory")])
+  [⟨⟨"southObservatory.rawCounts"⟩, ⟨"southObservatory"⟩⟩, ⟨⟨"observatory.detectorGain"⟩, ⟨"observatory"⟩⟩])
 -- 3. a limit of an observatory against the masses of its telescope: two individuals of one
 --    declared system
-#guard verdict "Cases::southMargin" == some (.sameSystem "southSystem" "observatory")
+#guard verdict "Cases::southMargin" == some (.sameSystem ⟨"southSystem"⟩ ⟨"observatory"⟩)
 -- 4. the same against the other telescope: no system holds them
-#guard (verdict "Cases::mixedMargin").map (·.label) == some "rejected"
+#guard (verdict "Cases::mixedMargin").map (·.outcome) == some .rejected
 #guard (verdict "Cases::mixedMargin").map (fun v => v.ground.startsWith
   "different bearers: southObservatory.massLimit is of southObservatory; telescope.primaryMirror.mass is of telescope")
   == some true
@@ -68,68 +68,72 @@ def verdict (name : String) : Option SameSystem.Verdict :=
 #guard verdict "Cases::bothMass" == some .aggregation
 -- 6. the mixed formula over parts that are not individuals: not decided, and not accepted
 #guard verdict "Cases::plainMixedCharge" == some (.cannotAdjudicate
-  [("plainSouth", "is not an individual"), ("plainNorth", "is not an individual")])
-#guard (verdict "Cases::plainMixedCharge").map (·.accepted) == some false
+  [.notIndividual ⟨"plainSouth"⟩, .notIndividual ⟨"plainNorth"⟩])
+#guard (verdict "Cases::plainMixedCharge").map (·.outcome) == some .undecided
 -- operands reached through one usage have one bearer, individuals or not
-#guard verdict "Cases::plainCharge" == some (.sameBearer "plainSouth")
+#guard verdict "Cases::plainCharge" == some (.sameBearer ⟨"plainSouth"⟩)
 
 -- A quantity that crosses an interface is not its receiver's: the flow and the binding bring
 -- the detector as bearer, which one system holds with the processor…
-#guard verdict "Crossing::flowed" == some (.sameSystem "Crossing::southChain" "detector chain")
+#guard verdict "Crossing::flowed" == some (.sameSystem ⟨"Crossing::southChain"⟩ ⟨"detector chain"⟩)
 -- …and the interface brings it to a processor no system holds with it
 #guard verdict "Crossing::connected" == some (.different
-  [("Crossing::northProcessor.feed.counts", "Crossing::detector"),
-   ("Crossing::northProcessor.gain", "Crossing::northProcessor")])
+  [⟨⟨"Crossing::northProcessor.feed.counts"⟩, ⟨"Crossing::detector"⟩⟩,
+   ⟨⟨"Crossing::northProcessor.gain"⟩, ⟨"Crossing::northProcessor"⟩⟩])
 -- the payload of a flow into a plain attribute is the detector's too
 #guard verdict "Crossing::receivedCharge" == some (.different
-  [("Crossing::northProcessor.received", "Crossing::detector"),
-   ("Crossing::northProcessor.gain", "Crossing::northProcessor")])
+  [⟨⟨"Crossing::northProcessor.received"⟩, ⟨"Crossing::detector"⟩⟩,
+   ⟨⟨"Crossing::northProcessor.gain"⟩, ⟨"Crossing::northProcessor"⟩⟩])
 -- with nothing stated and nothing propagated there is no bearer
-#guard (verdict "Crossing::dangling").map (·.label) == some "cannot adjudicate"
+#guard (verdict "Crossing::dangling").map (·.outcome) == some .undecided
 -- the bearer a port states overrides the part the feature is reached through
-#guard verdict "Crossing::stated" == some (.sameBearer "Crossing::detector")
+#guard verdict "Crossing::stated" == some (.sameBearer ⟨"Crossing::detector"⟩)
 
 -- a port on a feature its definition declares classes that feature in every usage
 #guard verdict "Nested::weights" == some .aggregation
 -- two usages' inherited individuals are two individuals, not the one declaration they share
 #guard verdict "Nested::crossed" == some (.different
-  [("Nested::rack1.sensor.reading", "Nested::rack1.sensor"),
-   ("Nested::rack2.sensor.gain", "Nested::rack2.sensor")])
-#guard verdict "Nested::own" == some (.sameBearer "Nested::rack1.sensor")
+  [⟨⟨"Nested::rack1.sensor.reading"⟩, ⟨"Nested::rack1.sensor"⟩⟩,
+   ⟨⟨"Nested::rack2.sensor.gain"⟩, ⟨"Nested::rack2.sensor"⟩⟩])
+#guard verdict "Nested::own" == some (.sameBearer ⟨"Nested::rack1.sensor"⟩)
 
 -- an inherited part is listed when the model refers to it, and only then
-#guard (observatory.parts.filter (·.name.startsWith "Nested::")).map (·.name) ==
+#guard (observatory.parts.filter (·.name.name.startsWith "Nested::")).map (·.name.name) ==
   ["Nested::rack1", "Nested::rack2", "Nested::tree", "Nested::rack1.sensor", "Nested::rack2.sensor",
    "Nested::tree.left.left.leaf", "Nested::tree.right.leaf"]
 -- a formula reaches as deep into a definition that contains itself as its paths go
 #guard verdict "Nested::deep" == some (.different
-  [("Nested::tree.left.left.leaf.reading", "Nested::tree.left.left.leaf"),
-   ("Nested::tree.right.leaf.gain", "Nested::tree.right.leaf")])
+  [⟨⟨"Nested::tree.left.left.leaf.reading"⟩, ⟨"Nested::tree.left.left.leaf"⟩⟩,
+   ⟨⟨"Nested::tree.right.leaf.gain"⟩, ⟨"Nested::tree.right.leaf"⟩⟩])
 
 -- what the rule does not accept is exactly the rejected and the undecided
-#guard (Bearers.unaccepted observatory).map (·.name) ==
+#guard (Bearers.unaccepted observatory).map (·.name.name) ==
   ["Cases::mixedCharge", "Cases::mixedMargin", "Cases::plainMixedCharge", "Crossing::connected",
    "Crossing::receivedCharge", "Crossing::dangling", "Nested::crossed",
-   "Nested::deep", "Edge::relayed"]
+   "Nested::deep", "Edge::relayed", "Edge::withPlain"]
 -- a port definition directs across what the definition it specializes does
 #guard verdict "Edge::relayed" == some (.different
-  [("Edge::sink.feed.counts", "Edge::source"), ("Edge::sink.gain", "Edge::sink")])
+  [⟨⟨"Edge::sink.feed.counts"⟩, ⟨"Edge::source"⟩⟩, ⟨⟨"Edge::sink.gain"⟩, ⟨"Edge::sink"⟩⟩])
 -- a feature of no part has the bearer of the feature it is bound to
-#guard verdict "Edge::bound" == some (.sameBearer "Edge::source")
--- a port that types a redefinition in a definition types the feature it redefines
+#guard verdict "Edge::bound" == some (.sameBearer ⟨"Edge::source"⟩)
+-- a port that types a redefinition in a definition types it in every usage of the definition
 #guard verdict "Edge::volumes" == some .aggregation
+-- and not the feature it redefines: a part of the base definition is outside the sum's kind
+#guard (verdict "Edge::withPlain").map (·.outcome) == some .undecided
+
+#guard verdict "Edge::crated" == some .aggregation
 
 -- Without the declared system, case 3 is a rejection: owning or referencing makes no system.
 #guard SameSystem.check [] (Bearers.sites observatory) (Bearers.links observatory)
-    ⟨"southMargin", false, ["southObservatory.massLimit", "southTelescope.mountControl.mass"]⟩
-  == .different [("southObservatory.massLimit", "southObservatory"), ("southTelescope.mountControl.mass", "southTelescope")]
+    ⟨⟨"southMargin"⟩, .other, [⟨"southObservatory.massLimit"⟩, ⟨"southTelescope.mountControl.mass"⟩]⟩
+  == .different [⟨⟨"southObservatory.massLimit"⟩, ⟨"southObservatory"⟩⟩, ⟨⟨"southTelescope.mountControl.mass"⟩, ⟨"southTelescope"⟩⟩]
 -- The same parts under another sort are another system, and the verdict names the sort.
-#guard SameSystem.adjudicate [⟨"survey", ⟨"survey"⟩, "observatory", ["southObservatory"]⟩] false
-    [⟨"a", .individual "observatory"⟩, ⟨"b", .individual "southObservatory"⟩]
-  == .sameSystem "survey" "survey"
+#guard SameSystem.adjudicate [⟨⟨"survey"⟩, ⟨"survey"⟩, ⟨"observatory"⟩, [⟨"southObservatory"⟩]⟩] .other
+    [⟨⟨"a"⟩, .individual ⟨"observatory"⟩⟩, ⟨⟨"b"⟩, .individual ⟨"southObservatory"⟩⟩]
+  == .sameSystem ⟨"survey"⟩ ⟨"survey"⟩
 -- A sum is exempt only when it is of an extensive kind.
-#guard SameSystem.adjudicate [] false [⟨"a", .individual "x"⟩, ⟨"b", .individual "y"⟩]
-  == .different [("a", "x"), ("b", "y")]
+#guard SameSystem.adjudicate [] .other [⟨⟨"a"⟩, .individual ⟨"x"⟩⟩, ⟨⟨"b"⟩, .individual ⟨"y"⟩⟩]
+  == .different [⟨⟨"a"⟩, ⟨"x"⟩⟩, ⟨⟨"b"⟩, ⟨"y"⟩⟩]
 
 -- The model reads back from its JSON unchanged, and the DSL emission states the composites
 -- and says what of the bearer layer it leaves to the model's own SysML.
@@ -212,37 +216,57 @@ def warnings : Array String := match readModel with | .ok (_, w) => w | .error e
 
 #guard warnings == #[]
 -- the parts, and which is an individual; the module and the composite are not parts
-#guard got.parts == [{ name := "a", individual := true }, { name := "b" }]
+#guard got.parts == [{ name := ⟨"a"⟩, individual := .individual }, { name := ⟨"b"⟩ }]
 -- the formula, its operands by model reference
-#guard got.formulas == [{ name := "f", text := "a.x * b.y", operands :=
-  [{ path := "a.x", part := some "a", feature := some "a::x" }, { path := "b.y", part := some "b", feature := some "b::y" }] }]
+#guard got.formulas == [{ name := ⟨"f"⟩, text := ⟨"a.x * b.y"⟩, operands :=
+  [{ path := ⟨"a.x"⟩, part := some ⟨"a"⟩, feature := some ⟨"a::x"⟩ },
+   { path := ⟨"b.y"⟩, part := some ⟨"b"⟩, feature := some ⟨"b::y"⟩ }] }]
 -- the binding: the end through the port crosses, the other does not
 #guard got.links == [⟨.binding,
-  { path := "a.p.c", part := some "a", crossing := true, feature := some "PD::c" },
-  { path := "b.y", part := some "b", feature := some "b::y" }⟩]
+  { path := ⟨"a.p.c"⟩, part := some ⟨"a"⟩, crossing := .crosses, feature := some ⟨"PD::c"⟩ },
+  { path := ⟨"b.y"⟩, part := some ⟨"b"⟩, feature := some ⟨"b::y"⟩ }⟩]
 -- the port's value and bearer are references, not node names
-#guard got.modules.map (·.ports.map fun p => (p.node, p.value, p.bearer)) == [[("a.x", some "a.x", some "b")]]
-#guard got.composites == [{ name := "s", sort := "pair", whole := "a", parts := ["b"] }]
+#guard got.modules.map (·.ports.map fun p => (p.node, p.value, p.bearer)) == [[(⟨"a.x"⟩, some ⟨"a.x"⟩, some ⟨"b"⟩)]]
+#guard got.composites == [{ name := ⟨"s"⟩, sort := ⟨"pair"⟩, whole := ⟨"a"⟩, parts := [⟨"b"⟩] }]
 -- `a.x` is `b`'s by the port's statement, so the formula is over one bearer
-#guard Bearers.report got == ["f = a.x * b.y: accepted: same bearer b"]
+#guard (Bearers.report got).map (·.render) == ["f = a.x * b.y: accepted: same bearer b"]
 -- and without that statement, the declared system holds the two
-#guard (Bearers.verdicts { got with modules := [] }).map (·.2) == [.sameSystem "s" "pair"]
+#guard (Bearers.report { got with modules := [] }).map (·.verdict) == [.sameSystem ⟨"s"⟩ ⟨"pair"⟩]
 -- two ports stating different bearers for one feature state none
-#guard (Bearers.verdicts { got with modules := got.modules ++ (got.modules.map fun b =>
-    { b with ports := b.ports.map fun p => { p with bearer := some "a" } }) }).map (·.2.label)
-  == ["cannot adjudicate"]
+#guard (Bearers.report { got with modules := got.modules ++ (got.modules.map fun b =>
+    { b with ports := b.ports.map fun p => { p with bearer := some ⟨"a"⟩ } }) }).map (·.verdict)
+  == [.cannotAdjudicate [.noBearer ⟨"a.x"⟩ (.statedOf [⟨"b"⟩, ⟨"a"⟩])]]
 -- a sum is an aggregation over one extensive kind, not over two
 def twoKinds : PkcModel :=
   { packageName := "M"
     modules := [
       { name := "m", title := "m"
-        ports := [{ name := "p", node := "n", kind := "mass", dir := .input, value := some "x" },
-                  { name := "q", node := "o", kind := "charge", dir := .input, value := some "y" }]
+        ports := [{ name := ⟨"p"⟩, node := ⟨"n"⟩, kind := ⟨"mass"⟩, dir := .input, value := some ⟨"x"⟩ },
+                  { name := ⟨"q"⟩, node := ⟨"o"⟩, kind := ⟨"charge"⟩, dir := .input, value := some ⟨"y"⟩ }]
         aggregations := [{ node := "n", cls := .extensive }, { node := "o", cls := .extensive }] }] }
-#guard Bearers.extensive twoKinds [{ path := "x" }, { path := "x" }]
-#guard !Bearers.extensive twoKinds [{ path := "x" }, { path := "y" }]
+#guard Bearers.extensive twoKinds [{ path := ⟨"x"⟩ }, { path := ⟨"x"⟩ }] == .ofOneExtensiveKind
+#guard Bearers.extensive twoKinds [{ path := ⟨"x"⟩ }, { path := ⟨"y"⟩ }] == .notOfOne
 -- with neither, `b` is not an individual and the model does not say
-#guard (Bearers.verdicts { got with modules := [], composites := [] }).map (·.2.label) == ["cannot adjudicate"]
+#guard (Bearers.report { got with modules := [], composites := [] }).map (·.verdict)
+  == [.cannotAdjudicate [.notIndividual ⟨"b"⟩]]
+
+-- a model written before a `QuantityRef` listed its redefinitions still reads
+#guard ((fromJson? (Json.mkObj [("path", "a.b"), ("crossing", false)]) : Except String QuantityRef).toOption
+  == some { path := ⟨"a.b"⟩ })
+-- as does one written when crossing, individuality and the shape of a formula were flags
+#guard ((fromJson? (Json.mkObj [("path", "a.b"), ("crossing", true)]) : Except String QuantityRef).toOption
+  == some { path := ⟨"a.b"⟩, crossing := .crosses })
+#guard ((fromJson? (Json.mkObj [("name", "a"), ("individual", true)]) : Except String PartDecl).toOption
+  == some { name := ⟨"a"⟩, individual := .individual })
+#guard ((fromJson? (Json.mkObj [("name", "f"), ("text", "a + b"), ("sum", true),
+    ("operands", Json.arr #[])]) : Except String Formula).toOption
+  == some { name := ⟨"f"⟩, text := ⟨"a + b"⟩, shape := .sum })
+-- and every name is written as its text
+#guard (toJson ({ name := ⟨"a"⟩, individual := .individual } : PartDecl)).compress
+  == "{\"individual\":\"individual\",\"name\":\"a\"}"
+-- a list of redefinitions that is not one of names is an error, not an empty list
+#guard ((fromJson? (Json.mkObj [("path", "a.b"), ("crossing", false), ("redefinitions", toJson [1])])
+  : Except String QuantityRef).toOption.isNone)
 
 end PropertyKindCalculus.Tests.Interchange.Bearers
 

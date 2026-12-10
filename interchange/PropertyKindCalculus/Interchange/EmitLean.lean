@@ -174,7 +174,7 @@ calculus gives such a pair: the graph holds together (`wellFormed`) and it is th
 of that boundary (`agrees`), both decided by the kernel. -/
 def modules (m : PkcModel) : List String :=
   m.modules.flatMap fun b =>
-    let ports := b.ports.map fun p => s!"⟨{str p.node}, {str p.kind}, {dirCtor p.dir}⟩"
+    let ports := b.ports.map fun p => s!"⟨{str p.node.name}, {str p.kind.name}, {dirCtor p.dir}⟩"
     let intros := b.intros.map fun i => s!"⟨{str i.node}, {str i.kind}, {tierCtor i}⟩"
     let occs := b.occurrences.map fun o =>
       s!"\{ family := {familyCtor o}, operands := [{String.intercalate ", " (o.operands.map fun x => s!"({str x.node}, {str x.kind})")}], " ++
@@ -246,20 +246,42 @@ def tapeMatches (m : PkcModel) : List String :=
           else s!"example : ({ident x.name}).accepts {ident x.moduleName}_graph {ident x.tape} = true := by decide"
       | none => s!"-- module `{ident x.moduleName}` is not in this model: no acceptance verdict for this match."), ""]
 
-def bearerCtor : SameSystem.Bearer → String
-  | .individual n => s!".individual {str n}"
-  | .usage n => s!".usage {str n}"
-  | .unknown w => s!".unknown {str w}"
+def partCtor (n : SameSystem.PartName) : String := s!"⟨{str n.name}⟩"
 
-def pairList (ps : List (String × String)) : String :=
-  "[" ++ String.intercalate ", " (ps.map fun (a, b) => s!"({str a}, {str b})") ++ "]"
+def pathCtor (p : SameSystem.FeaturePath) : String := s!"⟨{str p.path}⟩"
+
+def ctorList (xs : List String) : String := "[" ++ String.intercalate ", " xs ++ "]"
+
+def noBearerCtor : SameSystem.NoBearer → String
+  | .noPart => ".noPart"
+  | .unpropagated => ".unpropagated"
+  | .contradicted => ".contradicted"
+  | .statedOf bs => s!".statedOf {ctorList (bs.map partCtor)}"
+
+def bearerCtor : SameSystem.Bearer → String
+  | .individual n => s!".individual {partCtor n}"
+  | .usage n => s!".usage {partCtor n}"
+  | .unknown w => s!".unknown ({noBearerCtor w})"
+
+def crossingCtor : SameSystem.Crossing → String
+  | .stays => ".stays"
+  | .crosses => ".crosses"
+
+def summationCtor : SameSystem.Summation → String
+  | .ofExtensiveKind => ".ofExtensiveKind"
+  | .other => ".other"
+
+def gapCtor : SameSystem.Gap → String
+  | .noBearer p w => s!".noBearer {pathCtor p} ({noBearerCtor w})"
+  | .notIndividual n => s!".notIndividual {partCtor n}"
+  | .noOperand => ".noOperand"
 
 def verdictCtor : SameSystem.Verdict → String
-  | .sameBearer b => s!".sameBearer {str b}"
-  | .sameSystem s sort => s!".sameSystem {str s} {str sort}"
+  | .sameBearer b => s!".sameBearer {partCtor b}"
+  | .sameSystem s sort => s!".sameSystem ⟨{str s.name}⟩ ⟨{str sort.id}⟩"
   | .aggregation => ".aggregation"
-  | .different ops => s!".different {pairList ops}"
-  | .cannotAdjudicate why => s!".cannotAdjudicate {pairList why}"
+  | .different ops => s!".different {ctorList (ops.map fun o => s!"⟨{pathCtor o.path}, {partCtor o.part}⟩")}"
+  | .cannotAdjudicate why => s!".cannotAdjudicate {ctorList (why.map gapCtor)}"
 
 /-- The bearer layer: the declared systems, the features with their owners and stated
 bearers, the links, and for each formula the same-system verdict as a theorem — the kernel
@@ -270,23 +292,24 @@ formula. -/
 def bearers (m : PkcModel) : List String :=
   if m.formulas.isEmpty then [] else
   let systems := (Bearers.systems m).map fun s =>
-    s!"⟨{str s.name}, ⟨{str s.sort.id}⟩, {str s.whole}, {strList s.parts}⟩"
+    s!"⟨⟨{str s.name.name}⟩, ⟨{str s.sort.id}⟩, {partCtor s.whole}, {ctorList (s.parts.map partCtor)}⟩"
   let sites := (Bearers.sites m).map fun s =>
-    s!"⟨{str s.path}, {bearerCtor s.owner}, {s.crossing}, " ++
+    s!"⟨{pathCtor s.path}, {bearerCtor s.owner}, {crossingCtor s.crossing}, " ++
       (match s.stated with | some b => s!"some ({bearerCtor b})" | none => "none") ++ "⟩"
+  let links := (Bearers.links m).map fun l => s!"⟨{pathCtor l.source}, {pathCtor l.target}⟩"
   ["/-! ## Bearers: whose quantity each operand is, and the same-system verdict on each formula -/", "",
    "/-- The systems the model declares: a whole and its listed parts under a sort. -/",
    s!"def bearerSystems : List SameSystem.SystemDecl := [{String.intercalate ",\n  " systems}]", "",
    "/-- The features the formulas and links reach: path, owner, crossing, stated bearer. -/",
    s!"def bearerSites : List SameSystem.Site := [{String.intercalate ",\n  " sites}]", "",
-   "/-- The features a flow, a binding or a connection relates. -/",
-   s!"def bearerLinks : List (String × String) := {pairList (Bearers.links m)}", ""] ++
-  (Bearers.verdicts m).flatMap fun (f, v) =>
-    let g := Bearers.formula m f
-    ["/-- " ++ commentText (Bearers.reportLine f v) ++ " -/",
-     s!"theorem {ident f.name}_bearers :",
-     s!"    SameSystem.check bearerSystems bearerSites bearerLinks ⟨{str g.name}, {g.extensiveSum}, {strList g.operands}⟩",
-     s!"      = {verdictCtor v} := by decide", ""]
+   "/-- The features a flow, a binding or a connection relates: source, target. -/",
+   s!"def bearerLinks : List SameSystem.Link := {ctorList links}", ""] ++
+  (Bearers.report m).flatMap fun a =>
+    let g := Bearers.formula m a.formula
+    ["/-- " ++ commentText a.render ++ " -/",
+     s!"theorem {ident g.name.name}_bearers :",
+     s!"    SameSystem.check bearerSystems bearerSites bearerLinks ⟨⟨{str g.name.name}⟩, {summationCtor g.sum}, {ctorList (g.operands.map pathCtor)}⟩",
+     s!"      = {verdictCtor a.verdict} := by decide", ""]
 
 /-- The whole module. `moduleName` is the Lean module the text is written as. -/
 def emit (m : PkcModel) (moduleName : String := s!"Generated.{ident m.packageName}") : String :=

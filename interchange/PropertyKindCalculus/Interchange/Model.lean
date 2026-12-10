@@ -27,12 +27,90 @@ travel with the model as data for the same reason.
 module
 
 public import Lean.Data.Json
+public import PropertyKindCalculus.SameSystem
 
 @[expose] public section Blanket
 
 namespace PropertyKindCalculus.Interchange
 
 open Lean (ToJson FromJson)
+open PropertyKindCalculus.SameSystem (PartName FeaturePath SystemName FormulaName Crossing)
+
+/-! ## Names
+
+A name is of one sort of thing, and its type says which. Each is written in JSON as its
+text, so the type costs the interchange form nothing. -/
+
+instance : ToJson PartName := ⟨fun n => Lean.toJson n.name⟩
+instance : FromJson PartName := ⟨fun j => PartName.mk <$> Lean.fromJson? j⟩
+instance : ToJson FeaturePath := ⟨fun n => Lean.toJson n.path⟩
+instance : FromJson FeaturePath := ⟨fun j => FeaturePath.mk <$> Lean.fromJson? j⟩
+instance : ToJson SystemName := ⟨fun n => Lean.toJson n.name⟩
+instance : FromJson SystemName := ⟨fun j => SystemName.mk <$> Lean.fromJson? j⟩
+instance : ToJson FormulaName := ⟨fun n => Lean.toJson n.name⟩
+instance : FromJson FormulaName := ⟨fun j => FormulaName.mk <$> Lean.fromJson? j⟩
+instance : ToJson SortOfSystem := ⟨fun n => Lean.toJson n.id⟩
+instance : FromJson SortOfSystem := ⟨fun j => SortOfSystem.mk <$> Lean.fromJson? j⟩
+
+/-- The name a module declares a port under. -/
+structure PortName where
+  name : String
+deriving Repr, BEq, DecidableEq, Inhabited
+
+instance : ToString PortName := ⟨(·.name)⟩
+instance : ToJson PortName := ⟨fun n => Lean.toJson n.name⟩
+instance : FromJson PortName := ⟨fun j => PortName.mk <$> Lean.fromJson? j⟩
+
+/-- The name of a node of a module's graph (`Subsystem.mass`): what a port, an introduction
+or an aggregation class is stated at. It names no feature of a SysML model. -/
+structure NodeName where
+  name : String
+deriving Repr, BEq, DecidableEq, Inhabited
+
+instance : ToString NodeName := ⟨(·.name)⟩
+instance : ToJson NodeName := ⟨fun n => Lean.toJson n.name⟩
+instance : FromJson NodeName := ⟨fun j => NodeName.mk <$> Lean.fromJson? j⟩
+
+/-- The name a model declares a kind of property under. -/
+structure KindName where
+  name : String
+deriving Repr, BEq, DecidableEq, Inhabited
+
+instance : ToString KindName := ⟨(·.name)⟩
+instance : ToJson KindName := ⟨fun n => Lean.toJson n.name⟩
+instance : FromJson KindName := ⟨fun j => KindName.mk <$> Lean.fromJson? j⟩
+
+/-- A reference to a feature of the SysML model: the qualified name of a feature a
+definition declares (`Signal::counts`), or the path to one feature of one part
+(`southObservatory.rawCounts`). What a port's `value` names. -/
+structure FeatureRef where
+  ref : String
+deriving Repr, BEq, DecidableEq, Inhabited
+
+instance : ToString FeatureRef := ⟨(·.ref)⟩
+instance : ToJson FeatureRef := ⟨fun n => Lean.toJson n.ref⟩
+instance : FromJson FeatureRef := ⟨fun j => FeatureRef.mk <$> Lean.fromJson? j⟩
+
+/-- A feature path, as a reference to the one feature it reaches. -/
+def FeatureRef.ofPath (p : FeaturePath) : FeatureRef := ⟨p.path⟩
+
+/-- The name of a calculation a formula invokes (`Signal`). -/
+structure CalculationName where
+  name : String
+deriving Repr, BEq, DecidableEq, Inhabited
+
+instance : ToString CalculationName := ⟨(·.name)⟩
+instance : ToJson CalculationName := ⟨fun n => Lean.toJson n.name⟩
+instance : FromJson CalculationName := ⟨fun j => CalculationName.mk <$> Lean.fromJson? j⟩
+
+/-- An expression as the model writes it, for a report to quote. -/
+structure ExpressionText where
+  text : String
+deriving Repr, BEq, DecidableEq, Inhabited
+
+instance : ToString ExpressionText := ⟨(·.text)⟩
+instance : ToJson ExpressionText := ⟨fun n => Lean.toJson n.text⟩
+instance : FromJson ExpressionText := ⟨fun j => ExpressionText.mk <$> Lean.fromJson? j⟩
 
 /-- A citation of a kernel-checked declaration: its name and, optionally, the statement the
 author believes it has (checked against the environment on import, never trusted). -/
@@ -209,12 +287,12 @@ def ReqScope.parse : Option String → Except String ReqScope
 model feature whose values the port types, by reference (a qualified name, or a feature
 path); `bearer` the part the model states that quantity to be a quantity of. -/
 structure Port where
-  name : String
-  node : String
-  kind : String
+  name : PortName
+  node : NodeName
+  kind : KindName
   dir : PortDir
-  value : Option String := none
-  bearer : Option String := none
+  value : Option FeatureRef := none
+  bearer : Option PartName := none
 deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- A node introduced at a kind by an evidence tier. -/
@@ -368,30 +446,84 @@ what only a SysML model has: its parts and which of them are individuals, the sy
 declares, the features its flows, bindings and connections relate, and its formulas with the
 features they are over. None of it is harvested from Lean. -/
 
+/-- **Is a part declared an individual?** -/
+inductive Individuality where
+  /-- An `individual part`: one thing, distinct from every other individual. -/
+  | individual
+  /-- A part usage that is not an individual. -/
+  | usage
+deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- Written by name. A model written when this was a flag reads `true` as `individual`. -/
+instance : ToJson Individuality := ⟨fun | .individual => "individual" | .usage => "usage"⟩
+instance : FromJson Individuality where
+  fromJson?
+    | .str "individual" | .bool true => pure .individual
+    | .str "usage" | .bool false => pure .usage
+    | j => throw s!"expected 'individual' or 'usage', got {j.compress}"
+
+instance : ToJson Crossing := ⟨fun | .crosses => "crosses" | .stays => "stays"⟩
+/-- A model written when this was a flag reads `true` as `crosses`. -/
+instance : FromJson Crossing where
+  fromJson?
+    | .str "crosses" | .bool true => pure .crosses
+    | .str "stays" | .bool false => pure .stays
+    | j => throw s!"expected 'crosses' or 'stays', got {j.compress}"
+
+/-- **The shape of a formula's expression**, as far as the rule asks. -/
+inductive ExpressionShape where
+  /-- Nothing but additions of features. -/
+  | sum
+  /-- Anything else. -/
+  | other
+deriving Repr, BEq, DecidableEq, Inhabited
+
+instance : ToJson ExpressionShape := ⟨fun | .sum => "sum" | .other => "other"⟩
+/-- A model written when this was a flag reads `true` as `sum`. -/
+instance : FromJson ExpressionShape where
+  fromJson?
+    | .str "sum" | .bool true => pure .sum
+    | .str "other" | .bool false => pure .other
+    | j => throw s!"expected 'sum' or 'other', got {j.compress}"
+
 /-- A part of the model, and whether it is declared an individual. -/
 structure PartDecl where
-  name : String
-  individual : Bool := false
+  name : PartName
+  individual : Individuality := .usage
 deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- A system declared as one: a whole and its listed parts under a sort of system. -/
 structure CompositeDecl where
-  name : String
-  sort : String
-  whole : String
-  parts : List String := []
-deriving Repr, BEq, Inhabited, ToJson, FromJson
+  name : SystemName
+  sort : SortOfSystem
+  whole : PartName
+  parts : List PartName := []
+deriving Repr, BEq, ToJson, FromJson
 
 /-- A feature of the model as a formula or a link reaches it: its path, the part it is
 reached through (the innermost individual on the path, else the first part), whether it
-crosses an interface (a feature of a port, or a directed one), and the feature of a
-definition it is, which is what a port's `value` names. -/
+crosses an interface (a feature of a port, or a directed one), the feature of a
+definition it is, which is what a port's `value` names, and the redefinitions of that
+feature in definitions it is reached by (`BigTank::volume` for a `BigTank`'s volume). -/
 structure QuantityRef where
-  path : String
-  part : Option String := none
-  crossing : Bool := false
-  feature : Option String := none
-deriving Repr, BEq, Inhabited, ToJson, FromJson
+  path : FeaturePath
+  part : Option PartName := none
+  crossing : Crossing := .stays
+  feature : Option FeatureRef := none
+  redefinitions : List FeatureRef := []
+deriving Repr, BEq, Inhabited, ToJson
+
+/-- A model written before `redefinitions` existed has none to state. -/
+instance : FromJson QuantityRef where
+  fromJson? j := do
+    let path ← j.getObjValAs? FeaturePath "path"
+    let part ← j.getObjValAs? (Option PartName) "part"
+    let crossing ← j.getObjValAs? Crossing "crossing"
+    let feature ← j.getObjValAs? (Option FeatureRef) "feature"
+    let redefinitions ← match j.getObjVal? "redefinitions" with
+      | .ok v => Lean.fromJson? v
+      | .error _ => pure ([] : List FeatureRef)
+    pure { path, part, crossing, feature, redefinitions }
 
 /-- What relates two features so that a bearer travels between them. -/
 inductive LinkKind where
@@ -406,15 +538,27 @@ structure Link where
 deriving Repr, BEq, Inhabited, ToJson, FromJson
 
 /-- A formula: a feature whose value is computed from other features. `function` is the
-calculation it invokes, if it is an invocation; `sum` says it is nothing but additions;
-`text` is the expression as the model writes it. -/
+calculation it invokes, if it is an invocation; `shape` says whether it is nothing but
+additions; `text` is the expression as the model writes it. -/
 structure Formula where
-  name : String
-  text : String
-  function : Option String := none
-  sum : Bool := false
+  name : FormulaName
+  text : ExpressionText
+  function : Option CalculationName := none
+  shape : ExpressionShape := .other
   operands : List QuantityRef := []
-deriving Repr, BEq, Inhabited, ToJson, FromJson
+deriving Repr, BEq, Inhabited, ToJson
+
+/-- A model written when the shape was the flag `sum` states it under that name. -/
+instance : FromJson Formula where
+  fromJson? j := do
+    let name ← j.getObjValAs? FormulaName "name"
+    let text ← j.getObjValAs? ExpressionText "text"
+    let function ← j.getObjValAs? (Option CalculationName) "function"
+    let shape ← match j.getObjVal? "shape" with
+      | .ok v => Lean.fromJson? v
+      | .error _ => j.getObjValAs? ExpressionShape "sum"
+    let operands ← j.getObjValAs? (List QuantityRef) "operands"
+    pure { name, text, function, shape, operands }
 
 /-! ## The model -/
 
@@ -456,7 +600,7 @@ def PkcModel.names (m : PkcModel) : List String :=
   m.principles.map (·.name) ++ m.kinds.map (·.name) ++ m.edges.map (·.name)
     ++ m.dedicated.map (·.name) ++ m.units.map (·.name) ++ m.modules.map (·.name)
     ++ m.relations.map (·.name) ++ m.requirements.map (·.name) ++ m.tapes.map (·.name)
-    ++ m.tapeMatches.map (·.name) ++ m.composites.map (·.name)
+    ++ m.tapeMatches.map (·.name) ++ m.composites.map (·.name.name)
 
 end PropertyKindCalculus.Interchange
 
