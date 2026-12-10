@@ -180,11 +180,12 @@ structure Site where
 deriving DecidableEq, Repr, Inhabited
 
 /-- **The bearer a feature has of itself**, with no propagation: the stated one; else the
-owner, unless the feature crosses an interface. -/
+owner, unless the feature crosses an interface or has no owner to be the bearer (a feature of
+no part: a binding may still bring it one). -/
 def Site.settled (s : Site) : Option Bearer :=
   match s.stated with
   | some b => some b
-  | none => if s.crossing then none else some s.owner
+  | none => if s.crossing || s.owner.name?.isNone then none else some s.owner
 
 /-- The features one link away: a flow, a binding and a connection all relate two features,
 and a bearer travels either way along them to the end that has none. -/
@@ -212,7 +213,11 @@ Two different bearers arriving from the same distance are no bearer: the model c
 not pick. -/
 def bearerOf (sites : List Site) (links : List (String × String)) (path : String) : Bearer :=
   match (reach sites links (links.length + 1) [path] []).eraseDups with
-  | [] => .unknown "crosses an interface, and no bearer is stated for it or propagated to it"
+  | [] =>
+    -- a feature of no part that nothing reaches keeps why it has no owner
+    match sites.find? (·.path = path) with
+    | some ⟨_, .unknown why, false, none⟩ => .unknown why
+    | _ => .unknown "crosses an interface, and no bearer is stated for it or propagated to it"
   | [b] => b
   | _ => .unknown "is reached by different bearers through its flows, bindings and connections"
 
@@ -328,12 +333,26 @@ theorem bearerOf_stated (sites : List Site) (links : List (String × String)) (s
     bearerOf sites links s.path = b := by
   simp [bearerOf, reach, reach_nil, hs, Site.settled, hb, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
-/-- **The default**: a feature that does not cross an interface, with no stated bearer, is
-its owner's. -/
+/-- **The default**: a feature of a part that does not cross an interface, with no stated
+bearer, is its owner's. -/
 theorem bearerOf_owned (sites : List Site) (links : List (String × String)) (s : Site)
-    (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = none) (hc : s.crossing = false) :
+    (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = none) (hc : s.crossing = false)
+    (ho : s.owner.name?.isSome) :
     bearerOf sites links s.path = s.owner := by
-  simp [bearerOf, reach, reach_nil, hs, Site.settled, hb, hc, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
+  have : s.owner.name?.isNone = false := by cases h : s.owner.name? <;> simp_all
+  simp [bearerOf, reach, reach_nil, hs, Site.settled, hb, hc, this, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
+
+/-- **A feature of no part takes the bearer a binding brings it**: it has no owner to be its
+bearer, so the feature it is bound to supplies one. -/
+theorem bearerOf_unowned_bound :
+    bearerOf
+      [⟨"loose", .unknown "is a feature of no part", false, none⟩, ⟨"d.gain", .individual "d", false, none⟩]
+      [("loose", "d.gain")] "loose" = .individual "d" := by decide
+
+/-- **A feature of no part that nothing reaches** keeps the reason it has no bearer. -/
+theorem bearerOf_unowned_unlinked :
+    bearerOf [⟨"loose", .unknown "is a feature of no part", false, none⟩] [] "loose"
+      = .unknown "is a feature of no part" := by decide
 
 /-- **A crossing feature is not its carrier's**: with no stated bearer and no link, it has
 no bearer, whoever owns the port. -/
@@ -341,7 +360,8 @@ theorem bearerOf_crossing_unlinked (sites : List Site) (s : Site)
     (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = none) (hc : s.crossing = true) :
     (bearerOf sites [] s.path).name? = none := by
   simp [bearerOf, reach, reach_nil, hs, Site.settled, hb, hc, neighbors, List.eraseDups, List.eraseDupsBy,
-    List.eraseDupsBy.loop, Bearer.name?]
+    List.eraseDupsBy.loop]
+  split <;> rfl
 
 /-- A report says "accepted" exactly when the verdict accepts. -/
 theorem label_accepted (v : Verdict) : v.label = "accepted" ↔ v.accepted = true := by
