@@ -327,6 +327,24 @@ theorem bearerOf_nearest :
        ⟨"near", .individual "a", false, none⟩, ⟨"far", .individual "b", false, none⟩]
       [("near", "c"), ("c", "d"), ("d", "far")] "c" = .individual "a" := by decide
 
+/-- **The search reaches as far as the links go**: a bearer as many links away as the model
+has links is found, the search's first step being the feature itself. -/
+theorem bearerOf_farthest :
+    bearerOf
+      [⟨"c", .usage "p", true, none⟩, ⟨"d", .usage "p", true, none⟩, ⟨"far", .individual "b", false, none⟩]
+      [("c", "d"), ("d", "far")] "c" = .individual "b" := by decide
+
+/-- **A cycle of links ends the search**: carriers linked in a ring, with no bearer among
+them, have none, and the bearer one of them is linked to is still found. -/
+theorem bearerOf_cycle :
+    bearerOf [⟨"c", .usage "p", true, none⟩, ⟨"d", .usage "p", true, none⟩, ⟨"e", .usage "p", true, none⟩]
+        [("c", "d"), ("d", "e"), ("e", "c")] "c"
+      = .unknown "crosses an interface, and no bearer is stated for it or propagated to it"
+    ∧ bearerOf
+        [⟨"c", .usage "p", true, none⟩, ⟨"d", .usage "p", true, none⟩, ⟨"e", .usage "p", true, none⟩,
+         ⟨"far", .individual "b", false, none⟩]
+        [("c", "d"), ("d", "e"), ("e", "c"), ("e", "far")] "c" = .individual "b" := by decide
+
 /-- **A stated bearer wins**, whatever the feature's owner and whether or not it crosses. -/
 theorem bearerOf_stated (sites : List Site) (links : List (String × String)) (s : Site) (b : Bearer)
     (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = some b) :
