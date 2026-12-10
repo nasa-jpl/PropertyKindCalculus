@@ -152,7 +152,7 @@ require subverso from git
   "f9c40d40521bc71f0c33bff422d085dd86d359bd"
 
 -- prov.lean backs only the `Review` library: the `provr:` vocabulary and `prov-review` (`REVIEW.md`).
--- Pinned to a `main` commit, no release tag holds `provr:` yet; it requires no other package.
+-- Pinned to a prov.lean release tag, a version line of its own (`Tools.DocPins.ownVersionLine`); it requires no other package.
 -- prov.lean is not publicly available yet: resolving this package needs read access to it
 require prov from git
   "https://github.com/Open-MBEE/prov.lean.git" @
