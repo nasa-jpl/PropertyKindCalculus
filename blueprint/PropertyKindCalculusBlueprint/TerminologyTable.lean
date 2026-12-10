@@ -49,7 +49,7 @@ def checkDecls : DocElabM Unit := do
 
 /-- The entries by canonical phrase. -/
 def sorted : List PropertyKindCalculus.Terminology.Term :=
-  (dictionary.toArray.qsort (fun a b => decide (a.key < b.key))).toList
+  (dictionary.toArray.qsort (fun a b => decide (a.key.text < b.key.text))).toList
 
 /-- The term cell: the canonical phrase, and the short form when one is sanctioned. -/
 def termCell (t : PropertyKindCalculus.Terminology.Term) : Cell :=
@@ -70,7 +70,7 @@ def avoidCell (t : PropertyKindCalculus.Terminology.Term) : Cell :=
 def buildTable : DocTable :=
   { headers := ["Term", "Meaning", "Declarations", "Retired phrasings", "Defined in"],
     rows := sorted.map fun t =>
-      [ termCell t, .md t.gloss, declsCell t, avoidCell t, .secref t.definedIn t.definedIn ] }
+      [ termCell t, .md t.gloss.text, declsCell t, avoidCell t, .secref t.definedIn.value t.definedIn.value ] }
 
 @[directive]
 def terminology_dictionary : DirectiveExpanderOf Config
