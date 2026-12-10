@@ -393,7 +393,17 @@ structure QuantityRef where
   crossing : Bool := false
   feature : Option String := none
   redefinitions : List String := []
-deriving Repr, BEq, Inhabited, ToJson, FromJson
+deriving Repr, BEq, Inhabited, ToJson
+
+/-- A model written before `redefinitions` existed has none to state. -/
+instance : FromJson QuantityRef where
+  fromJson? j := do
+    let path ← j.getObjValAs? String "path"
+    let part ← j.getObjValAs? (Option String) "part"
+    let crossing ← j.getObjValAs? Bool "crossing"
+    let feature ← j.getObjValAs? (Option String) "feature"
+    let redefinitions := (j.getObjValAs? (List String) "redefinitions").toOption.getD []
+    pure { path, part, crossing, feature, redefinitions }
 
 /-- What relates two features so that a bearer travels between them. -/
 inductive LinkKind where

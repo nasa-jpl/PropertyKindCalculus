@@ -248,6 +248,10 @@ def twoKinds : PkcModel :=
 -- with neither, `b` is not an individual and the model does not say
 #guard (Bearers.verdicts { got with modules := [], composites := [] }).map (·.2.label) == ["cannot adjudicate"]
 
+-- a model written before a `QuantityRef` listed its redefinitions still reads
+#guard ((fromJson? (Json.mkObj [("path", "a.b"), ("crossing", false)]) : Except String QuantityRef).toOption
+  == some { path := "a.b" })
+
 end PropertyKindCalculus.Tests.Interchange.Bearers
 
 end Blanket
