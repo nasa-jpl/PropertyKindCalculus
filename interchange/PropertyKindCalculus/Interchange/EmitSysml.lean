@@ -249,7 +249,7 @@ def module (p : Printer) (m : MetrologyModule) : Printer :=
       -- model reaches them (a qualified name or a feature path), so they are written as read
       let value := match pt.value with | some v => s!" ref :>> value ::> {v};" | none => ""
       let bearer := match pt.bearer with | some b => s!" ref :>> bearer ::> {b};" | none => ""
-      p.line s!"port {ident pt.name} : KindPort \{ :>> node = {str pt.node}; :>> kind = {ident pt.kind}; :>> dir = {portDirLit pt.dir};{value}{bearer} }"
+      p.line s!"port {ident pt.name.name} : KindPort \{ :>> node = {str pt.node.name}; :>> kind = {ident pt.kind.name}; :>> dir = {portDirLit pt.dir};{value}{bearer} }"
     let p := listBind p "exits" false m.exits
     let p := listBind p "deciders" false (m.deciders.map fun (n, d) => s!"{n} := {d}")
     let p := m.aggregations.foldl (init := (p, 0)) (fun (p, j) a =>
@@ -266,8 +266,8 @@ def module (p : Printer) (m : MetrologyModule) : Printer :=
 
 /-- `#composite part name : Composite { … }` -/
 def composite (p : Printer) (c : CompositeDecl) : Printer :=
-  p.block s!"#composite part {ident c.name} : Composite" fun p =>
-    let p := p.line s!":>> sort = {str c.sort}; ref :>> whole ::> {c.whole};"
+  p.block s!"#composite part {ident c.name.name} : Composite" fun p =>
+    let p := p.line s!":>> sort = {str c.sort.id}; ref :>> whole ::> {c.whole};"
     c.parts.foldl (init := (p, 0)) (fun (p, j) part =>
       (p.line s!"ref part{j} :> parts ::> {part};", j + 1)) |>.1
 
@@ -276,7 +276,7 @@ SysML, read from it and never harvested from Lean; the DSL has no statement for 
 written as comments, so that an emitted model says what it leaves out. -/
 def bearerNotes (p : Printer) (m : PkcModel) : Printer :=
   let p := m.parts.foldl (init := p) fun p x =>
-    p.line s!"// {if x.individual then "individual " else ""}part {x.name}"
+    p.line s!"// {match x.individual with | .individual => "individual " | .usage => ""}part {x.name}"
   let p := m.links.foldl (init := p) fun p l =>
     let kind := match l.kind with | .flow => "flow" | .binding => "binding" | .connection => "connection"
     p.line s!"// {kind} {l.source.path} to {l.target.path}"

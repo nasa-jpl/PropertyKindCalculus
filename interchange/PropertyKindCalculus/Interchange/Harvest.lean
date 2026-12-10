@@ -507,7 +507,7 @@ def harvestModules (consts : Array Name) : HarvestM Unit := do
     let some k ← attempt c "contract" (KindIncidence.contractValueOf c) | continue
     let ports ← k.ports.mapM fun p => do
       let node := p.node.render
-      return ({ name := node, node, kind := ← kindOfRef p.kind, dir := PortDir.ofProvenance p.dir } : Port)
+      return ({ name := ⟨node⟩, node := ⟨node⟩, kind := ⟨← kindOfRef p.kind⟩, dir := PortDir.ofProvenance p.dir } : Port)
     let (intros, occurrences) ← provenanceOf k.members
     let m : MetrologyModule :=
       { name := c.lastComponentText, title := k.name, members := k.members.map toString, ports,

@@ -39,6 +39,7 @@ public import PropertyKindCalculus.Interchange.Model
 namespace PropertyKindCalculus.Interchange.ApiJson
 
 open Lean (Json)
+open PropertyKindCalculus.SameSystem (PartName)
 open PropertyKindCalculus.Interchange
 
 /-- The properties of an API element this reader uses. Identifier references are kept as
@@ -482,7 +483,7 @@ individuality its declaration gives it, so that `rack1.sensor` and `rack2.sensor
 parts of the model, as `partName` names them. Only a path that leads to a wanted part is
 followed, so the parts listed are as many as the model's references, however wide or deep
 the structure the usage inherits, and whether or not a definition contains itself. -/
-partial def Doc.inheritedParts (d : Doc) (pkg : Element) (wanted : List String) (full : List Element) :
+partial def Doc.inheritedParts (d : Doc) (pkg : Element) (wanted : List PartName) (full : List Element) :
     List PartDecl :=
   match full.getLast? with
   | none => []
@@ -491,8 +492,9 @@ partial def Doc.inheritedParts (d : Doc) (pkg : Element) (wanted : List String) 
       ((d.kids t.id).filter (·.isPart)).flatMap fun k =>
         let reached := full ++ [k]
         let name := d.pathOf pkg reached
-        let ahead := wanted.filter (·.startsWith (name ++ "."))
-        (if wanted.contains name then [{ name, individual := k.isIndividual }] else [])
+        let ahead := wanted.filter (·.name.startsWith (name ++ "."))
+        (if wanted.contains ⟨name⟩ then
+          [{ name := ⟨name⟩, individual := if k.isIndividual then .individual else .usage }] else [])
           ++ (if ahead.isEmpty then [] else d.inheritedParts pkg ahead reached)
 
 /-- A feature reached by a chain of model elements, as a `QuantityRef`. The chain is
@@ -514,9 +516,12 @@ def Doc.quantityRef (d : Doc) (pkg : Element) (chain : List Element) : Option Qu
       let last := full.getLast?.getD root
       -- a redefinition a definition declares: a port may type it and not the feature it redefines
       let declared := (d.redefinitions last).filter d.inDefinition
-      some { path, part, feature := some (relName pkg (d.redefinitionRoot last)),
-             redefinitions := declared.map (relName pkg),
-             crossing := full.any (·.type == "PortUsage") || (!last.isPart && last.direction.isSome) }
+      some { path := ⟨path⟩, part := part.map PartName.mk,
+             feature := some ⟨relName pkg (d.redefinitionRoot last)⟩,
+             redefinitions := declared.map fun e => ⟨relName pkg e⟩,
+             crossing :=
+               if full.any (·.type == "PortUsage") || (!last.isPart && last.direction.isSome)
+               then .crosses else .stays }
 
 /-- The model elements a referenced feature stands for: its chain, or itself. -/
 def Doc.chainOf (d : Doc) (e : Element) : List Element :=
@@ -536,34 +541,35 @@ partial def Doc.exprChain? (d : Doc) (e : Element) : Option (List Element) :=
 /-- An expression as a formula sees it: its text, whether it is nothing but additions, and
 the features it references. `none` when the expression is of no shape the reader knows. -/
 partial def Doc.exprParts (d : Doc) (pkg : Element) (e : Element) :
-    Option (String × Bool × List QuantityRef) :=
+    Option (String × ExpressionShape × List QuantityRef) :=
   match d.exprChain? e with
-  | some chain => (d.quantityRef pkg chain).map fun r => (r.path, true, [r])
+  | some chain => (d.quantityRef pkg chain).map fun r => (r.path.path, .sum, [r])
   | none =>
     match e.type with
     | "InvocationExpression" => do
       let args ← e.arguments.mapM fun a => d.get? a >>= d.exprParts pkg
       let f := (e.function >>= d.get?).map (relName pkg) |>.getD "?"
-      some (s!"{f}({", ".intercalate (args.map (·.1))})", false, args.flatMap (·.2.2))
+      some (s!"{f}({", ".intercalate (args.map (·.1))})", .other, args.flatMap (·.2.2))
     | "OperatorExpression" => do
       let args ← e.arguments.mapM fun a => d.get? a >>= d.exprParts pkg
       let op := e.operator.getD "?"
       let text := match args.map (·.1) with
         | [a] => s!"{op}{a}"
         | ts => s!" {op} ".intercalate ts
-      some (text, op == "+" && args.all (·.2.1), args.flatMap (·.2.2))
+      some (text, if op == "+" && args.all (·.2.1 == .sum) then .sum else .other, args.flatMap (·.2.2))
     | "LiteralInteger" | "LiteralRational" | "LiteralString" | "LiteralBoolean" =>
-      some ((e.literalInt.map toString <|> e.literalStr <|> e.literalBool.map toString).getD "…", true, [])
+      some ((e.literalInt.map toString <|> e.literalStr <|> e.literalBool.map toString).getD "…", .sum, [])
     | _ => none
 
 /-- The formula a feature's value states, if the value computes from other features. -/
 def Doc.formula? (d : Doc) (pkg : Element) (e : Element) : Option Formula := do
   let v ← (e.value <|> ((d.kids e.id).find? (·.type == "FeatureValue") >>= (·.value))) >>= d.get?
   if v.type != "InvocationExpression" && v.type != "OperatorExpression" then none
-  let (text, sum, operands) ← d.exprParts pkg v
+  let (text, shape, operands) ← d.exprParts pkg v
   if operands.isEmpty then none
-  some { name := relName pkg e, text, sum,
-         function := if v.type == "InvocationExpression" then (v.function >>= d.get?).map (relName pkg) else none,
+  some { name := ⟨relName pkg e⟩, text := ⟨text⟩, shape,
+         function := if v.type == "InvocationExpression"
+           then (v.function >>= d.get?).map fun f => ⟨relName pkg f⟩ else none,
          operands }
 
 /-- The features a port definition directs across the port, those it inherits from the
@@ -635,7 +641,7 @@ def Doc.refsOf (d : Doc) (pkg : Element) (e : Element) (field : String) : List S
           let declared := d.inDefinition first
           if last.isPart then d.partName pkg full
           else if t.chainingFeatures.isEmpty && (full.length == 1 || declared) then some (relName pkg t)
-          else (d.quantityRef pkg chain).map (·.path)
+          else (d.quantityRef pkg chain).map (·.path.path)
 
 def readComposite (d : Doc) (pkg : Element) (e : Element) : ReadM CompositeDecl := do
   let name := relName pkg e
@@ -643,7 +649,8 @@ def readComposite (d : Doc) (pkg : Element) (e : Element) : ReadM CompositeDecl 
   let some whole := (d.refsOf pkg e "whole").head? | throw s!"{ctx}: missing 'whole'"
   let parts := d.refsOf pkg e "parts"
   if parts.isEmpty then throw s!"{ctx}: missing 'parts'"
-  return { name, sort := ← need (d.bindings e) "sort" ctx, whole, parts }
+  return { name := ⟨name⟩, sort := ⟨← need (d.bindings e) "sort" ctx⟩, whole := ⟨whole⟩,
+           parts := parts.map PartName.mk }
 
 def readOccurrence (d : Doc) (f : Element) (ctx : String) : ReadM Occurrence := do
   let b := d.bindings f
@@ -665,11 +672,11 @@ def readModule (d : Doc) (pkg : Element) (e : Element) : ReadM MetrologyModule :
   let ports ← (d.kids e.id).filterMapM fun p => do
     if p.type != "PortUsage" then return none
     let pb := d.bindings p
-    return some ({ name := p.name.getD p.id, node := ← need pb "node" s!"{ctx} port",
-                   kind := ← need pb "kind" s!"{ctx} port",
+    return some ({ name := ⟨p.name.getD p.id⟩, node := ⟨← need pb "node" s!"{ctx} port"⟩,
+                   kind := ⟨← need pb "kind" s!"{ctx} port"⟩,
                    dir := ← enumField pb "dir" portDirOf s!"{ctx} port",
-                   value := (d.refsOf pkg p "value").head?,
-                   bearer := (d.refsOf pkg p "bearer").head? } : Port)
+                   value := (d.refsOf pkg p "value").head?.map FeatureRef.mk,
+                   bearer := (d.refsOf pkg p "bearer").head?.map PartName.mk } : Port)
   let mut aggregations : List Aggregation := []
   let mut intros : List Intro := []
   let mut occurrences : List Occurrence := []
@@ -825,7 +832,7 @@ partial def readNamespace (d : Doc) (pkg : Element) (owner : Element) (m : PkcMo
       if e.type == "Package" then
         (m, unscaled) ← readNamespace d pkg e m unscaled
       else if e.isPart then
-        m := { m with parts := m.parts ++ [{ name := relName pkg e, individual := e.isIndividual }] }
+        m := { m with parts := m.parts ++ [{ name := ⟨relName pkg e⟩, individual := if e.isIndividual then .individual else .usage }] }
         (m, unscaled) ← readNamespace d pkg e m unscaled
       else if let some kind := linkKindOf e.type then
         match d.linksOf pkg e kind with
@@ -853,7 +860,7 @@ def readModel (d : Doc) (packageName : Option String := none) : ReadM PkcModel :
     -- the model's own parts: another package's part of the same relative name is not one
     let own := (pkg.qualifiedName.getD (pkg.name.getD "")) ++ "::"
     (d.elements.toList.filter fun e => e.isPart && (e.qualifiedName.getD "").startsWith own
-      && m.parts.any (·.name == relName pkg e)).flatMap fun e =>
+      && m.parts.any (·.name.name == relName pkg e)).flatMap fun e =>
       d.inheritedParts pkg wanted (d.usageAncestors e ++ [e])
   let m := { m with parts := m.parts ++ inherited.eraseDups }
   match inheritFromGenus m unscaled with

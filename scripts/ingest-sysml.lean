@@ -28,9 +28,9 @@ def ingest (path : String) : MetaM (Option String) := do
     IO.FS.writeFile s!".lake/build/sysml/Generated/{stem}.pkc.json" m.toJsonString
     let report := Bearers.report m
     unless report.isEmpty do
-      IO.FS.writeFile s!".lake/build/sysml/Generated/{stem}.bearers.txt" ("\n".intercalate report ++ "\n")
+      IO.FS.writeFile s!".lake/build/sysml/Generated/{stem}.bearers.txt" ("\n".intercalate (report.map (·.render)) ++ "\n")
       IO.println s!"bearers of {m.packageName} ({report.length} formula(s)):"
-      for line in report do IO.println s!"  {line}"
+      for line in report do IO.println s!"  {line.render}"
     let missing ← Harvest.unverifiedCitations m
     for x in missing do IO.eprintln s!"{path}: {x}"
     IO.println s!"wrote {lean}: {m.kinds.length} kind(s), {m.edges.length} edge(s), \
@@ -42,7 +42,7 @@ def ingest (path : String) : MetaM (Option String) := do
     let unaccepted := Bearers.unaccepted m
     unless unaccepted.isEmpty do
       IO.eprintln s!"{path}: {unaccepted.length} formula(s) not accepted by the same-system rule: \
-        {unaccepted.map (·.name)}"
+        {unaccepted.map (·.name.name)}"
       if (← IO.getEnv "PKC_BEARERS") == some "strict" then
         throwError "{path}: PKC_BEARERS=strict, and the same-system rule does not accept every formula"
     return if missing.isEmpty then some lean else none
