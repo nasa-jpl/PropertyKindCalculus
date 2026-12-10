@@ -865,10 +865,10 @@ def parseDictionary (text : String) : List Term :=
     | block :: _ :: _ =>
       let chunks := (("\n" ++ block).replace "\n  [ {" "\n  , {").splitOn "\n  , {" |>.tail
       chunks.filterMap fun chunk =>
-        match between chunk "key := \"" "\"" with
+        match between chunk "key := ⟨\"" "\"" with
         | none => none
         | some key => some
-          { key, definedIn := (between chunk "definedIn := \"" "\"").getD "",
+          { key, definedIn := (between chunk "definedIn := ⟨\"" "\"").getD "",
             avoid := match between chunk "avoid := [" "]" with
               | some inner => ((inner.splitOn "\"").zipIdx).filterMap fun (q, i) =>
                   if i % 2 == 1 then some q else none
