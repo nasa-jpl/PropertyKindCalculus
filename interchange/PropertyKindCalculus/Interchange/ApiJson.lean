@@ -55,6 +55,7 @@ structure Element where
   referencedFeature : Option String := none
   referent : Option String := none
   typeIds : List String := []
+  directedFeatures : List String := []
   value : Option String := none
   connectorEnds : List String := []
   operator : Option String := none
@@ -120,7 +121,7 @@ def decodeElement (j : Json) : Option Element := do
            qualifiedName := getStr? j "qualifiedName", owner := getId? j "owner",
            redefinedFeature := getId? j "redefinedFeature", subsettedFeature := getId? j "subsettedFeature",
            referencedFeature := getId? j "referencedFeature", referent := getId? j "referent",
-           typeIds := getIds j "type", value := getId? j "value", connectorEnds := getIds j "connectorEnd",
+           typeIds := getIds j "type", directedFeatures := getIds j "directedFeature", value := getId? j "value", connectorEnds := getIds j "connectorEnd",
            operator := getStr? j "operator",
            literalStr := if type == "LiteralString" then getStr? j "value" else none,
            literalInt, literalBool,
@@ -549,14 +550,16 @@ def Doc.formula? (d : Doc) (pkg : Element) (e : Element) : Option Formula := do
          function := if v.type == "InvocationExpression" then (v.function >>= d.get?).map (relName pkg) else none,
          operands }
 
-/-- The features a port definition directs across the port; a conjugated definition has
-those of the definition it conjugates. -/
+/-- The features a port definition directs across the port, those it inherits from the
+definitions it specializes included; a conjugated definition has those of the definition it
+conjugates. -/
 def Doc.portFeatures (d : Doc) (port : Element) : List Element :=
   match port.typeIds.head? >>= d.get? with
   | none => []
   | some t =>
     let defn := if t.type == "ConjugatedPortDefinition" then (t.owner >>= d.get?).getD t else t
-    (d.kids defn.id).filter fun f => f.direction.isSome
+    let own := (d.kids defn.id).filter fun f => f.direction.isSome
+    own ++ (defn.directedFeatures.filterMap d.get?).filter fun f => !own.any (·.id == f.id)
 
 /-- What a connector end reaches: the chain of the feature it references, and the payload
 feature a flow end adds to it. -/
@@ -615,7 +618,9 @@ def Doc.refsOf (d : Doc) (pkg : Element) (e : Element) (field : String) : List S
           -- path that starts at a usage of the model reaches one feature of one part
           let declared := (full.head? >>= (·.owner) >>= d.get?).any fun o => o.type.endsWith "Definition"
           if last.isPart then d.partName pkg full
-          else if t.chainingFeatures.isEmpty && (full.length == 1 || declared) then some (relName pkg t)
+          -- and a redefinition in a definition is the feature it redefines, as it is there
+          else if t.chainingFeatures.isEmpty && declared then some (relName pkg (d.redefinitionRoot t))
+          else if t.chainingFeatures.isEmpty && full.length == 1 then some (relName pkg t)
           else (d.quantityRef pkg chain).map (·.path)
 
 def readComposite (d : Doc) (pkg : Element) (e : Element) : ReadM CompositeDecl := do

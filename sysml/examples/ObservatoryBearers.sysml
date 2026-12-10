@@ -179,4 +179,31 @@ package ObservatoryBearers {
 		// Reached through a definition that contains itself, as deep as the formula goes.
 		attribute deep : Real = Signal(tree.left.left.leaf.reading, tree.right.leaf.gain);
 	}
+
+	// What a feature is by specialization, redefinition or binding.
+	package Edge {
+		// A port definition directs across what the definition it specializes does.
+		port def RelayPort :> CountsPort;
+		individual part def Source;
+		individual part def Sink;
+		individual part source : Source { attribute gain : Real = 2.5; attribute measured : Real = 40000.0; port readout : RelayPort; bind readout.counts = measured; }
+		individual part sink : Sink { attribute gain : Real = 1.0; port feed : ~RelayPort; }
+		interface source.readout to sink.feed;
+		attribute relayed : Real = Signal(sink.feed.counts, sink.gain);
+		// A feature of no part has the bearer of the feature it is bound to.
+		attribute loose : Real;
+		bind loose = source.gain;
+		attribute bound : Real = Signal(source.measured, loose);
+		// A port that types a redefinition in a definition types the feature it redefines.
+		part def Tank { attribute volume : Real; }
+		part def BigTank :> Tank { attribute :>> volume = 5.0; }
+		part tank1 : BigTank;
+		part tank2 : BigTank;
+		#module tanks : Module {
+			:>> name = "tanks";
+			port volume : KindPort { :>> node = "BigTank.volume"; :>> kind = mass; :>> dir = PortDir::input; ref :>> value ::> BigTank::volume; }
+			attribute volumeClass :> aggregations { :>> node = "BigTank.volume"; :>> 'class' = AggregationKind::extensive; }
+		}
+		attribute volumes : Real = tank1.volume + tank2.volume;
+	}
 }

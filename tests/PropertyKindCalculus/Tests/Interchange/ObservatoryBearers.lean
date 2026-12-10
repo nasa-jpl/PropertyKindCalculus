@@ -64,6 +64,18 @@ def racks : Provenance.Contract String String where
 
 -- `racks` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.
 
+def tanks : Provenance.Contract String String where
+  name := "tanks"
+  members := []
+  ports := [⟨"BigTank.volume", "mass", .input⟩]
+  exits := []
+  deciders := []
+  aggregations := [("BigTank.volume", .extensive)]
+  suppliers := []
+  role := .model
+
+-- `tanks` states no hypergraph (`hypergraph = false`): a contract only, no wiring verdict.
+
 /-! ## Bearers: whose quantity each operand is, and the same-system verdict on each formula -/
 
 /-- The systems the model declares: a whole and its listed parts under a sort. -/
@@ -100,11 +112,19 @@ def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .ind
   ⟨"Nested::rack1.sensor.gain", .individual "Nested::rack1.sensor", false, none⟩,
   ⟨"Nested::tree.left.left.leaf.reading", .individual "Nested::tree.left.left.leaf", false, none⟩,
   ⟨"Nested::tree.right.leaf.gain", .individual "Nested::tree.right.leaf", false, none⟩,
+  ⟨"Edge::sink.feed.counts", .individual "Edge::sink", true, none⟩,
+  ⟨"Edge::sink.gain", .individual "Edge::sink", false, none⟩,
+  ⟨"Edge::source.measured", .individual "Edge::source", false, none⟩,
+  ⟨"Edge::loose", .unknown "is a feature of no part", false, none⟩,
+  ⟨"Edge::tank1.volume", .usage "Edge::tank1", false, none⟩,
+  ⟨"Edge::tank2.volume", .usage "Edge::tank2", false, none⟩,
   ⟨"Crossing::detector.readout.counts", .individual "Crossing::detector", true, none⟩,
-  ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩]
+  ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩,
+  ⟨"Edge::source.readout.counts", .individual "Edge::source", true, none⟩,
+  ⟨"Edge::source.gain", .individual "Edge::source", false, none⟩]
 
 /-- The features a flow, a binding or a connection relates. -/
-def bearerLinks : List (String × String) := [("Crossing::detector.readout.counts", "Crossing::detector.measured"), ("Crossing::detector.readout.counts", "Crossing::processor.feed.counts"), ("Crossing::detector.readout.counts", "Crossing::northProcessor.received"), ("Crossing::detector.readout.counts", "Crossing::northProcessor.feed.counts")]
+def bearerLinks : List (String × String) := [("Crossing::detector.readout.counts", "Crossing::detector.measured"), ("Crossing::detector.readout.counts", "Crossing::processor.feed.counts"), ("Crossing::detector.readout.counts", "Crossing::northProcessor.received"), ("Crossing::detector.readout.counts", "Crossing::northProcessor.feed.counts"), ("Edge::source.readout.counts", "Edge::source.measured"), ("Edge::source.readout.counts", "Edge::sink.feed.counts"), ("Edge::loose", "Edge::source.gain")]
 
 /-- Cases::southCharge = Signal(southObservatory.rawCounts, southObservatory.detectorGain): accepted: same bearer southObservatory -/
 theorem Cases__southCharge_bearers :
@@ -185,6 +205,21 @@ theorem Nested__own_bearers :
 theorem Nested__deep_bearers :
     SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Nested::deep", false, ["Nested::tree.left.left.leaf.reading", "Nested::tree.right.leaf.gain"]⟩
       = .different [("Nested::tree.left.left.leaf.reading", "Nested::tree.left.left.leaf"), ("Nested::tree.right.leaf.gain", "Nested::tree.right.leaf")] := by decide
+
+/-- Edge::relayed = Signal(Edge::sink.feed.counts, Edge::sink.gain): rejected: different bearers: Edge::sink.feed.counts is of Edge::source; Edge::sink.gain is of Edge::sink -/
+theorem Edge__relayed_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Edge::relayed", false, ["Edge::sink.feed.counts", "Edge::sink.gain"]⟩
+      = .different [("Edge::sink.feed.counts", "Edge::source"), ("Edge::sink.gain", "Edge::sink")] := by decide
+
+/-- Edge::bound = Signal(Edge::source.measured, Edge::loose): accepted: same bearer Edge::source -/
+theorem Edge__bound_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Edge::bound", false, ["Edge::source.measured", "Edge::loose"]⟩
+      = .sameBearer "Edge::source" := by decide
+
+/-- Edge::volumes = Edge::tank1.volume + Edge::tank2.volume: accepted: aggregation of an extensive kind -/
+theorem Edge__volumes_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Edge::volumes", true, ["Edge::tank1.volume", "Edge::tank2.volume"]⟩
+      = .aggregation := by decide
 
 end ObservatoryBearers
 

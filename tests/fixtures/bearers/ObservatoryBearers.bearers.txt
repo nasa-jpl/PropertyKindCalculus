@@ -14,3 +14,6 @@ Nested::weights = Nested::rack1.shelf.weight + Nested::rack2.shelf.weight: accep
 Nested::crossed = Signal(Nested::rack1.sensor.reading, Nested::rack2.sensor.gain): rejected: different bearers: Nested::rack1.sensor.reading is of Nested::rack1.sensor; Nested::rack2.sensor.gain is of Nested::rack2.sensor
 Nested::own = Signal(Nested::rack1.sensor.reading, Nested::rack1.sensor.gain): accepted: same bearer Nested::rack1.sensor
 Nested::deep = Signal(Nested::tree.left.left.leaf.reading, Nested::tree.right.leaf.gain): rejected: different bearers: Nested::tree.left.left.leaf.reading is of Nested::tree.left.left.leaf; Nested::tree.right.leaf.gain is of Nested::tree.right.leaf
+Edge::relayed = Signal(Edge::sink.feed.counts, Edge::sink.gain): rejected: different bearers: Edge::sink.feed.counts is of Edge::source; Edge::sink.gain is of Edge::sink
+Edge::bound = Signal(Edge::source.measured, Edge::loose): accepted: same bearer Edge::source
+Edge::volumes = Edge::tank1.volume + Edge::tank2.volume: accepted: aggregation of an extensive kind
