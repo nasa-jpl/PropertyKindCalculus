@@ -191,8 +191,10 @@ and a bearer travels either way along them to the end that has none. -/
 def neighbors (links : List (String × String)) (p : String) : List String :=
   links.filterMap fun (a, b) => if a = p then some b else if b = p then some a else none
 
-/-- **The bearers that reach a feature**: breadth first from the feature, stopping at every
-feature whose bearer is settled and going on through those that only carry. -/
+/-- **The bearers that reach a feature**: breadth first from the feature, going on through
+the features that only carry and stopping at the first distance where a bearer is settled.
+The nearest bearers are the answer: one found farther off, along a longer branch, is hidden
+by them and is not weighed against them. -/
 def reach (sites : List Site) (links : List (String × String)) :
     Nat → List String → List String → List Bearer
   | 0, _, _ => []
@@ -202,10 +204,11 @@ def reach (sites : List Site) (links : List (String × String)) :
     let here := fresh.map fun p => (p, (sites.find? (·.path = p)).bind Site.settled)
     let found := here.filterMap (·.2)
     let carried := here.filterMap fun (p, b) => if b.isNone then some p else none
-    found ++ reach sites links fuel (carried.flatMap (neighbors links)) (visited ++ fresh)
+    if found.isEmpty then reach sites links fuel (carried.flatMap (neighbors links)) (visited ++ fresh)
+    else found
 
-/-- **The bearer of a feature**: its own if it has one, else the one propagated to it. Two
-different bearers arriving are no bearer: the model contradicts itself, and the rule does
+/-- **The bearer of a feature**: its own if it has one, else the nearest one propagated to it.
+Two different bearers arriving from the same distance are no bearer: the model contradicts itself, and the rule does
 not pick. -/
 def bearerOf (sites : List Site) (links : List (String × String)) (path : String) : Bearer :=
   match (reach sites links (links.length + 1) [path] []).eraseDups with
@@ -310,6 +313,14 @@ theorem two_individuals_different (a b pa pb : String) (h : a ≠ b) :
 theorem reach_nil (sites : List Site) (links : List (String × String)) (fuel : Nat)
     (visited : List String) : reach sites links fuel [] visited = [] := by
   cases fuel <;> simp [reach]
+
+/-- **The nearest bearer hides a farther one**: a carrier one link from a settled feature has
+that feature's bearer, whatever a longer branch would bring. -/
+theorem bearerOf_nearest :
+    bearerOf
+      [⟨"c", .usage "p", true, none⟩, ⟨"d", .usage "p", true, none⟩,
+       ⟨"near", .individual "a", false, none⟩, ⟨"far", .individual "b", false, none⟩]
+      [("near", "c"), ("c", "d"), ("d", "far")] "c" = .individual "a" := by decide
 
 /-- **A stated bearer wins**, whatever the feature's owner and whether or not it crosses. -/
 theorem bearerOf_stated (sites : List Site) (links : List (String × String)) (s : Site) (b : Bearer)
