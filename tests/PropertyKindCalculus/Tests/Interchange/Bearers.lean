@@ -91,8 +91,10 @@ def verdict (name : String) : Option SameSystem.Verdict :=
 
 -- a port on a feature its definition declares classes that feature in every usage
 #guard verdict "Nested::weights" == some .aggregation
--- two usages' inherited parts are two parts, not the one declaration they share
-#guard (verdict "Nested::crossed").map (·.label) == some "cannot adjudicate"
+-- two usages' inherited individuals are two individuals, not the one declaration they share
+#guard verdict "Nested::crossed" == some (.different
+  [("Nested::rack1.sensor.reading", "Nested::rack1.sensor"),
+   ("Nested::rack2.sensor.gain", "Nested::rack2.sensor")])
 #guard verdict "Nested::own" == some (.sameBearer "Nested::rack1.sensor")
 
 -- what the rule does not accept is exactly the rejected and the undecided

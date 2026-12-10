@@ -95,9 +95,9 @@ def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .ind
   ⟨"Crossing::detector.gain", .individual "Crossing::detector", false, none⟩,
   ⟨"Nested::rack1.shelf.weight", .usage "Nested::rack1", false, none⟩,
   ⟨"Nested::rack2.shelf.weight", .usage "Nested::rack2", false, none⟩,
-  ⟨"Nested::rack1.sensor.reading", .usage "Nested::rack1.sensor", false, none⟩,
-  ⟨"Nested::rack2.sensor.gain", .usage "Nested::rack2.sensor", false, none⟩,
-  ⟨"Nested::rack1.sensor.gain", .usage "Nested::rack1.sensor", false, none⟩,
+  ⟨"Nested::rack1.sensor.reading", .individual "Nested::rack1.sensor", false, none⟩,
+  ⟨"Nested::rack2.sensor.gain", .individual "Nested::rack2.sensor", false, none⟩,
+  ⟨"Nested::rack1.sensor.gain", .individual "Nested::rack1.sensor", false, none⟩,
   ⟨"Crossing::detector.readout.counts", .individual "Crossing::detector", true, none⟩,
   ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩]
 
@@ -169,10 +169,10 @@ theorem Nested__weights_bearers :
     SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Nested::weights", true, ["Nested::rack1.shelf.weight", "Nested::rack2.shelf.weight"]⟩
       = .aggregation := by decide
 
-/-- Nested::crossed = Signal(Nested::rack1.sensor.reading, Nested::rack2.sensor.gain): cannot adjudicate: Nested::rack1.sensor is not an individual; Nested::rack2.sensor is not an individual -/
+/-- Nested::crossed = Signal(Nested::rack1.sensor.reading, Nested::rack2.sensor.gain): rejected: different bearers: Nested::rack1.sensor.reading is of Nested::rack1.sensor; Nested::rack2.sensor.gain is of Nested::rack2.sensor -/
 theorem Nested__crossed_bearers :
     SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Nested::crossed", false, ["Nested::rack1.sensor.reading", "Nested::rack2.sensor.gain"]⟩
-      = .cannotAdjudicate [("Nested::rack1.sensor", "is not an individual"), ("Nested::rack2.sensor", "is not an individual")] := by decide
+      = .different [("Nested::rack1.sensor.reading", "Nested::rack1.sensor"), ("Nested::rack2.sensor.gain", "Nested::rack2.sensor")] := by decide
 
 /-- Nested::own = Signal(Nested::rack1.sensor.reading, Nested::rack1.sensor.gain): accepted: same bearer Nested::rack1.sensor -/
 theorem Nested__own_bearers :

@@ -21,7 +21,11 @@
   {"name": "Crossing::processor", "individual": true},
   {"name": "Crossing::northProcessor", "individual": true},
   {"name": "Nested::rack1", "individual": false},
-  {"name": "Nested::rack2", "individual": false}],
+  {"name": "Nested::rack1.sensor", "individual": true},
+  {"name": "Nested::rack1.shelf", "individual": false},
+  {"name": "Nested::rack2", "individual": false},
+  {"name": "Nested::rack2.sensor", "individual": true},
+  {"name": "Nested::rack2.shelf", "individual": false}],
  "packageName": "ObservatoryBearers",
  "modules":
  [{"title": "observing",

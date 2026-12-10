@@ -166,7 +166,7 @@ package ObservatoryBearers {
 
 		// A total over two racks: the port on the definition's feature classes both operands.
 		attribute weights : Real = rack1.shelf.weight + rack2.shelf.weight;
-		// Two racks' sensors are two parts, though one declaration gives both.
+		// Two racks' sensors are two individuals, though one declaration gives both.
 		attribute crossed : Real = Signal(rack1.sensor.reading, rack2.sensor.gain);
 		attribute own : Real = Signal(rack1.sensor.reading, rack1.sensor.gain);
 	}

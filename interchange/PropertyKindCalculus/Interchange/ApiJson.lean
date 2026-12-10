@@ -462,6 +462,21 @@ def Doc.partName (d : Doc) (pkg : Element) (full : List Element) : Option String
     if (d.usageAncestors last ++ [last]).map (·.id) == full.map (·.id) then relName pkg last
     else d.pathOf pkg full
 
+/-- The parts a usage has by inheriting them from its definition, each under the path that
+reaches it through this usage and with the individuality its declaration gives it:
+`rack1.sensor` and `rack2.sensor` are two parts of the model, as `partName` names them. -/
+partial def Doc.inheritedParts (d : Doc) (pkg : Element) (full : List Element) (fuel : Nat := 16) :
+    List PartDecl :=
+  if fuel == 0 then [] else
+  match full.getLast? with
+  | none => []
+  | some last =>
+    (last.typeIds.filterMap d.get?).flatMap fun t =>
+      ((d.kids t.id).filter (·.isPart)).flatMap fun k =>
+        let reached := full ++ [k]
+        { name := d.pathOf pkg reached, individual := k.isIndividual } ::
+          d.inheritedParts pkg reached (fuel - 1)
+
 /-- A feature reached by a chain of model elements, as a `QuantityRef`. The chain is
 completed with the usages that own its first element. -/
 def Doc.quantityRef (d : Doc) (pkg : Element) (chain : List Element) : Option QuantityRef :=
@@ -787,7 +802,8 @@ partial def readNamespace (d : Doc) (pkg : Element) (owner : Element) (m : PkcMo
       if e.type == "Package" then
         (m, unscaled) ← readNamespace d pkg e m unscaled
       else if e.isPart then
-        m := { m with parts := m.parts ++ [{ name := relName pkg e, individual := e.isIndividual }] }
+        m := { m with parts := m.parts ++ [{ name := relName pkg e, individual := e.isIndividual }]
+                        ++ d.inheritedParts pkg (d.usageAncestors e ++ [e]) }
         (m, unscaled) ← readNamespace d pkg e m unscaled
       else if let some kind := linkKindOf e.type then
         match d.linksOf pkg e kind with
