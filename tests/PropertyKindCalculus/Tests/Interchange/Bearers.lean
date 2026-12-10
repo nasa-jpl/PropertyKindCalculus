@@ -99,12 +99,18 @@ def verdict (name : String) : Option SameSystem.Verdict :=
 
 -- an inherited part is listed when the model refers to it, and only then
 #guard (observatory.parts.filter (·.name.startsWith "Nested::")).map (·.name) ==
-  ["Nested::rack1", "Nested::rack2", "Nested::tree", "Nested::rack1.sensor", "Nested::rack2.sensor"]
+  ["Nested::rack1", "Nested::rack2", "Nested::tree", "Nested::rack1.sensor", "Nested::rack2.sensor",
+   "Nested::tree.left.left.leaf", "Nested::tree.right.leaf"]
+-- a formula reaches as deep into a definition that contains itself as its paths go
+#guard verdict "Nested::deep" == some (.different
+  [("Nested::tree.left.left.leaf.reading", "Nested::tree.left.left.leaf"),
+   ("Nested::tree.right.leaf.gain", "Nested::tree.right.leaf")])
 
 -- what the rule does not accept is exactly the rejected and the undecided
 #guard (Bearers.unaccepted observatory).map (·.name) ==
   ["Cases::mixedCharge", "Cases::mixedMargin", "Cases::plainMixedCharge", "Crossing::connected",
-   "Crossing::receivedCharge", "Crossing::dangling", "Nested::crossed"]
+   "Crossing::receivedCharge", "Crossing::dangling", "Nested::crossed",
+   "Nested::deep"]
 
 -- Without the declared system, case 3 is a rejection: owning or referencing makes no system.
 #guard SameSystem.check [] (Bearers.sites observatory) (Bearers.links observatory)

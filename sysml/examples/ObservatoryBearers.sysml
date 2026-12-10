@@ -157,7 +157,11 @@ package ObservatoryBearers {
 		part rack1 : Rack;
 		part rack2 : Rack;
 		// A definition that contains itself: no part of it is listed that the model does not refer to.
-		part def Tree { part left : Tree; part right : Tree; }
+		part def Tree {
+			individual part leaf : SensorUnit { attribute reading : Real = 40000.0; attribute gain : Real = 2.5; }
+			part left : Tree;
+			part right : Tree;
+		}
 		part tree : Tree;
 
 		#module racks : Module {
@@ -172,5 +176,7 @@ package ObservatoryBearers {
 		// Two racks' sensors are two individuals, though one declaration gives both.
 		attribute crossed : Real = Signal(rack1.sensor.reading, rack2.sensor.gain);
 		attribute own : Real = Signal(rack1.sensor.reading, rack1.sensor.gain);
+		// Reached through a definition that contains itself, as deep as the formula goes.
+		attribute deep : Real = Signal(tree.left.left.leaf.reading, tree.right.leaf.gain);
 	}
 }

@@ -98,6 +98,8 @@ def bearerSites : List SameSystem.Site := [⟨"southObservatory.rawCounts", .ind
   ⟨"Nested::rack1.sensor.reading", .individual "Nested::rack1.sensor", false, none⟩,
   ⟨"Nested::rack2.sensor.gain", .individual "Nested::rack2.sensor", false, none⟩,
   ⟨"Nested::rack1.sensor.gain", .individual "Nested::rack1.sensor", false, none⟩,
+  ⟨"Nested::tree.left.left.leaf.reading", .individual "Nested::tree.left.left.leaf", false, none⟩,
+  ⟨"Nested::tree.right.leaf.gain", .individual "Nested::tree.right.leaf", false, none⟩,
   ⟨"Crossing::detector.readout.counts", .individual "Crossing::detector", true, none⟩,
   ⟨"Crossing::detector.measured", .individual "Crossing::detector", false, none⟩]
 
@@ -178,6 +180,11 @@ theorem Nested__crossed_bearers :
 theorem Nested__own_bearers :
     SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Nested::own", false, ["Nested::rack1.sensor.reading", "Nested::rack1.sensor.gain"]⟩
       = .sameBearer "Nested::rack1.sensor" := by decide
+
+/-- Nested::deep = Signal(Nested::tree.left.left.leaf.reading, Nested::tree.right.leaf.gain): rejected: different bearers: Nested::tree.left.left.leaf.reading is of Nested::tree.left.left.leaf; Nested::tree.right.leaf.gain is of Nested::tree.right.leaf -/
+theorem Nested__deep_bearers :
+    SameSystem.check bearerSystems bearerSites bearerLinks ⟨"Nested::deep", false, ["Nested::tree.left.left.leaf.reading", "Nested::tree.right.leaf.gain"]⟩
+      = .different [("Nested::tree.left.left.leaf.reading", "Nested::tree.left.left.leaf"), ("Nested::tree.right.leaf.gain", "Nested::tree.right.leaf")] := by decide
 
 end ObservatoryBearers
 

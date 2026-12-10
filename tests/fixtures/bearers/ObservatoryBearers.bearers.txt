@@ -13,3 +13,4 @@ Crossing::stated = Signal(Crossing::northProcessor.labelled.counts, Crossing::de
 Nested::weights = Nested::rack1.shelf.weight + Nested::rack2.shelf.weight: accepted: aggregation of an extensive kind
 Nested::crossed = Signal(Nested::rack1.sensor.reading, Nested::rack2.sensor.gain): rejected: different bearers: Nested::rack1.sensor.reading is of Nested::rack1.sensor; Nested::rack2.sensor.gain is of Nested::rack2.sensor
 Nested::own = Signal(Nested::rack1.sensor.reading, Nested::rack1.sensor.gain): accepted: same bearer Nested::rack1.sensor
+Nested::deep = Signal(Nested::tree.left.left.leaf.reading, Nested::tree.right.leaf.gain): rejected: different bearers: Nested::tree.left.left.leaf.reading is of Nested::tree.left.left.leaf; Nested::tree.right.leaf.gain is of Nested::tree.right.leaf
