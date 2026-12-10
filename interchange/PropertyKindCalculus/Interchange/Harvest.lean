@@ -68,64 +68,66 @@ would have to interpret itself. -/
 
 /-- A kind as read from a `KindOfProperty`, `DimensionedKind` or `CataloguedKind` constant. -/
 structure KindData where
-  id : String
+  id : KindId
   scale : Scale
-  principle : Option String := none
+  principle : Option PrincipleId := none
   dimension : List DimExponent := []
-  standardRef : Option String := none
-  catalogueItem : Option String := none
-  symbol : Option String := none
-  coherentUnit : Option String := none
+  standardRef : Option StandardRef := none
+  catalogueItem : Option CatalogueItem := none
+  symbol : Option QuantitySymbol := none
+  coherentUnit : Option UnitSymbol := none
 deriving Repr, Inhabited
 
 def Scale.ofScaleType : ScaleType → Scale
   | .nominal => .nominal | .ordinal => .ordinal | .interval => .interval | .ratio => .ratio
 
 def KindData.ofKind (k : KindOfProperty) : KindData :=
-  { id := k.id, scale := Scale.ofScaleType k.scale, principle := k.examPrinciple }
+  { id := ⟨k.id⟩, scale := Scale.ofScaleType k.scale, principle := k.examPrinciple.map PrincipleId.mk }
 
 /-- The dimension vector over PhysLib's `LTMCTDimensionBase`, zero exponents omitted. -/
 def dimensionVector (d : Dimension LTMCTDimensionBase) : List DimExponent :=
   [("length", d.length), ("time", d.time), ("mass", d.mass), ("charge", d.charge),
    ("temperature", d.temperature)].filterMap fun (b, q) =>
-    if q == 0 then none else some { base := b, num := q.num, den := q.den }
+    if q == 0 then none else some { base := ⟨b⟩, num := q.num, den := q.den }
 
 def KindData.ofDimensioned (d : DimensionedKind) : KindData :=
   { KindData.ofKind d.kind with dimension := dimensionVector d.dim }
 
 def KindData.ofCatalogued (c : Iso80000.CataloguedKind) : KindData :=
   { KindData.ofDimensioned c.qk with
-    standardRef := some c.ref.cite, catalogueItem := some c.item, symbol := some c.symbol,
-    coherentUnit := some c.coherentUnit }
+    standardRef := some ⟨c.ref.cite⟩, catalogueItem := some ⟨c.item⟩, symbol := some ⟨c.symbol⟩,
+    coherentUnit := some ⟨c.coherentUnit⟩ }
 
 /-- A dedicated kind, with the `KindOfProperty` identity its `kind` is matched back by. -/
 structure DedicatedData where
-  sort : String
-  component : String
-  kindId : String
-deriving Repr, Inhabited
+  sort : SortOfSystem
+  component : Component
+  kindId : KindId
+deriving Repr
 
 def DedicatedData.of (d : DedicatedKind) : DedicatedData :=
-  { sort := d.sort.id, component := d.component.id, kindId := d.kind.id }
+  { sort := d.sort, component := d.component, kindId := ⟨d.kind.id⟩ }
 
 /-- A unit, with the identity of the kind it measures. -/
 structure UnitData where
-  kindId : String
-  symbol : String
+  kindId : KindId
+  symbol : UnitSymbol
 deriving Repr, Inhabited
 
 def UnitData.of (u : PropertyKindCalculus.MetrologicalUnit) : UnitData :=
-  { kindId := u.kind.id, symbol := u.symbol }
+  { kindId := ⟨u.kind.id⟩, symbol := ⟨u.symbol⟩ }
 
 /-! ## The harvester's state -/
 
 /-- The harvester's working state: the model under construction, the table from kind
-declarations to element names, and the warnings — one per declaration in scope the
+declarations to element names, the principle each kind names by its identity (until the
+principles are harvested and the kind can name the element), and the warnings — one per declaration in scope the
 harvester skipped, naming it and the reason. -/
 structure State where
   model : PkcModel
-  kindOf : Std.HashMap Name String := {}
-  kindById : Std.HashMap String String := {}
+  kindOf : Std.HashMap Name KindName := {}
+  kindById : Std.HashMap KindId KindName := {}
+  principleOf : Std.HashMap KindName PrincipleId := {}
   warnings : Array String := #[]
 
 abbrev HarvestM := StateRefT State MetaM
@@ -205,7 +207,7 @@ partial def kindConstOf? (e : Expr) : Option Name :=
 
 /-! ## The harvest -/
 
-def kindName? (n : Name) : HarvestM (Option String) := do
+def kindName? (n : Name) : HarvestM (Option KindName) := do
   return (← get).kindOf[n]?
 
 /-- The element name of the kind an expression denotes, for the edge `what` of the declaration
@@ -213,13 +215,13 @@ def kindName? (n : Name) : HarvestM (Option String) := do
 `none` silently for a kind outside the scope or no constant kind at all (a bound kind, a
 literal), which leaves the edge to the reader. -/
 def kindNameOfExpr? (consts : Array Name) (c : Name) (what : String) (e : Expr) :
-    HarvestM (Option String) := do
+    HarvestM (Option KindName) := do
   let some k := kindConstOf? e | return none
   if let some name ← kindName? k then return some name
   if consts.contains k then warn s!"{c}: {what} skipped: its kind {k} was not harvested"
   return none
 
-def kindNameById? (id : String) : HarvestM (Option String) := do
+def kindNameById? (id : KindId) : HarvestM (Option KindName) := do
   return (← get).kindById[id]?
 
 def modifyModel (f : PkcModel → PkcModel) : HarvestM Unit :=
@@ -253,17 +255,20 @@ def harvestKinds (consts : Array Name) : HarvestM Unit := do
                      symbol := data.symbol, coherentUnit := data.coherentUnit } }
         continue
       | none => pure ()
-    let name := elementName taken c
+    let name : KindName := ⟨elementName taken c⟩
     if (← get).kindById.contains data.id && (← get).model.kinds.any (·.name == name) then
       modify fun s => { s with kindOf := s.kindOf.insert c name }
       continue
     let k : Kind :=
-      { name, id := data.id, scale := data.scale, principle := data.principle,
+      { name, id := data.id, scale := data.scale,
         dimension := data.dimension, standardRef := data.standardRef,
         catalogueItem := data.catalogueItem, symbol := data.symbol,
-        coherentUnit := data.coherentUnit, source := some (toString c) }
+        coherentUnit := data.coherentUnit, source := some ⟨toString c⟩ }
     modify fun s => { s with kindOf := s.kindOf.insert c name,
                              kindById := s.kindById.insertIfNew data.id name,
+                             principleOf := match data.principle with
+                               | some p => s.principleOf.insert name p
+                               | none => s.principleOf,
                              model := { s.model with kinds := s.model.kinds ++ [k] } }
 
 /-- Harvest the examination principles, and bind each kind's `examPrinciple` string to the
@@ -273,26 +278,28 @@ def harvestPrinciples (consts : Array Name) : HarvestM Unit := do
   let ps := consts.filter (hasTypeHead env · ``ExaminationPrinciple)
   let taken : Std.HashMap String Nat := ps.foldl (init := {}) fun m c =>
     m.alter c.lastComponentText fun | some k => some (k + 1) | none => some 1
-  let mut byId : Std.HashMap String String := {}
+  let mut byId : Std.HashMap PrincipleId PrincipleName := {}
   for c in ps do
     let some id ← evalString c (mkApp (mkConst ``ExaminationPrinciple.id) (mkConst c)) | continue
-    let name := elementName taken c
+    let id : PrincipleId := ⟨id⟩
+    let name : PrincipleName := ⟨elementName taken c⟩
     byId := byId.insertIfNew id name
     modifyModel fun m => { m with principles := m.principles ++
-      [{ name, id, source := some (toString c) }] }
+      [{ name, id, source := some ⟨toString c⟩ }] }
   -- a kind whose principle is declared outside the scope keeps it: the id becomes a
   -- principle element of its own (named after the id), cited to no declaration
   let mut extra : List Principle := []
+  let principleOf := (← get).principleOf
   for k in (← get).model.kinds do
-    if let some id := k.principle then
+    if let some id := principleOf[k.name]? then
       unless byId.contains id do
-        let name := id.map fun c => if c.isAlphanum then c else '_'
+        let name : PrincipleName := ⟨id.id.map fun c => if c.isAlphanum then c else '_'⟩
         extra := extra ++ [{ name := name, id := id }]
         byId := byId.insert id name
   modifyModel fun m => { m with
     principles := m.principles ++ extra,
     kinds := m.kinds.map fun k =>
-      match k.principle with
+      match principleOf[k.name]? with
       | some id => { k with principle := byId[id]? }
       | none => k }
 
@@ -306,16 +313,16 @@ def harvestDedicatedAndUnits (consts : Array Name) : HarvestM Unit := do
       let some kind ← kindNameById? d.kindId
         | warn s!"{c}: dedicated kind skipped: its kind '{d.kindId}' is not a harvested kind"; continue
       modifyModel fun m => { m with dedicated := m.dedicated ++
-        [{ name := c.lastComponentText, sort := d.sort, component := d.component, kind,
-           source := some (toString c) }] }
+        [{ name := ⟨c.lastComponentText⟩, sort := d.sort, component := d.component, kind,
+           source := some ⟨toString c⟩ }] }
     else if hasTypeHead env c ``PropertyKindCalculus.MetrologicalUnit then
       let some u ← eval? UnitData c (mkConst ``UnitData)
           (mkApp (mkConst ``UnitData.of) (mkConst c)) | continue
       let some kind ← kindNameById? u.kindId
         | warn s!"{c}: unit skipped: its kind '{u.kindId}' is not a harvested kind"; continue
       modifyModel fun m => { m with units := m.units ++
-        [{ name := c.lastComponentText, kind, symbol := u.symbol,
-           source := some (toString c) }] }
+        [{ name := ⟨c.lastComponentText⟩, kind, symbol := u.symbol,
+           source := some ⟨toString c⟩ }] }
 
 /-- Is `n` an authored edge relation — an inductive of type
 `KindOfProperty → KindOfProperty → Prop`? -/
@@ -342,7 +349,7 @@ def harvestSpecialization (consts : Array Name) : HarvestM Unit := do
       modifyModel fun m => { m with kinds := m.kinds.map fun k =>
         if k.name != a then k else
           { k with specializes := if k.specializes.contains b then k.specializes else k.specializes ++ [b],
-                   checked := k.checked ++ [{ decl := toString ctor }] } }
+                   checked := k.checked ++ [{ decl := ⟨toString ctor⟩ }] } }
 
 /-- The DSL family of each witness law. -/
 def edgeKindOfLaw : KindEdges.EdgeLaw → EdgeKind
@@ -371,12 +378,12 @@ def harvestAlgebra (consts : Array Name) : HarvestM Unit := do
     let concl := ci.type.getForallBody
     let some spec := concl.getAppFn.constName?.bind KindEdges.specOf? | continue
     let fam := edgeKindOfLaw spec.law
-    let table := spec.isTable
+    let form : EdgeForm := if spec.isTable then .table else .witness
     let args := concl.getAppArgs
     let (kindArgs, exp?) ← match spec.exponent with
       | some i => pure ((args.eraseIdx! i).toList, ← evalRat c args[i]!)
       | none => pure (args.toList, none)
-    let mut names : List String := []
+    let mut names : List KindName := []
     let mut ok := true
     for a in kindArgs do
       if ok then
@@ -388,9 +395,9 @@ def harvestAlgebra (consts : Array Name) : HarvestM Unit := do
       | .difference => (names, none)
       | _ => (names.dropLast, names.getLast?)
     let edge : Edge :=
-      { name := c.lastComponentText, kind := fam, operands, result, table,
+      { name := ⟨c.lastComponentText⟩, kind := fam, operands, result, form,
         powerNum := exp?.map (·.num), powerDen := exp?.map (·.den),
-        source := some (toString c) }
+        source := some ⟨toString c⟩ }
     modifyModel fun m => { m with edges := m.edges ++ [edge] }
 
 /-! ## Modules, relations, requirements -/
@@ -399,56 +406,56 @@ def PortDir.ofProvenance : Provenance.PortDir → PortDir
   | .input => .input | .config => .config | .param => .param | .output => .output
   | .conditional => .conditional
 
-def IntroTier.ofProvenance : Provenance.IntroTier → IntroTier × Option String
+def IntroTier.ofProvenance : Provenance.IntroTier → IntroTier × Option IntroReason
   | .derived => (.derived, none) | .gated => (.gated, none)
-  | .attested r => (.attested, some r)
+  | .attested r => (.attested, some ⟨r⟩)
 
 def BoundaryRole.ofProvenance : Provenance.BoundaryRole → BoundaryRole
   | .model => .model | .specification => .specification
 
-def Aggregation.ofClass (node : String) : Provenance.AggregationClass → Aggregation
+def Aggregation.ofClass (node : NodeName) : Provenance.AggregationClass → Aggregation
   | .extensive => { node, cls := .extensive }
-  | .quasiExtensive t => { node, cls := .quasiExtensive, witness := some (toString t) }
-  | .conditionallyExtensive c => { node, cls := .conditionallyExtensive, witness := some (toString c) }
+  | .quasiExtensive t => { node, cls := .quasiExtensive, witness := some ⟨toString t⟩ }
+  | .conditionallyExtensive c => { node, cls := .conditionallyExtensive, witness := some ⟨toString c⟩ }
   | .intensive => { node, cls := .intensive }
   | .wholeProper => { node, cls := .wholeProper }
-  | .countKeyed s => { node, cls := .countKeyed, witness := some (toString s) }
-  | .extensiveAbout t => { node, cls := .extensiveAbout, witness := some (toString t) }
-  | .interfaceLicensed l => { node, cls := .interfaceLicensed, witness := some (toString l) }
+  | .countKeyed s => { node, cls := .countKeyed, witness := some ⟨toString s⟩ }
+  | .extensiveAbout t => { node, cls := .extensiveAbout, witness := some ⟨toString t⟩ }
+  | .interfaceLicensed l => { node, cls := .interfaceLicensed, witness := some ⟨toString l⟩ }
 
 def RelationKind.ofProvenance : Provenance.RelationKind → RelationKind
   | .inverts => .inverts | .refines => .refines | .equals => .equals | .boundedBy => .boundedBy
 
 def License.ofProvenance (l : Provenance.RelationLicense) : License :=
   match l.transfer with
-  | .exact r => { rung := l.rung, transfer := .exact, witness := toString r }
-  | .nonneg r => { rung := l.rung, transfer := .nonneg, witness := toString r }
-  | .restated w => { rung := l.rung, transfer := .restated, witness := toString w }
+  | .exact r => { rung := ⟨l.rung⟩, transfer := .exact, witness := ⟨toString r⟩ }
+  | .nonneg r => { rung := ⟨l.rung⟩, transfer := .nonneg, witness := ⟨toString r⟩ }
+  | .restated w => { rung := ⟨l.rung⟩, transfer := .restated, witness := ⟨toString w⟩ }
 
 def RequirementKind.ofProvenance : Provenance.RequirementKind → RequirementKind
   | .provable => .provable | .empirical => .empirical
 
 def ReqScope.ofProvenance : Provenance.RequirementScope → ReqScope
   | .all => .all
-  | .sort s => .sort (toString s)
-  | .objects os => .objects (os.map toString)
-  | .decided d => .decided (toString d)
+  | .sort s => .sort ⟨toString s⟩
+  | .objects os => .objects (os.map (⟨toString ·⟩))
+  | .decided d => .decided ⟨toString d⟩
 
-def optName (n : Name) : Option String := if n.isAnonymous then none else some (toString n)
+def optName (n : Name) : Option DeclName := if n.isAnonymous then none else some ⟨toString n⟩
 
 /-- The kind element a `KindRef` names: the declared kind for `.decl`, otherwise its
 rendering (a parameter, a signature, a tuple). -/
-def kindOfRef (r : Provenance.KindRef) : HarvestM String := do
+def kindOfRef (r : Provenance.KindRef) : HarvestM KindName := do
   match r with
-  | .decl n => return (← kindName? n).getD (toString n)
-  | r => return r.render
+  | .decl n => return (← kindName? n).getD ⟨toString n⟩
+  | r => return ⟨r.render⟩
 
 /-- The `Occurrence` fields an edge family determines: its tag and the family-specific
 arguments (`step` names its member, instance and arity; `select` its arity; `power` its
 exponent), absent for the families that carry none. -/
 structure FamilyFields where
   family : EdgeFamily
-  member : Option String := none
+  member : Option DeclName := none
   inst : Option Nat := none
   arity : Option Nat := none
   powerNum : Option Int := none
@@ -467,16 +474,16 @@ def familyOf (f : Provenance.EdgeFamily) : FamilyFields :=
   | .tableMul => { family := .tableMul }
   | .tableDiv => { family := .tableDiv }
   | .copy => { family := .copy }
-  | .step m i a => { family := .step, member := some (toString m), inst := i, arity := some a }
+  | .step m i a => { family := .step, member := some ⟨toString m⟩, inst := i, arity := some a }
   | .select n => { family := .select, arity := some n }
 
 def occurrenceOf (o : Provenance.Occurrence Provenance.NodeId Provenance.KindRef) :
     HarvestM Occurrence := do
   let ff := familyOf o.family
   let operands ← o.operands.mapM fun (n, k) => do
-    return ({ node := n.render, kind := ← kindOfRef k } : Operand)
-  return { family := ff.family, operands, result := o.result.render,
-           resultKind := ← kindOfRef o.resultKind, site := o.site, op := optName o.op,
+    return ({ node := ⟨n.render⟩, kind := ← kindOfRef k } : Operand)
+  return { family := ff.family, operands, result := ⟨o.result.render⟩,
+           resultKind := ← kindOfRef o.resultKind, site := ⟨o.site⟩, op := optName o.op,
            member := ff.member, inst := ff.inst, arity := ff.arity,
            powerNum := ff.powerNum, powerDen := ff.powerDen }
 
@@ -491,7 +498,7 @@ def provenanceOf (members : List Name) : HarvestM (List Intro × List Occurrence
     let p := g.provenance
     for i in p.intros do
       let (tier, reason) := IntroTier.ofProvenance i.tier
-      intros := intros ++ [{ node := i.node.render, kind := ← kindOfRef i.kind, tier, reason }]
+      intros := intros ++ [{ node := ⟨i.node.render⟩, kind := ← kindOfRef i.kind, tier, reason }]
     for o in p.occurrences do
       occs := occs ++ [← occurrenceOf o]
   return (intros, occs)
@@ -507,24 +514,24 @@ def harvestModules (consts : Array Name) : HarvestM Unit := do
     let some k ← attempt c "contract" (KindIncidence.contractValueOf c) | continue
     let ports ← k.ports.mapM fun p => do
       let node := p.node.render
-      return ({ name := ⟨node⟩, node := ⟨node⟩, kind := ⟨← kindOfRef p.kind⟩, dir := PortDir.ofProvenance p.dir } : Port)
+      return ({ name := ⟨node⟩, node := ⟨node⟩, kind := ← kindOfRef p.kind, dir := PortDir.ofProvenance p.dir } : Port)
     let (intros, occurrences) ← provenanceOf k.members
     let m : MetrologyModule :=
-      { name := c.lastComponentText, title := k.name, members := k.members.map toString, ports,
-        exits := k.exits.map (·.render),
-        deciders := k.deciders.map fun (n, d) => (n.render, toString d),
-        aggregations := k.aggregations.map fun (n, a) => Aggregation.ofClass n.render a,
-        suppliers := k.suppliers.map fun (n, d) => (n.render, toString d),
+      { name := ⟨c.lastComponentText⟩, title := ⟨k.name⟩, members := k.members.map (⟨toString ·⟩), ports,
+        exits := k.exits.map (⟨·.render⟩),
+        deciders := k.deciders.map fun (n, d) => ⟨⟨n.render⟩, ⟨toString d⟩⟩,
+        aggregations := k.aggregations.map fun (n, a) => Aggregation.ofClass ⟨n.render⟩ a,
+        suppliers := k.suppliers.map fun (n, d) => ⟨⟨n.render⟩, ⟨toString d⟩⟩,
         role := BoundaryRole.ofProvenance k.role,
         -- the assembly read wiring for at least one member: the hypergraph is stated
-        hypergraph := !(intros.isEmpty && occurrences.isEmpty), intros, occurrences,
-        source := some (toString c) }
+        hypergraph := if intros.isEmpty && occurrences.isEmpty then .unstated else .stated,
+        intros, occurrences, source := some ⟨toString c⟩ }
     modifyModel fun m' => { m' with modules := m'.modules ++ [m] }
 
 /-- The module element a contract declaration names. -/
-def moduleNameOf (n : Name) : HarvestM String := do
-  return ((← get).model.modules.find? (·.source == some (toString n))).map (·.name)
-    |>.getD (toString n)
+def moduleNameOf (n : Name) : HarvestM ModuleName := do
+  return ((← get).model.modules.find? (·.source == some ⟨toString n⟩)).map (·.name)
+    |>.getD ⟨toString n⟩
 
 def harvestRelations (consts : Array Name) : HarvestM Unit := do
   let env ← getEnv
@@ -532,12 +539,12 @@ def harvestRelations (consts : Array Name) : HarvestM Unit := do
     unless hasTypeHead env c ``Provenance.Relation do continue
     let some r ← eval? Provenance.Relation c (mkConst ``Provenance.Relation) (mkConst c) | continue
     let rel : Relation :=
-      { name := c.lastComponentText, left := ← moduleNameOf r.left, right := ← moduleNameOf r.right,
-        kind := RelationKind.ofProvenance r.kind, witness := toString r.witness,
-        claim := if r.claim.isEmpty then none else some r.claim, tolerance := optName r.tolerance,
-        hypotheses := r.hypotheses.map toString, licenses := r.licenses.map License.ofProvenance,
+      { name := ⟨c.lastComponentText⟩, left := ← moduleNameOf r.left, right := ← moduleNameOf r.right,
+        kind := RelationKind.ofProvenance r.kind, witness := ⟨toString r.witness⟩,
+        claim := if r.claim.isEmpty then none else some ⟨r.claim⟩, tolerance := optName r.tolerance,
+        hypotheses := r.hypotheses.map (⟨toString ·⟩), licenses := r.licenses.map License.ofProvenance,
         wellPosed := optName r.wellPosed, domain := optName r.domain, ambiguity := optName r.ambiguity,
-        source := some (toString c) }
+        source := some ⟨toString c⟩ }
     modifyModel fun m => { m with relations := m.relations ++ [rel] }
 
 def harvestRequirements (consts : Array Name) : HarvestM Unit := do
@@ -546,11 +553,11 @@ def harvestRequirements (consts : Array Name) : HarvestM Unit := do
     unless hasTypeHead env c ``Provenance.Requirement do continue
     let some r ← eval? Provenance.Requirement c (mkConst ``Provenance.Requirement) (mkConst c) | continue
     let req : Requirement :=
-      { name := c.lastComponentText, title := r.name, statement := r.statement,
+      { name := ⟨c.lastComponentText⟩, title := ⟨r.name⟩, statement := ⟨r.statement⟩,
         kind := RequirementKind.ofProvenance r.kind, governs := ← moduleNameOf r.governs,
-        port := r.port.map (·.render), scope := ReqScope.ofProvenance r.scope, witness := optName r.witness,
-        spotChecks := r.spotChecks.map toString, absent := optName r.absent,
-        referents := r.referents.map toString, source := some (toString c) }
+        port := r.port.map (⟨·.render⟩), scope := ReqScope.ofProvenance r.scope, witness := optName r.witness,
+        spotChecks := r.spotChecks.map (⟨toString ·⟩), absent := optName r.absent,
+        referents := r.referents.map (⟨toString ·⟩), source := some ⟨toString c⟩ }
     modifyModel fun m => { m with requirements := m.requirements ++ [req] }
 
 /-! ## Tapes -/
@@ -561,36 +568,36 @@ def harvestTapes (consts : Array Name) : HarvestM Unit := do
     unless hasTypeHead env c ``Paradigm.TapeGraph do continue
     let some t ← eval? Paradigm.TapeGraph c (mkConst ``Paradigm.TapeGraph) (mkConst c) | continue
     let tape : Tape :=
-      { name := c.lastComponentText,
-        vertices := t.vertices.map fun v => { name := v.name, parents := v.parents },
-        source := some (toString c) }
+      { name := ⟨c.lastComponentText⟩,
+        vertices := t.vertices.map fun v => { name := v.name.map VertexName.mk, parents := v.parents },
+        source := some ⟨toString c⟩ }
     modifyModel fun m => { m with tapes := m.tapes ++ [tape] }
 
 /-! ## Citations -/
 
 /-- Every `source` citation of a model, with the element citing it. -/
-def sourcesOf (m : PkcModel) : List (String × String) :=
-  (m.principles.filterMap fun p => p.source.map (p.name, ·))
-    ++ (m.kinds.filterMap fun k => k.source.map (k.name, ·))
-    ++ (m.edges.filterMap fun e => e.source.map (e.name, ·))
-    ++ (m.dedicated.filterMap fun d => d.source.map (d.name, ·))
-    ++ (m.units.filterMap fun u => u.source.map (u.name, ·))
-    ++ (m.modules.filterMap fun b => b.source.map (b.name, ·))
-    ++ (m.relations.filterMap fun r => r.source.map (r.name, ·))
-    ++ (m.requirements.filterMap fun r => r.source.map (r.name, ·))
-    ++ (m.tapes.filterMap fun t => t.source.map (t.name, ·))
-    ++ (m.tapeMatches.filterMap fun x => x.source.map (x.name, ·))
+def sourcesOf (m : PkcModel) : List (ElementName × DeclName) :=
+  (m.principles.filterMap fun p => p.source.map (⟨p.name.name⟩, ·))
+    ++ (m.kinds.filterMap fun k => k.source.map (⟨k.name.name⟩, ·))
+    ++ (m.edges.filterMap fun e => e.source.map (⟨e.name.name⟩, ·))
+    ++ (m.dedicated.filterMap fun d => d.source.map (⟨d.name.name⟩, ·))
+    ++ (m.units.filterMap fun u => u.source.map (⟨u.name.name⟩, ·))
+    ++ (m.modules.filterMap fun b => b.source.map (⟨b.name.name⟩, ·))
+    ++ (m.relations.filterMap fun r => r.source.map (⟨r.name.name⟩, ·))
+    ++ (m.requirements.filterMap fun r => r.source.map (⟨r.name.name⟩, ·))
+    ++ (m.tapes.filterMap fun t => t.source.map (⟨t.name.name⟩, ·))
+    ++ (m.tapeMatches.filterMap fun x => x.source.map (⟨x.name.name⟩, ·))
 
 /-- Every `checked` citation of a model, with the element citing it. -/
-def checkedOf (m : PkcModel) : List (String × Checked) :=
-  (m.kinds.flatMap fun k => k.checked.map (k.name, ·))
-    ++ (m.edges.flatMap fun e => e.checked.map (e.name, ·))
-    ++ (m.modules.flatMap fun b => b.checked.map (b.name, ·))
-    ++ (m.tapes.flatMap fun t => t.checked.map (t.name, ·))
-    ++ (m.tapeMatches.flatMap fun x => x.checked.map (x.name, ·))
+def checkedOf (m : PkcModel) : List (ElementName × Checked) :=
+  (m.kinds.flatMap fun k => k.checked.map (⟨k.name.name⟩, ·))
+    ++ (m.edges.flatMap fun e => e.checked.map (⟨e.name.name⟩, ·))
+    ++ (m.modules.flatMap fun b => b.checked.map (⟨b.name.name⟩, ·))
+    ++ (m.tapes.flatMap fun t => t.checked.map (⟨t.name.name⟩, ·))
+    ++ (m.tapeMatches.flatMap fun x => x.checked.map (⟨x.name.name⟩, ·))
 
 /-- Every declaration a model cites, as `source` or `checked`, with the element citing it. -/
-def citationsOf (m : PkcModel) : List (String × String) :=
+def citationsOf (m : PkcModel) : List (ElementName × DeclName) :=
   sourcesOf m ++ (checkedOf m).map fun (n, c) => (n, c.decl)
 
 /-- The axioms a kernel-checked proof may rest on. -/
@@ -629,10 +636,10 @@ def unverifiedCitations (m : PkcModel) : MetaM (List String) := do
   let env ← getEnv
   let mut out : List String := []
   for (elem, decl) in sourcesOf m do
-    unless env.contains decl.toName do
+    unless env.contains decl.name.toName do
       out := out ++ [s!"{elem}: source '{decl}' is not a declaration of the environment"]
   for (elem, c) in checkedOf m do
-    let n := c.decl.toName
+    let n := c.decl.name.toName
     if let some why ← notEvidence env n then
       out := out ++ [s!"{elem}: '{c.decl}' {why}"]
   return out
@@ -641,7 +648,7 @@ def unverifiedCitations (m : PkcModel) : MetaM (List String) := do
 
 /-- Harvest the PKC model of a scope, with the warnings — the declarations in scope the
 harvester skipped, and why. `packageName` names the SysML package it becomes. -/
-def harvest (scope : Array Name) (packageName : String) : MetaM (PkcModel × Array String) := do
+def harvest (scope : Array Name) (packageName : PackageName) : MetaM (PkcModel × Array String) := do
   let consts := scopedConstants (← getEnv) scope
   let act : HarvestM Unit := do
     harvestKinds consts
@@ -660,7 +667,7 @@ def harvest (scope : Array Name) (packageName : String) : MetaM (PkcModel × Arr
 that wants the kind catalogue and nothing else: the warnings name only a kind declaration or a
 specialization witness the harvester skipped, so a contract, unit, module or requirement it
 cannot read does not stand in the way of the catalogue. -/
-def harvestKindCatalogue (scope : Array Name) (packageName : String)
+def harvestKindCatalogue (scope : Array Name) (packageName : PackageName)
     : MetaM (PkcModel × Array String) := do
   let consts := scopedConstants (← getEnv) scope
   let act : HarvestM Unit := do

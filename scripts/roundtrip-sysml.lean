@@ -8,7 +8,7 @@ open Lean PropertyKindCalculus.Interchange
 `scripts/roundtrip-sysml.sh` runs the emission and the conversion first; this script reads
 `.lake/build/sysml/<Package>.api.json` back and compares, failing on the first difference. -/
 
-def check (scope : Array Name) (pkg : String) : MetaM Unit := do
+def check (scope : Array Name) (pkg : PackageName) : MetaM Unit := do
   let (h, skipped) ← Harvest.harvest scope pkg
   for w in skipped do IO.eprintln s!"{pkg}: harvest: {w}"
   let text ← IO.FS.readFile s!".lake/build/sysml/{pkg}.api.json"
@@ -29,5 +29,5 @@ def check (scope : Array Name) (pkg : String) : MetaM Unit := do
       throwError "{pkg}: round trip differs in {diff.filter (!·.2) |>.map (·.1)}"
 
 run_meta do
-  check #[`PropertyKindCalculus.Iso80000.Part3] "PKC_ISO80000_3"
-  check #[`Tutorial.HarmonicOscillator] "HarmonicOscillatorRequirements"
+  check #[`PropertyKindCalculus.Iso80000.Part3] ⟨"PKC_ISO80000_3"⟩
+  check #[`Tutorial.HarmonicOscillator] ⟨"HarmonicOscillatorRequirements"⟩

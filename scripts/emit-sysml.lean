@@ -8,7 +8,7 @@ harmonic-oscillator requirements tutorial (modules, relations, requirements) —
 `.lake/build/sysml/<Package>.sysml` beside its `PkcModel` JSON. Run with
 `lake env lean scripts/emit-sysml.lean` after `lake build Interchange Iso80000 Tutorial`. -/
 
-def emitScope (scope : Array Name) (pkg : String) : MetaM Unit := do
+def emitScope (scope : Array Name) (pkg : PackageName) : MetaM Unit := do
   let (m, warnings) ← Harvest.harvest scope pkg
   for w in warnings do IO.eprintln s!"{pkg}: {w}"
   IO.FS.createDirAll ".lake/build/sysml"
@@ -22,5 +22,5 @@ def emitScope (scope : Array Name) (pkg : String) : MetaM Unit := do
     {warnings.size} skipped declaration(s)"
 
 run_meta do
-  emitScope #[`PropertyKindCalculus.Iso80000.Part3] "PKC_ISO80000_3"
-  emitScope #[`Tutorial.HarmonicOscillator] "HarmonicOscillatorRequirements"
+  emitScope #[`PropertyKindCalculus.Iso80000.Part3] ⟨"PKC_ISO80000_3"⟩
+  emitScope #[`Tutorial.HarmonicOscillator] ⟨"HarmonicOscillatorRequirements"⟩

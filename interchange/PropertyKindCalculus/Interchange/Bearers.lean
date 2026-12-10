@@ -65,7 +65,7 @@ def stated (m : PkcModel) (r : QuantityRef) : Option SameSystem.Bearer :=
 /-- The kinds a module classes `extensive` for the feature, by the ports that type it. -/
 def extensiveKinds (m : PkcModel) (r : QuantityRef) : List KindName :=
   (typingPorts m r).filterMap fun (b, p) =>
-    if b.aggregations.any fun a => a.node == p.node.name && a.cls == .extensive
+    if b.aggregations.any fun a => a.node == p.node && a.cls == .extensive
     then some p.kind else none
 
 /-- **Are features all of one extensive kind?** -/

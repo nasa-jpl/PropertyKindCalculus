@@ -49,9 +49,9 @@ def originOf (cfg : Config) (c : Name) : MetaM (Option Origin) := do
 /-- What a kind states beside `KindOfProperty`, as fields. -/
 def extraFields (k : Harvest.KindData) (standardTitle : Option String := none) : List Field :=
   k.dimension.map (fun d => ⟨"dimension", s!"{d.base}^{d.num}/{d.den}"⟩)
-    ++ optional "standardRef" k.standardRef ++ optional "standardTitle" standardTitle
-    ++ optional "catalogueItem" k.catalogueItem
-    ++ optional "symbol" k.symbol ++ optional "coherentUnit" k.coherentUnit
+    ++ optional "standardRef" (k.standardRef.map (·.ref)) ++ optional "standardTitle" standardTitle
+    ++ optional "catalogueItem" (k.catalogueItem.map (·.item))
+    ++ optional "symbol" (k.symbol.map (·.symbol)) ++ optional "coherentUnit" (k.coherentUnit.map (·.symbol))
 
 def scaleText : Scale → String
   | .nominal => "nominal" | .ordinal => "ordinal" | .interval => "interval" | .ratio => "ratio"
@@ -77,11 +77,11 @@ def items (cfg : Config) (scope : Array Name) : MetaM (List Item × Array String
   let act : Harvest.HarvestM Unit := do
     Harvest.harvestKinds consts
     Harvest.harvestAlgebra consts
-  let (_, s) ← act.run { model := { packageName := "Review" } }
+  let (_, s) ← act.run { model := { packageName := ⟨"Review"⟩ } }
   let m := s.model
   let mut warnings := s.warnings
   let mut found : Array Item := #[]
-  let idOf (name : String) : String := ((m.kind? name).map (·.id)).getD name
+  let idOf (name : KindName) : String := ((m.kind? name).map (·.id.id)).getD name.name
   let located (c : Name) : MetaM (Option Origin) := originOf cfg c
   -- each kind constant is read on its own: the model above merges the kinds that share an `id`
   let views := [(``KindOfProperty, ``Harvest.KindData.ofKind),
@@ -97,18 +97,18 @@ def items (cfg : Config) (scope : Array Name) : MetaM (List Item × Array String
         Prod.fst <$> (Harvest.evalString c (mkApp (mkConst ``Iso80000.StandardRef.title)
           (mkApp (mkConst ``Iso80000.CataloguedKind.ref) (mkConst c)))).run s
       match ← located c with
-      | some o => found := found.push (Item.ofKindFields o data.id (scaleText data.scale) data.principle
+      | some o => found := found.push (Item.ofKindFields o data.id.id (scaleText data.scale) (data.principle.map (·.id))
           (extraFields data title?))
       | none => warnings := warnings.push s!"{c}: kind skipped: its source file is not in the repository"
   for e in m.edges do
-    let c := (e.source.getD e.name).toName
+    let c := ((e.source.map (·.name)).getD e.name.name).toName
     match ← located c with
     | some o =>
       let exponent := match e.powerNum, e.powerDen with
         | some n, some d => some (n, d)
         | _, _ => none
       found := found.push (Item.ofEdge o (toString c) (familyText e.kind) (e.operands.map idOf)
-        (e.result.map idOf) e.table exponent)
+        (e.result.map idOf) (e.form == .table) exponent)
     | none => warnings := warnings.push s!"{c}: edge skipped: its source file is not in the repository"
   -- each constructor `E a b` of an edge relation is one direct specialization
   for rel in consts.filter (Harvest.isEdgeRelation env ·) do

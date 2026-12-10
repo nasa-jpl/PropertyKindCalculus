@@ -226,20 +226,20 @@ def Doc.keyword? (d : Doc) (e : Element) : Option String :=
       if t.isLibrary then t.shortName else none
 
 /-- The `@Source` / `@Checked` citations of a usage. -/
-def Doc.citations (d : Doc) (e : Element) : Option String × List Checked :=
+def Doc.citations (d : Doc) (e : Element) : Option DeclName × List Checked :=
   (d.kids e.id).foldl (init := (none, [])) fun (src, chk) m =>
     if m.type != "MetadataUsage" then (src, chk) else
     match m.typeIds.head? >>= d.get? >>= (·.name) with
     | some "Source" =>
       match d.bindings m |>.lookup "decl" with
-      | some (.str s) => (some s, chk)
+      | some (.str s) => (some ⟨s⟩, chk)
       | _ => (src, chk)
     | some "Checked" =>
       let b := d.bindings m
       match b.lookup "decl" with
       | some (.str s) =>
-        let st := match b.lookup "statement" with | some (.str t) => some t | _ => none
-        (src, chk ++ [{ decl := s, statement := st }])
+        let st := match b.lookup "statement" with | some (.str t) => some (StatementText.mk t) | _ => none
+        (src, chk ++ [{ decl := ⟨s⟩, statement := st }])
       | _ => (src, chk)
     | _ => (src, chk)
 
@@ -358,7 +358,7 @@ def readPrinciple (d : Doc) (e : Element) : ReadM Principle := do
   let name := e.name.getD e.id
   let b := d.bindings e
   let (source, _) := d.citations e
-  return { name, id := ← need b "id" s!"#principle {name}", source }
+  return { name := ⟨name⟩, id := ⟨← need b "id" s!"#principle {name}"⟩, source }
 
 /-- A kind as read, and whether its `scale` was written. A species that subsets a genus may
 omit the scale; `inheritFromGenus` then fills in the placeholder from the genus. -/
@@ -376,28 +376,34 @@ def readKind (d : Doc) (e : Element) : ReadM ReadKind := do
     let base ← need fb "base" s!"#kind {name} dimension"
     let num := (intField fb "num").getD 0
     let den := (natField fb "den").getD 1
-    return some ({ base, num, den } : DimExponent)
+    return some ({ base := ⟨base⟩, num, den } : DimExponent)
   let (scale, scaleWritten) ← match strField b "scale" with
     | some sc => do pure (← scaleOf sc, true)
     | none =>
       if (d.subsetsModel e).isEmpty then throw s!"#kind {name}: missing 'scale'"
       else pure (.ratio, false)
   let kind : Kind :=
-    { name, id := ← need b "id" s!"#kind {name}", scale,
-      principle := strField b "principle", specializes := d.subsetsModel e, dimension,
-      standardRef := strField b "standardRef", catalogueItem := strField b "catalogueItem",
-      symbol := strField b "symbol", coherentUnit := strField b "coherentUnit", source, checked }
+    { name := ⟨name⟩, id := ⟨← need b "id" s!"#kind {name}"⟩, scale,
+      principle := (strField b "principle").map PrincipleName.mk,
+      specializes := (d.subsetsModel e).map KindName.mk, dimension,
+      standardRef := (strField b "standardRef").map StandardRef.mk,
+      catalogueItem := (strField b "catalogueItem").map CatalogueItem.mk,
+      symbol := (strField b "symbol").map QuantitySymbol.mk,
+      coherentUnit := (strField b "coherentUnit").map UnitSymbol.mk, source, checked }
   return { kind, scaleWritten }
 
 def readEdge (d : Doc) (e : Element) (kind : EdgeKind) : ReadM Edge := do
   let name := e.name.getD e.id
   let b := d.bindings e
   let (source, checked) := d.citations e
-  let ends := d.ends e
+  let ends := (d.ends e).map KindName.mk
   let (operands, result) := match kind with
     | .difference => (ends, none)
     | _ => (ends.dropLast, ends.getLast?)
-  return { name, kind, operands, result, table := (b.lookup "table" >>= asBool).getD false,
+  let form : EdgeForm := match b.lookup "table" >>= asBool with
+    | some true => .table
+    | _ => .witness
+  return { name := ⟨name⟩, kind, operands, result, form,
            powerNum := if kind == .power then intField b "num" else none,
            powerDen := if kind == .power then some ((natField b "den").getD 1) else none,
            source, checked }
@@ -406,15 +412,15 @@ def readDedicated (d : Doc) (e : Element) : ReadM Dedicated := do
   let name := e.name.getD e.id
   let b := d.bindings e
   let (source, _) := d.citations e
-  return { name, sort := ← need b "sort" s!"#dedicated {name}",
-           component := ← need b "component" s!"#dedicated {name}",
-           kind := ← need b "kind" s!"#dedicated {name}", source }
+  return { name := ⟨name⟩, sort := ⟨← need b "sort" s!"#dedicated {name}"⟩,
+           component := ⟨← need b "component" s!"#dedicated {name}"⟩,
+           kind := ⟨← need b "kind" s!"#dedicated {name}"⟩, source }
 
 def readUnit (d : Doc) (e : Element) : ReadM MetrologicalUnit := do
   let name := e.name.getD e.id
   let b := d.bindings e
   let (source, _) := d.citations e
-  return { name, kind := ← need b "kind" s!"#unit {name}", symbol := ← need b "symbol" s!"#unit {name}",
+  return { name := ⟨name⟩, kind := ⟨← need b "kind" s!"#unit {name}"⟩, symbol := ⟨← need b "symbol" s!"#unit {name}"⟩,
            source }
 
 /-! ## The bearer layer -/
@@ -657,10 +663,11 @@ def readOccurrence (d : Doc) (f : Element) (ctx : String) : ReadM Occurrence := 
   let operands ← (d.nested f).filterMapM fun (root, op) => do
     if root != "operands" then return none
     let ob := d.bindings op
-    return some ({ node := ← need ob "node" s!"{ctx} operand", kind := ← need ob "kind" s!"{ctx} operand" } : Operand)
+    return some ({ node := ⟨← need ob "node" s!"{ctx} operand"⟩, kind := ⟨← need ob "kind" s!"{ctx} operand"⟩ } : Operand)
   return { family := ← enumField b "family" familyOf ctx, operands,
-           result := ← need b "result" ctx, resultKind := ← need b "resultKind" ctx,
-           site := ← need b "site" ctx, op := strField b "op", member := strField b "member",
+           result := ⟨← need b "result" ctx⟩, resultKind := ⟨← need b "resultKind" ctx⟩,
+           site := ⟨← need b "site" ctx⟩, op := (strField b "op").map DeclName.mk,
+           member := (strField b "member").map DeclName.mk,
            inst := natField b "instance", arity := natField b "arity",
            powerNum := intField b "powerNum", powerDen := natField b "powerDen" }
 
@@ -686,23 +693,27 @@ def readModule (d : Doc) (pkg : Element) (e : Element) : ReadM MetrologyModule :
     | "aggregations" =>
       let node ← need fb "node" s!"{ctx} aggregation"
       let cls ← enumField fb "class" aggregationOf s!"{ctx} aggregation"
-      aggregations := aggregations ++ [{ node, cls, witness := strField fb "witness" }]
+      aggregations := aggregations ++ [{ node := ⟨node⟩, cls, witness := (strField fb "witness").map DeclName.mk }]
     | "intros" =>
       let node ← need fb "node" s!"{ctx} intro"
       let kind ← need fb "kind" s!"{ctx} intro"
       let tier ← enumField fb "tier" tierOf s!"{ctx} intro"
-      intros := intros ++ [{ node, kind, tier, reason := strField fb "reason" }]
+      intros := intros ++ [{ node := ⟨node⟩, kind := ⟨kind⟩, tier, reason := (strField fb "reason").map IntroReason.mk }]
     | "occurrences" => occurrences := occurrences ++ [← readOccurrence d f s!"{ctx} occurrence"]
     | other => warn s!"{ctx}: unplaced nested '{other}'"
-  let pair (s : String) : String × String :=
+  let pair (s : String) : NodeName × DeclName :=
     match s.splitOn " := " with
-    | [a, b] => (a, b)
-    | _ => (s, "")
-  return { name, title := (strField b "name").getD name, members := strsField b "members", ports,
-           exits := strsField b "exits", deciders := (strsField b "deciders").map pair, aggregations,
-           suppliers := (strsField b "suppliers").map pair,
+    | [a, b] => (⟨a⟩, ⟨b⟩)
+    | _ => (⟨s⟩, ⟨""⟩)
+  let stated := (b.lookup "hypergraph" >>= asBool).getD false || !intros.isEmpty || !occurrences.isEmpty
+  return { name := ⟨name⟩, title := ⟨(strField b "name").getD name⟩,
+           members := (strsField b "members").map DeclName.mk, ports,
+           exits := (strsField b "exits").map NodeName.mk,
+           deciders := (strsField b "deciders").map fun s => let (n, d) := pair s; ⟨n, d⟩,
+           aggregations,
+           suppliers := (strsField b "suppliers").map fun s => let (n, d) := pair s; ⟨n, d⟩,
            role := ((strField b "role") >>= roleOf).getD .model,
-           hypergraph := (b.lookup "hypergraph" >>= asBool).getD false || !intros.isEmpty || !occurrences.isEmpty,
+           hypergraph := if stated then .stated else .unstated,
            intros, occurrences, source, checked }
 
 def readRelation (d : Doc) (e : Element) : ReadM Relation := do
@@ -714,24 +725,27 @@ def readRelation (d : Doc) (e : Element) : ReadM Relation := do
   let licenses ← (d.nested e).filterMapM fun (root, f) => do
     if root != "licenses" then return none
     let lb := d.bindings f
-    return some ({ rung := ← need lb "rung" s!"{ctx} license",
+    return some ({ rung := ⟨← need lb "rung" s!"{ctx} license"⟩,
                    transfer := ← enumField lb "transfer" transferOf s!"{ctx} license",
-                   witness := ← need lb "witness" s!"{ctx} license" } : License)
-  return { name, left, right, kind := ← enumField b "kind" relationOf ctx, witness := ← need b "witness" ctx,
-           claim := strField b "claim", tolerance := strField b "tolerance",
-           hypotheses := strsField b "hypotheses", licenses, wellPosed := strField b "wellPosed",
-           domain := strField b "domain", ambiguity := strField b "ambiguity", source }
+                   witness := ⟨← need lb "witness" s!"{ctx} license"⟩ } : License)
+  let decl (field : String) : Option DeclName := (strField b field).map DeclName.mk
+  return { name := ⟨name⟩, left := ⟨left⟩, right := ⟨right⟩, kind := ← enumField b "kind" relationOf ctx,
+           witness := ⟨← need b "witness" ctx⟩,
+           claim := (strField b "claim").map ClaimText.mk, tolerance := decl "tolerance",
+           hypotheses := (strsField b "hypotheses").map DeclName.mk, licenses, wellPosed := decl "wellPosed",
+           domain := decl "domain", ambiguity := decl "ambiguity", source }
 
 def readRequirement (d : Doc) (e : Element) : ReadM Requirement := do
   let name := e.name.getD e.id
   let ctx := s!"#req {name}"
   let b := d.bindings e
   let (source, _) := d.citations e
-  return { name, title := (strField b "name").getD name, statement := ← need b "statement" ctx,
-           kind := ← enumField b "kind" requirementOf ctx, governs := ← need b "governs" ctx,
-           port := strField b "port", scope := ← scopeField b ctx, witness := strField b "witness",
-           spotChecks := strsField b "spotChecks", absent := strField b "absent",
-           referents := strsField b "referents", source }
+  let decl (field : String) : Option DeclName := (strField b field).map DeclName.mk
+  return { name := ⟨name⟩, title := ⟨(strField b "name").getD name⟩, statement := ⟨← need b "statement" ctx⟩,
+           kind := ← enumField b "kind" requirementOf ctx, governs := ⟨← need b "governs" ctx⟩,
+           port := (strField b "port").map NodeName.mk, scope := ← scopeField b ctx, witness := decl "witness",
+           spotChecks := (strsField b "spotChecks").map DeclName.mk, absent := decl "absent",
+           referents := (strsField b "referents").map DeclName.mk, source }
 
 def readTape (d : Doc) (e : Element) : ReadM Tape := do
   let name := e.name.getD e.id
@@ -739,8 +753,8 @@ def readTape (d : Doc) (e : Element) : ReadM Tape := do
   let vertices := (d.nested e).filterMap fun (root, f) =>
     if root != "vertices" then none else
     let vb := d.bindings f
-    some ({ name := strField vb "name", parents := (vb.lookup "parents").map asNats |>.getD [] } : TapeVertex)
-  return { name, vertices, source, checked }
+    some ({ name := (strField vb "name").map VertexName.mk, parents := (vb.lookup "parents").map asNats |>.getD [] } : TapeVertex)
+  return { name := ⟨name⟩, vertices, source, checked }
 
 def readMatch (d : Doc) (e : Element) : ReadM TapeMatch := do
   let name := e.name.getD e.id
@@ -755,21 +769,21 @@ def readMatch (d : Doc) (e : Element) : ReadM TapeMatch := do
     match root with
     | "components" =>
       let node ← need fb "node" s!"{ctx} component"
-      components := components ++ [{ node, vertices := ((fb.lookup "vertices").map asNats).getD [] }]
+      components := components ++ [{ node := ⟨node⟩, vertices := ((fb.lookup "vertices").map asNats).getD [] }]
     | "realized" =>
       realized := realized ++ [{ occ := (natField fb "occ").getD 0,
                                  interior := ((fb.lookup "interior").map asNats).getD [] }]
     | "carrier" =>
       let rung ← need fb "rung" s!"{ctx} carrier"
-      carrier := some { rung, platform := strField fb "platform" }
+      carrier := some { rung := ⟨rung⟩, platform := (strField fb "platform").map PlatformName.mk }
     | other => warn s!"{ctx}: unplaced nested '{other}'"
-  return { name, moduleName, tape, components, realized, carrier, source, checked }
+  return { name := ⟨name⟩, moduleName := ⟨moduleName⟩, tape := ⟨tape⟩, components, realized, carrier, source, checked }
 
 /-- A species written without a dimension vector or a scale inherits its genus's — the
 subsetting carries both, and the emitter omits a vector the genus already states.
 `unscaled` names the kinds whose scale was not written. -/
-def inheritFromGenus (m : PkcModel) (unscaled : List String) : Except String PkcModel := do
-  let step (ks : List Kind) (open_ : List String) : List Kind × List String :=
+def inheritFromGenus (m : PkcModel) (unscaled : List KindName) : Except String PkcModel := do
+  let step (ks : List Kind) (open_ : List KindName) : List Kind × List KindName :=
     ks.foldl (init := ([], open_)) fun (acc, open_) k =>
       let genus := k.specializes.findSome? fun g => ks.find? (·.name == g)
       -- the vector comes from the first genus that states one (the emitter omits a species'
@@ -805,7 +819,7 @@ def Element.isReferenceOnly (e : Element) : Bool :=
 /-- Read a namespace of the model — the package, a nested package, or a part — into the
 model: every keyworded usage, and the bearer layer of the unkeyworded ones. -/
 partial def readNamespace (d : Doc) (pkg : Element) (owner : Element) (m : PkcModel)
-    (unscaled : List String) : ReadM (PkcModel × List String) := do
+    (unscaled : List KindName) : ReadM (PkcModel × List KindName) := do
   let mut m := m
   let mut unscaled := unscaled
   for e in d.kids owner.id do
@@ -846,11 +860,11 @@ partial def readNamespace (d : Doc) (pkg : Element) (owner : Element) (m : PkcMo
 
 /-- Read the model package: the one top-level package outside the DSL library (or the one
 named), every keyworded usage it owns, and its bearer layer. -/
-def readModel (d : Doc) (packageName : Option String := none) : ReadM PkcModel := do
+def readModel (d : Doc) (packageName : Option PackageName := none) : ReadM PkcModel := do
   let pkgs := d.elements.toList.filter fun e => e.type == "Package" && !e.isLibrary && e.name != some "PKC"
-    && ((e.owner >>= d.get?).map (·.type != "Package")).getD true && (packageName.isNone || e.name == packageName)
+    && ((e.owner >>= d.get?).map (·.type != "Package")).getD true && (packageName.isNone || e.name == packageName.map (·.name))
   let some pkg := pkgs.head? | throw "no model package found in the element list"
-  let (m, unscaled) ← readNamespace d pkg pkg { packageName := pkg.name.getD pkg.id } []
+  let (m, unscaled) ← readNamespace d pkg pkg { packageName := ⟨pkg.name.getD pkg.id⟩ } []
   -- the parts the model refers to and does not declare: those a usage inherits
   let refs := m.formulas.flatMap (·.operands) ++ m.links.flatMap fun l => [l.source, l.target]
   let named := refs.filterMap (·.part) ++ m.modules.flatMap (·.ports.filterMap (·.bearer))
@@ -869,7 +883,7 @@ def readModel (d : Doc) (packageName : Option String := none) : ReadM PkcModel :
 
 /-- Read a `PkcModel` from the API element list's JSON text; the warnings are the elements
 the reader could not place. -/
-def read (text : String) (packageName : Option String := none) :
+def read (text : String) (packageName : Option PackageName := none) :
     Except String (PkcModel × Array String) := do
   let j ← Json.parse text
   let d ← Doc.ofJson j
