@@ -70,7 +70,7 @@ package «PropertyKindCalculus» where
   -- The package version — the single source of truth. `scripts/bump-version.sh`
   -- reads and bumps it here, and the blueprint reads this same line at build time
   -- (its `{version}[]` role) so the published document never drifts from the source.
-  version := v!"0.117.0"
+  version := v!"0.118.0"
   leanOptions := #[
     ⟨`autoImplicit, false⟩,
     ⟨`relaxedAutoImplicit, false⟩]
@@ -156,7 +156,7 @@ require subverso from git
 -- prov.lean is not publicly available yet: resolving this package needs read access to it
 require prov from git
   "https://github.com/Open-MBEE/prov.lean.git" @
-  "52ed2114314a8cf89825b8db202e9c6cb99a7405"
+  "v0.14.0"
 
 -- NOTE (2026-08-24): there is deliberately **no mathlib require here**, for the same
 -- reason there is no doc-gen4 one (below). Mathlib arrives transitively, and the two
