@@ -25,7 +25,10 @@
   {"name": "Nested::rack1.shelf", "individual": false},
   {"name": "Nested::rack2", "individual": false},
   {"name": "Nested::rack2.sensor", "individual": true},
-  {"name": "Nested::rack2.shelf", "individual": false}],
+  {"name": "Nested::rack2.shelf", "individual": false},
+  {"name": "Nested::tree", "individual": false},
+  {"name": "Nested::tree.left", "individual": false},
+  {"name": "Nested::tree.right", "individual": false}],
  "packageName": "ObservatoryBearers",
  "modules":
  [{"title": "observing",

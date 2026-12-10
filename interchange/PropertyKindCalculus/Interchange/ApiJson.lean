@@ -464,18 +464,19 @@ def Doc.partName (d : Doc) (pkg : Element) (full : List Element) : Option String
 
 /-- The parts a usage has by inheriting them from its definition, each under the path that
 reaches it through this usage and with the individuality its declaration gives it:
-`rack1.sensor` and `rack2.sensor` are two parts of the model, as `partName` names them. -/
-partial def Doc.inheritedParts (d : Doc) (pkg : Element) (full : List Element) (fuel : Nat := 16) :
-    List PartDecl :=
-  if fuel == 0 then [] else
+`rack1.sensor` and `rack2.sensor` are two parts of the model, as `partName` names them. A
+definition already on the path is not entered again, so the parts listed are those of the
+usage's finite structure and a definition that contains itself does not multiply them. -/
+partial def Doc.inheritedParts (d : Doc) (pkg : Element) (full : List Element)
+    (entered : List String := []) : List PartDecl :=
   match full.getLast? with
   | none => []
   | some last =>
-    (last.typeIds.filterMap d.get?).flatMap fun t =>
+    ((last.typeIds.filter fun t => !entered.contains t).filterMap d.get?).flatMap fun t =>
       ((d.kids t.id).filter (·.isPart)).flatMap fun k =>
         let reached := full ++ [k]
         { name := d.pathOf pkg reached, individual := k.isIndividual } ::
-          d.inheritedParts pkg reached (fuel - 1)
+          d.inheritedParts pkg reached (t.id :: entered)
 
 /-- A feature reached by a chain of model elements, as a `QuantityRef`. The chain is
 completed with the usages that own its first element. -/

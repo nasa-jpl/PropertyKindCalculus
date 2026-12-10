@@ -156,6 +156,9 @@ package ObservatoryBearers {
 		}
 		part rack1 : Rack;
 		part rack2 : Rack;
+		// A definition that contains itself: its usage lists each branch once, not without end.
+		part def Tree { part left : Tree; part right : Tree; }
+		part tree : Tree;
 
 		#module racks : Module {
 			:>> name = "racks";
