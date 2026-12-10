@@ -251,6 +251,9 @@ def twoKinds : PkcModel :=
 -- a model written before a `QuantityRef` listed its redefinitions still reads
 #guard ((fromJson? (Json.mkObj [("path", "a.b"), ("crossing", false)]) : Except String QuantityRef).toOption
   == some { path := "a.b" })
+-- a list of redefinitions that is not one of names is an error, not an empty list
+#guard ((fromJson? (Json.mkObj [("path", "a.b"), ("crossing", false), ("redefinitions", toJson [1])])
+  : Except String QuantityRef).toOption.isNone)
 
 end PropertyKindCalculus.Tests.Interchange.Bearers
 

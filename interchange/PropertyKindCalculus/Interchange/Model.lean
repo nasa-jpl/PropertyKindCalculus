@@ -402,7 +402,9 @@ instance : FromJson QuantityRef where
     let part ← j.getObjValAs? (Option String) "part"
     let crossing ← j.getObjValAs? Bool "crossing"
     let feature ← j.getObjValAs? (Option String) "feature"
-    let redefinitions := (j.getObjValAs? (List String) "redefinitions").toOption.getD []
+    let redefinitions ← match j.getObjVal? "redefinitions" with
+      | .ok v => fromJson? v
+      | .error _ => pure ([] : List String)
     pure { path, part, crossing, feature, redefinitions }
 
 /-- What relates two features so that a bearer travels between them. -/
