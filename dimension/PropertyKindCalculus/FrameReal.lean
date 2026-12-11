@@ -214,10 +214,8 @@ theorem FrameChange.IsOrthonormal.comp {c₂ : FrameChange n ℝ g h} {c₁ : Fr
         simp
     _ = if i = j then 1 else 0 := h₁ i j
 
-/-- **The transpose of an orthonormal change undoes it**, on components. The return trip
-applies `Cᵀ C`, which `IsOrthonormal` states to be the identity: orthonormal columns are the
-whole hypothesis, and no condition on the rows is used. The other order is
-`mulVec_mulVec_transpose`. -/
+/-- **The transpose of an orthonormal change undoes it**, on components: the return trip is
+`Cᵀ C`, which `IsOrthonormal` states to be the identity. `C Cᵀ` is `mulVec_mulVec_transpose`. -/
 theorem mulVec_transpose_mulVec {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
     (v : Fin n → ℝ) : c.transpose.mulVec (c.mulVec v) = v := by
   rw [← mulVec_comp]
@@ -238,8 +236,7 @@ theorem toFrameVector_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonorma
   exact mulVec_transpose_mulVec hc m
 
 /-- **The transpose of an orthonormal change is orthonormal**: `Cᵀ C = I` gives `C Cᵀ = I`,
-so the rows are orthonormal too. This is where the matrix being square is used: a one-sided
-inverse of a square matrix over a field is two-sided. -/
+because a one-sided inverse of a square matrix over a field is two-sided. -/
 theorem FrameChange.IsOrthonormal.transpose {c : FrameChange n ℝ f g}
     (hc : c.IsOrthonormal) : c.transpose.IsOrthonormal := by
   rw [isOrthonormal_iff] at hc ⊢
