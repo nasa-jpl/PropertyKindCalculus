@@ -25,7 +25,7 @@ Each answer is a checked fact, and the limits are stated beside them.
      discharged from `cos² + sin² = 1`, not assumed.
   3. **Fusing the rotations is licensed**: the single matrix an optimizer would build gives
      the reading the three staged rotations give (`fused_eq_staged`), and its transpose
-     brings the reading back (`there_and_back`).
+     brings the reading back, in either order (`there_and_back`, `back_and_there`).
   4. **What the model asserts does not move**: the squared radius and the squared speed are
      the same number in both frames (`radiusSq_invariant`, `speedSq_invariant`). **A
      component moves** (`height_moves`): on a polar orbit the body a quarter turn past
@@ -44,9 +44,10 @@ Each answer is a checked fact, and the limits are stated beside them.
 
 ## What is not claimed
 
-  * The theorems are stated at `ℝ`, the specification carrier. The same definitions run at
-    `Float`, where the fused matrix and the staged rotations agree only to rounding. That gap
-    belongs to the uncertainty layer (numerical adequacy), not to the frame index.
+  * The theorems are stated at `ℝ`, the specification carrier; the laws they rest on hold
+    over any commutative ring (`FrameLaws`). The same definitions run at `Float`, which is
+    not a ring: there the fused matrix and the staged rotations agree only to rounding. That
+    gap belongs to the uncertainty layer (numerical adequacy), not to the frame index.
   * A frame here is an identity and a change of frame is a linear change of basis with a
     shared origin (the primary focus). A frame that rotates with time, an origin that moves,
     and curvilinear coordinates are outside `Frame`.
@@ -129,25 +130,19 @@ structure Elements where
 
 /-- A turn about the third axis. -/
 noncomputable def aboutThird (f g : Frame) (t : Turn) : FrameChange 3 ℝ f g :=
-  ⟨![![t.cos, -t.sin, 0], ![t.sin, t.cos, 0], ![0, 0, 1]]⟩
+  FrameChange.aboutThird f g t.cos t.sin
 
 /-- A turn about the first axis. -/
 noncomputable def aboutFirst (f g : Frame) (t : Turn) : FrameChange 3 ℝ f g :=
-  ⟨![![1, 0, 0], ![0, t.cos, -t.sin], ![0, t.sin, t.cos]]⟩
+  FrameChange.aboutFirst f g t.cos t.sin
 
 theorem aboutThird_isOrthonormal (f g : Frame) (t : Turn) :
-    (aboutThird f g t).IsOrthonormal := by
-  rw [isOrthonormal_iff]
-  intro i j
-  fin_cases i <;> fin_cases j <;> simp [aboutThird, Fin.sum_univ_succ] <;>
-    first | exact t.unit | (rw [add_comm]; exact t.unit) | ring
+    (aboutThird f g t).IsOrthonormal :=
+  FrameLaws.aboutThird_isOrthonormal f g t.unit
 
 theorem aboutFirst_isOrthonormal (f g : Frame) (t : Turn) :
-    (aboutFirst f g t).IsOrthonormal := by
-  rw [isOrthonormal_iff]
-  intro i j
-  fin_cases i <;> fin_cases j <;> simp [aboutFirst, Fin.sum_univ_succ] <;>
-    first | exact t.unit | (rw [add_comm]; exact t.unit) | ring
+    (aboutFirst f g t).IsOrthonormal :=
+  FrameLaws.aboutFirst_isOrthonormal f g t.unit
 
 /-- By `ω` about the orbit normal: periapsis to the line of nodes. -/
 noncomputable def byPeriapsis (e : Elements) : FrameChange 3 ℝ perifocal nodeInOrbitPlane :=
@@ -166,6 +161,16 @@ noncomputable def byNode (e : Elements) : FrameChange 3 ℝ nodeInReferencePlane
 frame. The frames in the types fix the order; no other pairing of the three composes. -/
 noncomputable def toReference (e : Elements) : FrameChange 3 ℝ perifocal reference :=
   (byNode e).comp ((byInclination e).comp (byPeriapsis e))
+
+/-- **The fused change is the library's three-turn matrix**, the one `FrameRotation` defines
+at any carrier and the blueprint's figure of this example is drawn with at `Float`. -/
+theorem toReference_eq (e : Elements) :
+    toReference e = FrameChange.thirdFirstThird perifocal reference
+      e.node.cos e.node.sin e.inclination.cos e.inclination.sin
+      e.periapsis.cos e.periapsis.sin := by
+  simp only [toReference, byNode, byInclination, byPeriapsis, aboutThird, aboutFirst,
+    FrameChange.thirdFirstThird, FrameChange.comp, FrameChange.aboutThird,
+    FrameChange.aboutFirst]
 
 /-! ## (2) The composite is orthonormal -/
 
@@ -190,6 +195,14 @@ theorem there_and_back {k : KindOfProperty} (e : Elements)
     InFrame.toFrameVector (toReference e).transpose (InFrame.toFrameVector (toReference e) x)
       = x :=
   toFrameVector_transpose (toReference_isOrthonormal e) x
+
+/-- **Back and there.** The other order: a reference reading taken to the perifocal frame by
+the transpose and returned by the fused matrix is the reading it was. -/
+theorem back_and_there {k : KindOfProperty} (e : Elements)
+    (y : InFrame reference .vector k (Fin 3 → ℝ)) :
+    InFrame.toFrameVector (toReference e) (InFrame.toFrameVector (toReference e).transpose y)
+      = y :=
+  toFrameVector_of_transpose (toReference_isOrthonormal e) y
 
 /-! ## (4) What does not move, and what does -/
 
@@ -229,6 +242,7 @@ theorem height_moves :
       = (1 : ℝ) := by
     rw [InFrame.toFrameVector_components, mulVec_eq_sum]
     simp [toReference, byNode, byInclination, byPeriapsis, aboutThird, aboutFirst, polar,
+      FrameChange.aboutThird, FrameChange.aboutFirst,
       quarter, none, inOrbitPlane, FrameChange.comp, Fin.sum_univ_succ,
       InFrame.components]
   rw [hl]

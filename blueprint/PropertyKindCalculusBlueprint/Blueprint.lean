@@ -1059,8 +1059,64 @@ obey. Three points make this an axis of its own rather than a second kind of uni
     `toFrameVector_comp`) these are the frame twin of R17's unit round-trip.
 
 The definitions are carrier-parametric and Mathlib-free, so a change of frame runs
-at `Float` and specifies at $`\mathbb{R}`; the laws live in `FrameReal`, the same
-split `Quantity`/`QuantityReal` already uses.
+at `Float` and specifies at $`\mathbb{R}`. The laws are proved once, over an arbitrary
+commutative ring, in `FrameLaws`; `FrameReal` is their specialization at $`\mathbb{R}`,
+the same split `Quantity`/`QuantityReal` already uses. `Float` is not a ring, so none of
+them is a statement about `Float`: there a change of frame runs, and agrees with the
+laws only to rounding.
+
+### A worked example: an orbit read in two frames
+
+How far does the frame index go when the computation is optimized or run in parallel?
+The module `PropertyKindCalculus.DimensionExamples.OrbitFrames` answers on the figure
+every orbital-mechanics text draws, {figref "orbit-frames"}[]: one state of a body,
+read in the frame of its orbit plane and in the reference frame. The change between
+them is three turns, by the argument of periapsis $`\omega` about the orbit normal, by
+the inclination $`i` about the line of nodes, and by the longitude of the ascending
+node $`\Omega` about $`Z`.
+
+:::svg_figure "orbit-frames" PropertyKindCalculusBlueprint.Figures.orbitFrames
+An orbit read in the reference frame and in the frame of its orbit plane.
+
+Black is the reference frame $`X, Y, Z`; red is the orbit plane's frame, $`P` to
+periapsis and $`W` along the orbit normal. Every red point is given by its components
+in the orbit plane's frame and placed by `FrameChange.thirdFirstThird` at `Float`, the
+matrix `toReference_eq` proves equal to the example's fused change of frame; the
+angles are chosen for legibility.
+:::
+
+Each answer is a checked fact of that module:
+
+  * *The frame cannot be taken from a row.* It is an index of the type of a reading,
+    so a subset of a trajectory keeps its frame whichever rows are dropped
+    (`subset_keeps_frame`), and a reading in the orbit plane's frame does not add to a
+    reading in the reference frame: the sum does not elaborate.
+  * *Fusing the turns is licensed.* The one matrix an optimizer would build gives the
+    reading the three staged turns give (`fused_eq_staged`). It is orthonormal
+    (`toReference_isOrthonormal`), from $`\cos^2 + \sin^2 = 1` for each angle and
+    nothing else, and its transpose undoes it in both orders (`there_and_back`,
+    `back_and_there`).
+  * *What is invariant, and what is not.* The squared radius and the squared speed are
+    the same number in both frames (`radiusSq_invariant`, `speedSq_invariant`). A
+    component is not (`height_moves`): on a polar orbit, the body a quarter turn past
+    periapsis has third component 0 in the orbit plane's frame and 1 in the reference
+    frame.
+  * *Sharding is licensed for a linear reduction, in one frame.* A sum of velocity
+    increments cut anywhere, reduced per shard and then changed of frame, is the sum of
+    the increments changed of frame one by one (`resultant_append`,
+    `toFrameVector_resultant`). Shards read in different frames do not concatenate.
+  * *Provenance carries the frame when its label does.* With labels that pair a kind
+    and a frame, the hypergraph that derives the reference position by the change of
+    frame is well formed, and the one that wires a position in the orbit plane's frame
+    to a reference position is refused.
+
+The limits are those of the model. The theorems are at $`\mathbb{R}`; at `Float` the
+fused matrix and the staged turns agree only to rounding, which is a question for the
+uncertainty layer. The frame is erased at run time, so a file written from a reading
+has to write the frame from the type and declare it again on reading back. A frame
+that rotates with time or whose origin moves is outside `Frame`. The label pairing a
+kind with a frame is authored by the example; the hypergraph's checker knows nothing
+about frames.
 
 *Scope, stated as scope.* The transformations are linear changes of *Cartesian*
 frame, and under an orthonormal change the covariant and contravariant laws coincide

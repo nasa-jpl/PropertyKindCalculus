@@ -18,6 +18,7 @@ where a scalar product is formed, and `RingCarrier R` where two readings are add
 module
 
 public import PropertyKindCalculus.Frame
+public import PropertyKindCalculus.FrameRotation
 public import PropertyKindCalculus.QuantityVector
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -223,6 +224,31 @@ theorem toFrameVector_of_transpose {c : FrameChange n R f g} (hc : c.IsOrthonorm
     (y : InFrame g .vector k (Fin n → R)) :
     InFrame.toFrameVector c (InFrame.toFrameVector c.transpose y) = y :=
   toFrameVector_transpose (isOrthonormal_transpose hc) y
+
+/-! ## The elementary turns are orthonormal -/
+
+/-- **A turn about the third axis is orthonormal**, given only `c * c + s * s = 1`. -/
+theorem aboutThird_isOrthonormal (f g : Frame) {c s : R} (hcs : c * c + s * s = 1) :
+    (FrameChange.aboutThird f g c s).IsOrthonormal := by
+  rw [isOrthonormal_iff]
+  intro i j
+  fin_cases i <;> fin_cases j <;> simp [FrameChange.aboutThird, Fin.sum_univ_succ] <;>
+    first | exact hcs | (rw [add_comm]; exact hcs) | ring
+
+/-- **A turn about the first axis is orthonormal**, given only `c * c + s * s = 1`. -/
+theorem aboutFirst_isOrthonormal (f g : Frame) {c s : R} (hcs : c * c + s * s = 1) :
+    (FrameChange.aboutFirst f g c s).IsOrthonormal := by
+  rw [isOrthonormal_iff]
+  intro i j
+  fin_cases i <;> fin_cases j <;> simp [FrameChange.aboutFirst, Fin.sum_univ_succ] <;>
+    first | exact hcs | (rw [add_comm]; exact hcs) | ring
+
+/-- **The three turns composed are orthonormal**, given the unit-circle fact for each angle. -/
+theorem thirdFirstThird_isOrthonormal (f g : Frame) {cΩ sΩ ci si cω sω : R}
+    (hΩ : cΩ * cΩ + sΩ * sΩ = 1) (hi : ci * ci + si * si = 1) (hω : cω * cω + sω * sω = 1) :
+    (FrameChange.thirdFirstThird f g cΩ sΩ ci si cω sω).IsOrthonormal :=
+  isOrthonormal_comp (aboutThird_isOrthonormal f g hΩ)
+    (isOrthonormal_comp (aboutFirst_isOrthonormal f f hi) (aboutThird_isOrthonormal f f hω))
 
 /-! ## Every change is additive -/
 
