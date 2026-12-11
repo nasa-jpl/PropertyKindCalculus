@@ -40,6 +40,7 @@ public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Tactic.Ring
 public import Mathlib.Tactic.FinCases
 public import Mathlib.Tactic.NormNum
+public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 -- Private scope only: the checks below reduce through bodies sealed in the core
 -- library; `import all` gives this file the reduction without exposing them.
 import all PropertyKindCalculus.Frame
@@ -215,8 +216,8 @@ theorem FrameChange.IsOrthonormal.comp {c₂ : FrameChange n ℝ g h} {c₁ : Fr
 
 /-- **The transpose of an orthonormal change undoes it**, on components. The return trip
 applies `Cᵀ C`, which `IsOrthonormal` states to be the identity: orthonormal columns are the
-whole hypothesis, and no condition on the rows is used. The other order, `C Cᵀ`, is not
-claimed here. -/
+whole hypothesis, and no condition on the rows is used. The other order is
+`mulVec_mulVec_transpose`. -/
 theorem mulVec_transpose_mulVec {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
     (v : Fin n → ℝ) : c.transpose.mulVec (c.mulVec v) = v := by
   rw [← mulVec_comp]
@@ -228,13 +229,42 @@ theorem mulVec_transpose_mulVec {c : FrameChange n ℝ f g} (hc : c.IsOrthonorma
   simp [hid]
 
 /-- **There and back**: a reading changed of frame by an orthonormal change and then by its
-transpose is the reading. In that order only: this is `Cᵀ C = I`. -/
+transpose is the reading. This order is `Cᵀ C = I`; the other is `toFrameVector_of_transpose`. -/
 theorem toFrameVector_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
     (x : InFrame f .vector k (Fin n → ℝ)) :
     InFrame.toFrameVector c.transpose (InFrame.toFrameVector c x) = x := by
   cases x with | mk q => cases q with | mk m =>
   simp only [InFrame.toFrameVector, InFrame.components, InFrame.mk.injEq, Quantity.mk.injEq]
   exact mulVec_transpose_mulVec hc m
+
+/-- **The transpose of an orthonormal change is orthonormal**: `Cᵀ C = I` gives `C Cᵀ = I`,
+so the rows are orthonormal too. This is where the matrix being square is used: a one-sided
+inverse of a square matrix over a field is two-sided. -/
+theorem FrameChange.IsOrthonormal.transpose {c : FrameChange n ℝ f g}
+    (hc : c.IsOrthonormal) : c.transpose.IsOrthonormal := by
+  rw [isOrthonormal_iff] at hc ⊢
+  have hleft : (Matrix.of c.entry).transpose * Matrix.of c.entry = 1 := by
+    ext i j
+    rw [Matrix.mul_apply, Matrix.one_apply]
+    exact hc i j
+  have hright := mul_eq_one_comm.mp hleft
+  intro i j
+  have hij := congrFun (congrFun hright i) j
+  rw [Matrix.mul_apply, Matrix.one_apply] at hij
+  exact hij
+
+/-- **An orthonormal change undoes its transpose**, on components: the return trip in the
+other order, `C Cᵀ`. With `mulVec_transpose_mulVec`, the transpose is the two-sided inverse. -/
+theorem mulVec_mulVec_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
+    (w : Fin n → ℝ) : c.mulVec (c.transpose.mulVec w) = w :=
+  mulVec_transpose_mulVec hc.transpose w
+
+/-- **Back and there**: a reading changed of frame by the transpose of an orthonormal change
+and then by the change is the reading. -/
+theorem toFrameVector_of_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
+    (y : InFrame g .vector k (Fin n → ℝ)) :
+    InFrame.toFrameVector c (InFrame.toFrameVector c.transpose y) = y :=
+  toFrameVector_transpose hc.transpose y
 
 /-- **A change of frame is additive on components.** No orthonormality is needed. -/
 theorem mulVec_add (c : FrameChange n ℝ f g) (v w : Fin n → ℝ) :
