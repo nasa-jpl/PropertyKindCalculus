@@ -198,8 +198,8 @@ theorem toFrameVector_transpose {c : FrameChange n R f g} (hc : c.IsOrthonormal)
   simp only [InFrame.toFrameVector, InFrame.components, InFrame.mk.injEq, Quantity.mk.injEq]
   exact mulVec_transpose_mulVec hc m
 
-/-- **The transpose of an orthonormal change is orthonormal**: `Cᵀ C = I` gives `C Cᵀ = I`,
-because a one-sided inverse of a square matrix over a commutative ring is two-sided. -/
+/-- **The transpose of an orthonormal change is orthonormal**: `Cᵀ C = I` gives `C Cᵀ = I`, since
+a one-sided inverse of a square matrix over a commutative ring is two-sided; no field is needed. -/
 theorem isOrthonormal_transpose {c : FrameChange n R f g}
     (hc : c.IsOrthonormal) : c.transpose.IsOrthonormal := by
   rw [isOrthonormal_iff] at hc ⊢
@@ -258,7 +258,8 @@ theorem mulVec_add (c : FrameChange n R f g) (v w : Fin n → R) :
   funext i
   simp only [Pi.add_apply, mulVec_eq_sum, mul_add, Finset.sum_add_distrib]
 
-/-- **A change of frame commutes with the sum of two readings.** -/
+/-- **A change of frame commutes with the sum of two readings.** Readings add by `Carrier.add`
+and `mulVec_add` is about the ring's `+`; `RingCarrier` is the bridge, used componentwise. -/
 theorem toFrameVector_add [Carrier R] [RingCarrier R] (hk : DifferenceKind k)
     (c : FrameChange n R f g) (x y : InFrame f .vector k (Fin n → R)) :
     InFrame.toFrameVector c (x.add hk y)
