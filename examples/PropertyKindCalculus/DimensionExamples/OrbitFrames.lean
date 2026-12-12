@@ -63,6 +63,8 @@ module
 public import PropertyKindCalculus.FrameReal
 public import PropertyKindCalculus.Provenance
 meta import PropertyKindCalculus.Provenance
+meta import PropertyKindCalculus.Kind
+meta import PropertyKindCalculus.Frame
 -- Private scope only: the checks below reduce through bodies sealed in the core library.
 import all PropertyKindCalculus.Frame
 import all PropertyKindCalculus.Provenance
@@ -327,53 +329,93 @@ example : True := by
 /-! ## (6) Provenance, with the frame in the node label
 
 The provenance hypergraph is parametric in the type of its kind labels. Here a label is a
-kind together with the frame the node's components are read in; a frame-free scalar says
-so. The well-formedness check then judges frames with the rule it already has for kinds: a
-plain wire must preserve the label. -/
+kind (a `KindOfProperty`) together with the `Frame` the node's components are read in; a
+frame-free scalar says so, and nodes are named by a type of their own. The well-formedness
+check then judges frames with the rule it already has for kinds: a plain wire must preserve
+the label. -/
 
 open PropertyKindCalculus.Provenance (EdgeFamily)
 
-/-- A kind's name and the frame its components are read in. -/
-abbrev Label := String × String
+/-- The kind of the orbital elements: three angles that orient the orbit plane. -/
+def orientation : KindOfProperty := { id := "orientation", scale := .ratio }
+
+/-- A node of the pipeline: one value the computation holds. -/
+inductive Node where
+  /-- The orbital elements `Ω`, `i`, `ω`. -/
+  | elements
+  /-- The position, read in the perifocal frame. -/
+  | position
+  /-- The velocity, read in the perifocal frame. -/
+  | velocity
+  /-- The position, read in the reference frame. -/
+  | referencePosition
+  /-- The velocity, read in the reference frame. -/
+  | referenceVelocity
+  /-- The squared speed `v · v`. -/
+  | speedSq
+deriving DecidableEq, Repr
+
+/-- How a node's value stands to the frames. -/
+inductive Reading where
+  /-- Components read in this frame. -/
+  | inFrame (frame : Frame)
+  /-- A scalar that names no frame. -/
+  | frameFree
+  /-- The data of a change of frame, from `source` to `target`. -/
+  | change (source target : Frame)
+deriving DecidableEq, Repr
+
+/-- A node's label: its kind together with how it stands to the frames. -/
+structure Label where
+  /-- The kind of the node's value. -/
+  kind : KindOfProperty
+  /-- The frame its components are read in, if any. -/
+  reading : Reading
+deriving DecidableEq, Repr
+
+/-- The label of the orbital elements. -/
+def elementsLabel : Label := ⟨orientation, .change perifocal reference⟩
+
+/-- The label of a reading of `kind` in `frame`. -/
+def Label.inFrame (kind : KindOfProperty) (frame : Frame) : Label := ⟨kind, .inFrame frame⟩
 
 /-- The pipeline: the elements and the perifocal state come in, the frame-change step
 derives the reference state, and `v · v` leaves as a scalar that names no frame. -/
-def pipeline : Provenance String Label where
+def pipeline : Provenance Node Label where
   ports := [
-    ⟨"elements", ("orbital elements", "perifocal to reference"), .config⟩,
-    ⟨"r", ("position", "perifocal"), .input⟩,
-    ⟨"v", ("velocity", "perifocal"), .input⟩,
-    ⟨"r_ref", ("position", "reference"), .output⟩,
-    ⟨"speedSq", ("specific energy", "no frame"), .output⟩]
-  intros := [⟨"v_ref", ("velocity", "reference"), .derived⟩]
+    ⟨.elements, elementsLabel, .config⟩,
+    ⟨.position, .inFrame position perifocal, .input⟩,
+    ⟨.velocity, .inFrame velocity perifocal, .input⟩,
+    ⟨.referencePosition, .inFrame position reference, .output⟩,
+    ⟨.speedSq, ⟨specificEnergy, .frameFree⟩, .output⟩]
+  intros := [⟨.referenceVelocity, .inFrame velocity reference, .derived⟩]
   occurrences := [
     ⟨.step `toReference .none 2,
-      [("elements", ("orbital elements", "perifocal to reference")),
-       ("r", ("position", "perifocal"))],
-      "r_ref", ("position", "reference"), "pipeline", .anonymous⟩,
+      [(.elements, elementsLabel), (.position, .inFrame position perifocal)],
+      .referencePosition, .inFrame position reference, "pipeline", .anonymous⟩,
     ⟨.step `toReference .none 2,
-      [("elements", ("orbital elements", "perifocal to reference")),
-       ("v", ("velocity", "perifocal"))],
-      "v_ref", ("velocity", "reference"), "pipeline", .anonymous⟩,
+      [(.elements, elementsLabel), (.velocity, .inFrame velocity perifocal)],
+      .referenceVelocity, .inFrame velocity reference, "pipeline", .anonymous⟩,
     ⟨.product,
-      [("v_ref", ("velocity", "reference")), ("v_ref", ("velocity", "reference"))],
-      "speedSq", ("specific energy", "no frame"), "pipeline", .anonymous⟩]
-  exits := ["r_ref", "speedSq"]
+      [(.referenceVelocity, .inFrame velocity reference),
+       (.referenceVelocity, .inFrame velocity reference)],
+      .speedSq, ⟨specificEnergy, .frameFree⟩, "pipeline", .anonymous⟩]
+  exits := [.referencePosition, .speedSq]
 
 #guard pipeline.wellFormed
 
 -- The reference position is derived from the elements and the perifocal position together.
-#guard (pipeline.reachableFrom ["elements", "r"]).contains "r_ref"
-#guard !(pipeline.reachableFrom ["r"]).contains "r_ref"
+#guard (pipeline.reachableFrom [.elements, .position]).contains .referencePosition
+#guard !(pipeline.reachableFrom [.position]).contains .referencePosition
 
 /-- The same pipeline with the frame change replaced by a plain wire: the perifocal
 position passed on under a reference label. This is the relabelling a subset export or a
 careless optimization performs. -/
-def relabelled : Provenance String Label :=
+def relabelled : Provenance Node Label :=
   { pipeline with
     occurrences :=
-      ⟨.copy, [("r", ("position", "perifocal"))],
-        "r_ref", ("position", "reference"), "pipeline", .anonymous⟩
+      ⟨.copy, [(.position, .inFrame position perifocal)],
+        .referencePosition, .inFrame position reference, "pipeline", .anonymous⟩
       :: pipeline.occurrences.drop 1 }
 
 -- Refused: a wire may not change the label, and the frame is part of the label.
