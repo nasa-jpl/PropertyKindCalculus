@@ -40,7 +40,8 @@ Each answer is a checked fact, and the limits are stated beside them.
      parametric in its kind labels, so a label may be the pair of a kind and a frame. The
      graph in which the reference position is derived by the frame-change step is well
      formed; the graph that relabels the perifocal position as a reference position by a
-     plain wire is refused (`relabelled` below).
+     plain wire is refused, and for the frame alone: the same wire to an output read in the
+     perifocal frame is accepted (`relabelled`, `wired` below).
 
 ## What is not claimed
 
@@ -409,17 +410,31 @@ def pipeline : Provenance Node Label where
 #guard !(pipeline.reachableFrom [.position]).contains .referencePosition
 
 /-- The same pipeline with the frame change replaced by a plain wire: the perifocal
-position passed on under a reference label. This is the relabelling a subset export or a
-careless optimization performs. -/
-def relabelled : Provenance Node Label :=
+position passed on as the output position, which is declared to be read in `target`. -/
+def wired (target : Frame) : Provenance Node Label :=
   { pipeline with
+    ports := pipeline.ports.map fun p =>
+      if p.node = .referencePosition then { p with kind := .inFrame position target } else p
     occurrences :=
       ⟨.copy, [(.position, .inFrame position perifocal)],
-        .referencePosition, .inFrame position reference, "pipeline", .anonymous⟩
+        .referencePosition, .inFrame position target, "pipeline", .anonymous⟩
       :: pipeline.occurrences.drop 1 }
+
+/-- The relabelling a subset export or a careless optimization performs: the perifocal
+position passed on under a reference label. -/
+def relabelled : Provenance Node Label := wired reference
 
 -- Refused: a wire may not change the label, and the frame is part of the label.
 #guard !relabelled.wellFormed
+
+-- Refused for that reason only: the wire is the one check that fails. Both ends carry their
+-- declared labels and the same kind, `position`.
+#guard !relabelled.occurrencesTyped
+#guard relabelled.uniquelyDeclared && relabelled.resultsAreDerivations && relabelled.sourcesReach
+
+-- The control: the same wire to an output declared in the perifocal frame is accepted, so
+-- the frame is the only thing the refusal turns on.
+#guard (wired perifocal).wellFormed
 
 end PropertyKindCalculus.DimensionExamples.OrbitFrames
 
