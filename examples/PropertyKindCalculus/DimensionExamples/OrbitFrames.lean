@@ -162,15 +162,12 @@ frame. The frames in the types fix the order; no other pairing of the three comp
 noncomputable def toReference (e : Elements) : FrameChange 3 ℝ perifocal reference :=
   (byNode e).comp ((byInclination e).comp (byPeriapsis e))
 
-/-- **The fused change is the library's three-turn matrix**, the one `FrameRotation` defines
-at any carrier and the blueprint's figure of this example is drawn with at `Float`. -/
+/-- **The fused change is the library's three-turn matrix** through the same two intermediate
+frames, the one the blueprint's figure of this example is drawn with at `Float`. -/
 theorem toReference_eq (e : Elements) :
-    toReference e = FrameChange.thirdFirstThird perifocal reference
+    toReference e = FrameChange.thirdFirstThird perifocal nodeInOrbitPlane nodeInReferencePlane reference
       e.node.cos e.node.sin e.inclination.cos e.inclination.sin
-      e.periapsis.cos e.periapsis.sin := by
-  simp only [toReference, byNode, byInclination, byPeriapsis, aboutThird, aboutFirst,
-    FrameChange.thirdFirstThird, FrameChange.comp, FrameChange.aboutThird,
-    FrameChange.aboutFirst]
+      e.periapsis.cos e.periapsis.sin := rfl
 
 /-! ## (2) The composite is orthonormal -/
 

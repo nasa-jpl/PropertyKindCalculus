@@ -244,11 +244,11 @@ theorem aboutFirst_isOrthonormal (f g : Frame) {c s : R} (hcs : c * c + s * s = 
     first | exact hcs | (rw [add_comm]; exact hcs) | ring
 
 /-- **The three turns composed are orthonormal**, given the unit-circle fact for each angle. -/
-theorem thirdFirstThird_isOrthonormal (f g : Frame) {cΩ sΩ ci si cω sω : R}
+theorem thirdFirstThird_isOrthonormal (f a b g : Frame) {cΩ sΩ ci si cω sω : R}
     (hΩ : cΩ * cΩ + sΩ * sΩ = 1) (hi : ci * ci + si * si = 1) (hω : cω * cω + sω * sω = 1) :
-    (FrameChange.thirdFirstThird f g cΩ sΩ ci si cω sω).IsOrthonormal :=
-  isOrthonormal_comp (aboutThird_isOrthonormal f g hΩ)
-    (isOrthonormal_comp (aboutFirst_isOrthonormal f f hi) (aboutThird_isOrthonormal f f hω))
+    (FrameChange.thirdFirstThird f a b g cΩ sΩ ci si cω sω).IsOrthonormal :=
+  isOrthonormal_comp (aboutThird_isOrthonormal b g hΩ)
+    (isOrthonormal_comp (aboutFirst_isOrthonormal a b hi) (aboutThird_isOrthonormal f a hω))
 
 /-! ## Every change is additive -/
 

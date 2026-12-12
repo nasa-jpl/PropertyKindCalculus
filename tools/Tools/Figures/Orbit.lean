@@ -63,11 +63,13 @@ def v3 (x y z : Float) : V3 := fun i => match i.val with | 0 => x | 1 => y | _ =
 
 def lab : Frame := { id := "reference" }
 def orb : Frame := { id := "perifocal" }
+def nodeOrb : Frame := { id := "ascending node, orbit plane" }
+def nodeLab : Frame := { id := "ascending node, reference plane" }
 
 /-- From the orbit plane's frame to the reference frame, the inclination and the argument of
 periapsis left as arguments so the arcs of the two angles can be swept. -/
 def place (incl peri : Float) (p : V3) : V3 :=
-  (FrameChange.thirdFirstThird orb lab NODE.cos NODE.sin incl.cos incl.sin peri.cos peri.sin).mulVec p
+  (FrameChange.thirdFirstThird orb nodeOrb nodeLab lab NODE.cos NODE.sin incl.cos incl.sin peri.cos peri.sin).mulVec p
 
 /-- A point given in the orbit plane's frame, in the reference frame. -/
 def fromOrbit (p : V3) : V3 := place INCL PERI p

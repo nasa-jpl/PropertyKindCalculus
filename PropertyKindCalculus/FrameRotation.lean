@@ -44,10 +44,11 @@ def aboutFirst (f g : Frame) (c s : R) : FrameChange 3 R f g :=
     | _, _ => 0⟩
 
 /-- **Third axis, first axis, third axis**: the turn by `ω` about the third axis, then by `i`
-about the first, then by `Ω` about the third, as one matrix. Each angle is its cosine and sine. -/
-def thirdFirstThird [Add R] [Mul R] (f g : Frame) (cΩ sΩ ci si cω sω : R) :
+about the first, then by `Ω` about the third, as one matrix from `f` to `g`. The frames `a`
+and `b` reached after the first and the second turn are named, so each turn keeps its type. -/
+def thirdFirstThird [Add R] [Mul R] (f a b g : Frame) (cΩ sΩ ci si cω sω : R) :
     FrameChange 3 R f g :=
-  (aboutThird f g cΩ sΩ).comp ((aboutFirst f f ci si).comp (aboutThird f f cω sω))
+  (aboutThird b g cΩ sΩ).comp ((aboutFirst a b ci si).comp (aboutThird f a cω sω))
 
 end FrameChange
 
