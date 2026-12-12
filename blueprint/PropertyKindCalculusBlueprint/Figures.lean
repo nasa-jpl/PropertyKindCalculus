@@ -60,6 +60,9 @@ def threeLayers : String := include_str "../figures/three-layers-pkc.svg"
 /-- What the calculus adds to TorchLean, layer by layer: `tools/Tools/Figures/Extension.lean` (`lake exe blueprint-figures`). -/
 def torchleanExtension : String := include_str "../figures/torchlean-extension-pkc.svg"
 
+/-- An orbit read in two frames: `tools/Tools/Figures/Orbit.lean` (`lake exe blueprint-figures`). -/
+def orbitFrames : String := include_str "../figures/orbit-frames-pkc.svg"
+
 end Figures
 
 /-! ## The figure registry

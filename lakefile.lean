@@ -293,6 +293,7 @@ lean_lib «Dimension» where
     .one `PropertyKindCalculus.AggregationLaws,
     .one `PropertyKindCalculus.QuantityReal,
     .one `PropertyKindCalculus.Observable,
+    .one `PropertyKindCalculus.FrameLaws,
     .one `PropertyKindCalculus.FrameReal,
     .one `PropertyKindCalculus.BoundsReal,
     .one `PropertyKindCalculus.CompositeReal,
