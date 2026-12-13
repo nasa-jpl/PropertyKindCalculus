@@ -27,6 +27,7 @@ EXACTNESS SPLIT (inherited): everything here is the point-mode fp64 semantics
 (`LutTable.refFetch`); hardware-filtered deployments remain tolerance-only by construction.
 -/
 import PropertyKindCalculus.Examples.TapeCodegenLut
+import PropertyKindCalculus.Examples.TapeEndToEndChain
 import PropertyKindCalculus.Examples.TapeCodegenEndToEnd
 
 open TorchLean TorchLean.Tensor
@@ -357,6 +358,27 @@ theorem lut_kernel_faithful (env : String → Float) :
       (FaithfulT_named_leaf demoTables env "bias" (Tensor.full S envBias))
       Tape.empty #[] (evalTapeT_empty demoTables env) rfl
   exact ⟨id, t', vals, hrun, hev, hval⟩
+
+/-- The recorded fixture, after compaction and generation, computes the source model at
+every input. The program uses the same tables as the reference interpreter. -/
+theorem lut_pipeline (t : CpuTape Float) (id : Nat)
+    (hr : (lutModel (α := TB) (inLeafV "layer" envLayer) (inLeafV "u" envU)
+      (inLeafV "bias" envBias)).run Tape.empty = .ok (id, t))
+    (hwf : WF t) (hi : id < t.size) {tbls : Array LutTable}
+    (ht : SL.TablesAgree tbls demoTables) {prog : SL.SLProg}
+    (hg : SL.genSL (PropertyKindCalculus.Paradigm.TapeCSE.cseCompact t).1 tbls = .ok prog)
+    (env : String → Float) :
+    (SL.run env prog).getD ((PropertyKindCalculus.Paradigm.TapeCSE.cseCompact t).2.getD id id) 0.0 =
+      lutModel (α := Float) (env "layer") (env "u") (env "bias") := by
+  obtain ⟨j, u, vals, hrun, hv, hvalue⟩ := lut_kernel_faithful env
+  rw [hr] at hrun
+  obtain ⟨hid, htape⟩ := Prod.mk.inj (Except.ok.inj hrun)
+  subst j u
+  exact (PropertyKindCalculus.Examples.TapeEndToEndChain.pipeline_denotes_tables
+    t hwf ht hg env vals hv id hi).trans hvalue
+
+/-- info: 'PropertyKindCalculus.Examples.TapeCodegenLutEndToEnd.lut_pipeline' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms lut_pipeline
 
 /-! ## Axiom audit — these rest only on the standard axioms (no `sorryAx`). -/
 
