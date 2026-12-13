@@ -44,6 +44,9 @@ Each answer is a checked fact, and the limits are stated beside them.
      same pooled sum have different reference resultants (`allocations_differ`), so nothing
      recovers the resultant from the pooled sum (`no_pooled_recovery`), and the two workers'
      readings, each in a frame of its own kernel, do not add.
+     **In separate processes** the readings travel as a record that states the
+     configuration of its kernel, and a worker configured otherwise cannot read it
+     (`read_own`, `read_other_refused`).
   6. **Provenance carries the frame when the node label does**: the provenance hypergraph is
      parametric in its kind labels, so a label may be the pair of a kind and a frame. The
      graph in which the reference position is derived by the frame-change step is well
@@ -60,12 +63,18 @@ Each answer is a checked fact, and the limits are stated beside them.
   * A frame here is defined in a kernel as inertial or as a fixed rotation from another
     frame, with a shared origin (the primary focus). A frame that rotates with time, an
     origin that moves, and curvilinear coordinates are outside `FrameKernel`.
-  * Two kernels are different types unless they are the same term. That two workers were
-    given the same elements is established where they are configured; nothing compares
-    two kernels' matrices at run time.
-  * The frame is an index of the type and is erased at run time. A file written from a
-    reading has to write the frame from the type, as `exportRows` does; reading the file
-    back is an ingest, a boundary where the frame is declared again.
+  * Two kernels are different types unless they are the same term, so within one program
+    pooling needs the two workers' kernels to be the same term or proved equal.
+  * The frame is an index of the type and is erased at run time. Between two programs the
+    readings travel as a `FrameRecord`, which states the configuration of its kernel, its
+    frame, its variance and its kind from the type (`exportRows`). `FrameRecord.read`
+    refuses a record that states another configuration or frame (`read_other_refused`,
+    `read_other_frame_refused`). The comparison is of configurations, here three angles
+    given by rational cosines and sines, not of real matrices.
+  * `FrameRecord.read` is the checked way in; it is not yet the only one. A reading can
+    still be built from raw components with any frame declared, and the boundary audit
+    does not report that for frames as it does for kinds. A record is as good as its
+    writer: one not written by `FrameRecord.write` states what its author put in it.
   * Pairing a kind with a frame in a provenance label is authored in this example. It is
     one choice of the label type, not something the graph's checker knows about frames.
 -/
@@ -197,6 +206,40 @@ theorem orbitKernel_isOrthonormal (e : Elements) : (orbitKernel e).IsOrthonormal
   · exact aboutThird_isOrthonormal _ _ _
   · trivial
 
+/-- An angle given exactly, by a rational cosine and sine, so that two angles can be
+compared by a program. -/
+structure ExactTurn where
+  /-- The cosine of the angle. -/
+  cos : ℚ
+  /-- The sine of the angle. -/
+  sin : ℚ
+  /-- The two lie on the unit circle. -/
+  unit : cos * cos + sin * sin = 1
+deriving DecidableEq
+
+/-- The angle, as the theorems hold it. -/
+noncomputable def ExactTurn.turn (t : ExactTurn) : Turn :=
+  ⟨t.cos, t.sin, by exact_mod_cast t.unit⟩
+
+/-- **The configuration of an orbit's kernel**: its three angles, given exactly. This is
+what a record of readings states its kernel by. -/
+structure Configuration where
+  /-- `Ω`, the longitude of the ascending node. -/
+  node : ExactTurn
+  /-- `i`, the inclination. -/
+  inclination : ExactTurn
+  /-- `ω`, the argument of periapsis. -/
+  periapsis : ExactTurn
+deriving DecidableEq
+
+/-- The orbital elements a configuration gives. -/
+noncomputable def Configuration.elements (c : Configuration) : Elements :=
+  ⟨c.node.turn, c.inclination.turn, c.periapsis.turn⟩
+
+/-- The frame kernel of the orbit configured by `c`. -/
+noncomputable def kernelOf (c : Configuration) : FrameKernel OrbitFrame 3 ℝ :=
+  orbitKernel c.elements
+
 /-- **The change of frame the kernel computes** from the perifocal frame to the reference
 frame. It is a function of the two frames; no caller supplies it. -/
 noncomputable def toReference (e : Elements) :
@@ -317,27 +360,24 @@ theorem height_moves :
 /-- A trajectory: positions all read in the one frame `f`. -/
 abbrev Trajectory {φ : Type} (f : φ) := List (InFrame f .vector position (Fin 3 → ℝ))
 
-/-- What goes to a file: one frame of the type `φ` for the whole file, and the rows of
-numbers. -/
-structure Export (φ : Type) where
-  /-- The frame the rows are stated in. -/
-  frame : φ
-  /-- The rows. -/
-  rows : List (Fin 3 → ℝ)
+/-- **Write a trajectory of the orbit configured by `c`.** The record's configuration, frame,
+variance and kind are the trajectory's type indices. No row is consulted for them. -/
+noncomputable def exportRows (c : Configuration) {f : (kernelOf c).Frame} (t : Trajectory f) :
+    FrameRecord Configuration OrbitFrame (Fin 3 → ℝ) :=
+  FrameRecord.write kernelOf c t
 
-/-- **Write a trajectory.** The file's frame is the trajectory's type index. No row is
-consulted for it. -/
-def exportRows {φ : Type} {f : φ} (t : Trajectory f) : Export φ := ⟨f, t.map (·.components)⟩
-
-/-- **A subset of the rows is stated in the frame of the whole**, whichever rows the
-selection keeps. -/
-theorem subset_keeps_frame {φ : Type} {f : φ}
+/-- **A subset of the rows is stated in the frame, and under the configuration, of the
+whole**, whichever rows the selection keeps. -/
+theorem subset_keeps_frame (c : Configuration) {f : (kernelOf c).Frame}
     (keep : InFrame f .vector position (Fin 3 → ℝ) → Bool) (t : Trajectory f) :
-    (exportRows (t.filter keep)).frame = (exportRows t).frame := rfl
+    (exportRows c (t.filter keep)).frame = (exportRows c t).frame ∧
+      (exportRows c (t.filter keep)).kernel = (exportRows c t).kernel := ⟨rfl, rfl⟩
 
-/-- The empty selection too: there is no first row to take a frame from, and the file
+/-- The empty selection too: there is no first row to take a frame from, and the record
 still says `reference`. -/
-example (e : Elements) : (exportRows ([] : Trajectory (reference e))).frame = reference e := rfl
+example (c : Configuration) :
+    (exportRows c ([] : Trajectory (⟨.reference⟩ : (kernelOf c).Frame))).frame = .reference :=
+  rfl
 
 /-- **Readings in two frames do not add.** The sum is not a wrong number; it is not an
 expression. -/
@@ -470,6 +510,58 @@ example : True := by
     (have := fun (a : List (InFrame (perifocal polar) .vector velocity (Fin 3 → ℝ)))
         (b : List (InFrame (perifocal polarAtQuarter) .vector velocity (Fin 3 → ℝ))) => a ++ b)
   trivial
+
+/-! ## (5c) Workers in separate processes
+
+When the two workers do not meet in one program, the types of one do not reach the other:
+what passes between them is a record. The record states the configuration of its kernel,
+and reading it is a check against the reader's own. -/
+
+/-- A quarter turn, exactly. -/
+def exactQuarter : ExactTurn := ⟨0, 1, by norm_num⟩
+
+/-- No turn, exactly. -/
+def exactNone : ExactTurn := ⟨1, 0, by norm_num⟩
+
+/-- The configuration of the first worker: `polar`. -/
+def polarConfiguration : Configuration := ⟨exactNone, exactQuarter, exactNone⟩
+
+/-- The configuration of the second worker: `polarAtQuarter`. -/
+def polarAtQuarterConfiguration : Configuration := ⟨exactQuarter, exactQuarter, exactNone⟩
+
+/-- The two configurations give the elements of the two workers above. -/
+theorem configurations_elements :
+    polarConfiguration.elements = polar ∧
+      polarAtQuarterConfiguration.elements = polarAtQuarter := by
+  simp [Configuration.elements, ExactTurn.turn, polarConfiguration,
+    polarAtQuarterConfiguration, exactNone, exactQuarter, polar, polarAtQuarter, none, quarter]
+
+/-- The two configurations differ, by the cosine of the node. -/
+theorem configurations_differ : polarConfiguration ≠ polarAtQuarterConfiguration := by
+  intro h
+  have hc := congrArg (·.node.cos) h
+  norm_num [polarConfiguration, polarAtQuarterConfiguration, exactNone, exactQuarter] at hc
+
+/-- **A worker reads back its own record.** -/
+theorem read_own (c : Configuration) {f : (kernelOf c).Frame} (t : Trajectory f) :
+    FrameRecord.read kernelOf c f .vector position (exportRows c t) = some t :=
+  FrameRecord.read_write kernelOf c t
+
+/-- **The second worker cannot read the first worker's record as its own perifocal
+readings**: the record states another configuration, though both call the frame perifocal. -/
+theorem read_other_refused
+    (t : Trajectory (⟨.perifocal⟩ : (kernelOf polarConfiguration).Frame)) :
+    FrameRecord.read kernelOf polarAtQuarterConfiguration ⟨.perifocal⟩ .vector position
+      (exportRows polarConfiguration t) = Option.none :=
+  FrameRecord.read_of_kernel_ne kernelOf _ _ _ _ _ (show polarConfiguration ≠ _ from
+    configurations_differ)
+
+/-- Nor can a worker read its own perifocal record as reference readings. -/
+theorem read_other_frame_refused (c : Configuration)
+    (t : Trajectory (⟨.perifocal⟩ : (kernelOf c).Frame)) :
+    FrameRecord.read kernelOf c ⟨.reference⟩ .vector position (exportRows c t) = Option.none :=
+  FrameRecord.read_of_frame_ne kernelOf _ _ _ _ _
+    (show OrbitFrame.perifocal ≠ OrbitFrame.reference by decide)
 
 /-! ## (6) Provenance, with the frame in the node label
 

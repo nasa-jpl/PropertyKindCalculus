@@ -128,6 +128,10 @@ attribute [requirement "R20" proves "the kernel's change along a definition is t
   change_fixedOffset
 attribute [requirement "R20" proves "readings changed by two matrices can be pooled before the change exactly when the matrices are equal"]
   pooled_recovery_iff
+attribute [requirement "R20" proves "readings written outside the type checker and read back under the same kernel configuration, frame, variance and kind return unchanged"]
+  FrameRecord.read_write
+attribute [requirement "R20" proves "a record of readings written under another kernel configuration is refused"]
+  FrameRecord.read_of_kernel_ne
 attribute [requirement "R20" proves "the scalar product is invariant under an orthonormal change of frame — the sense in which a change of representation does not change the physics"]
   dot_toFrameVector
 attribute [requirement "R20" proves "and a component is not invariant — stated with a witness, so the previous result cannot be over-read"]

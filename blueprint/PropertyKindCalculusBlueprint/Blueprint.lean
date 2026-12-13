@@ -1131,6 +1131,16 @@ Each answer is a checked fact of that module:
     (`no_pooled_recovery`). In general $`A x + B y` is a function of $`x + y` exactly
     when $`A = B` (`pooled_recovery_iff`). The types refuse the pooling: each worker's
     readings are in a frame of its own kernel, and the two do not add or concatenate.
+  * *Between two programs the frame travels in a record.* A type does not survive
+    being written to a file, so readings leave as a `FrameRecord`: the rows, with the
+    configuration of the kernel, the frame, the variance and the kind taken from the
+    type (`exportRows`, `subset_keeps_frame`). `FrameRecord.read` returns readings only
+    if the record agrees with what the reader declares (`read_isSome_iff`). A worker
+    reads back its own record (`read_own`), the second worker cannot read the first
+    worker's record as its own perifocal readings (`read_other_refused`), and a
+    perifocal record cannot be read as reference readings (`read_other_frame_refused`).
+    A configuration here is the three angles given by rational cosines and sines, so
+    two can be compared by a program.
   * *Provenance carries the frame when its label does.* With labels that pair a kind
     and a frame, the hypergraph that derives the reference position by the change of
     frame is well formed, and the one that wires a position in the orbit plane's frame
@@ -1138,14 +1148,16 @@ Each answer is a checked fact of that module:
 
 The limits are those of the model. The theorems are at $`\mathbb{R}`; at `Float` the
 fused matrix and the staged turns agree only to rounding, which is a question for the
-uncertainty layer. The frame is erased at run time, so a file written from a reading
-has to write the frame from the type and declare it again on reading back. A kernel
+uncertainty layer. A `FrameRecord.read` is the checked way in and not yet the only
+one: a reading can still be built from raw components with any frame declared, and the
+boundary audit does not report that for frames as it does for kinds; and a record not
+written by `FrameRecord.write` states what its author put in it. A kernel
 defines inertial and fixed-offset frames only: a frame that rotates with time (the
 PCK, CK, dynamic and switch classes of SPICE) or whose origin moves is outside it, and
 a kernel is written in Lean, not read from a frame-kernel file. Two kernels are
-different types unless they are the same term, so that two workers hold the same
-kernel is established where they are configured, not by comparing matrices at run
-time. The label pairing a kind with a frame is authored by the example; the
+different types unless they are the same term, so within one program pooling needs
+the two workers' kernels to be the same term or proved equal; between programs the
+comparison is of configurations, not of real matrices. The label pairing a kind with a frame is authored by the example; the
 hypergraph's checker knows nothing about frames.
 
 *Scope, stated as scope.* The transformations are linear changes of *Cartesian*

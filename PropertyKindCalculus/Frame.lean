@@ -496,6 +496,118 @@ def component [Zero R] (x : InFrame f .vector k (Fin n → R)) (i : Fin n) :
 
 end InFrame
 
+/-! ## Leaving and re-entering the type checker
+
+A reading's frame, variance and kind are in its type, and the type is gone once the
+components are written to a file or sent to another process. A `FrameRecord` is what is
+written in their place, and `FrameRecord.read` is the one way back: it compares what the
+record states with what the reader declares, and refuses a difference.
+
+A kernel is named in a record by its *configuration*: a value of a type `κ` with decidable
+equality from which the kernel is built (`kernelOf : κ → FrameKernel φ n R`). Equal
+configurations give the same kernel, so comparing configurations is sound; no matrix is
+compared. -/
+
+/-- **Readings as they are written outside the type checker**: the rows of components `V`,
+with what the type of the readings said about them. -/
+structure FrameRecord (κ φ V : Type) where
+  /-- The configuration of the kernel whose frame the rows are read in. -/
+  kernel : κ
+  /-- The frame, among that kernel's frames. -/
+  frame : φ
+  /-- The variance of the rows. -/
+  variance : Variance
+  /-- The kind of the rows. -/
+  kind : KindOfProperty
+  /-- The components, one row for each reading. -/
+  rows : List V
+
+namespace FrameRecord
+
+variable {κ φ V : Type} {n : Nat} {R : Type}
+
+/-- **Write readings.** Every field but the rows is taken from the type of the readings, so
+no row is consulted for it and a record of no readings still states its frame. -/
+@[expose] def write (kernelOf : κ → FrameKernel φ n R) (c : κ) {f : (kernelOf c).Frame}
+    {var : Variance} {k : KindOfProperty} (xs : List (InFrame f var k V)) :
+    FrameRecord κ φ V :=
+  ⟨c, f.id, var, k, xs.map (·.components)⟩
+
+/-- **What a reader declares agrees with what the record states**: the same configuration,
+frame, variance and kind. -/
+@[expose] def Agrees (r : FrameRecord κ φ V) (c : κ) (f : φ) (var : Variance)
+    (k : KindOfProperty) : Prop :=
+  r.kernel = c ∧ r.frame = f ∧ r.variance = var ∧ r.kind = k
+
+instance [DecidableEq κ] [DecidableEq φ] (r : FrameRecord κ φ V) (c : κ) (f : φ)
+    (var : Variance) (k : KindOfProperty) : Decidable (r.Agrees c f var k) := by
+  rw [Agrees]; infer_instance
+
+/-- **Read a record as readings in the frame `f` of the kernel configured by `c`**, or
+nothing if the record states another configuration, frame, variance or kind. -/
+def read [DecidableEq κ] [DecidableEq φ] (kernelOf : κ → FrameKernel φ n R) (c : κ)
+    (f : (kernelOf c).Frame) (var : Variance) (k : KindOfProperty) (r : FrameRecord κ φ V) :
+    Option (List (InFrame f var k V)) :=
+  if r.Agrees c f.id var k then some (r.rows.map fun v => ⟨⟨v⟩⟩) else none
+
+/-- **A record is read exactly when it agrees with the reader's declaration.** -/
+theorem read_isSome_iff [DecidableEq κ] [DecidableEq φ] (kernelOf : κ → FrameKernel φ n R)
+    (c : κ) (f : (kernelOf c).Frame) (var : Variance) (k : KindOfProperty)
+    (r : FrameRecord κ φ V) :
+    (read kernelOf c f var k r).isSome ↔ r.Agrees c f.id var k := by
+  rw [read]; split <;> simp [*]
+
+/-- **A record written under another configuration is refused**, whatever its frame is
+called. -/
+theorem read_of_kernel_ne [DecidableEq κ] [DecidableEq φ] (kernelOf : κ → FrameKernel φ n R)
+    (c : κ) (f : (kernelOf c).Frame) (var : Variance) (k : KindOfProperty)
+    (r : FrameRecord κ φ V) (h : r.kernel ≠ c) : read kernelOf c f var k r = none := by
+  have hr : ¬ r.Agrees c f.id var k := fun hr => h hr.1
+  simp only [read, hr, ↓reduceIte]
+
+/-- **A record that states another frame is refused**, under the same configuration too. -/
+theorem read_of_frame_ne [DecidableEq κ] [DecidableEq φ] (kernelOf : κ → FrameKernel φ n R)
+    (c : κ) (f : (kernelOf c).Frame) (var : Variance) (k : KindOfProperty)
+    (r : FrameRecord κ φ V) (h : r.frame ≠ f.id) : read kernelOf c f var k r = none := by
+  have hr : ¬ r.Agrees c f.id var k := fun hr => h hr.2.1
+  simp only [read, hr, ↓reduceIte]
+
+/-- The components of rows read as readings are the rows. -/
+theorem components_mint {f : φ} (var : Variance) (k : KindOfProperty) (vs : List V) :
+    (vs.map fun v => (⟨⟨v⟩⟩ : InFrame f var k V)).map (·.components) = vs := by
+  induction vs with
+  | nil => rfl
+  | cons v vs ih => rw [List.map_cons, List.map_cons, ih, InFrame.components]
+
+/-- Readings rebuilt from their components are the readings. -/
+theorem mint_components {f : φ} {var : Variance} {k : KindOfProperty}
+    (xs : List (InFrame f var k V)) :
+    (xs.map (·.components)).map (fun v => (⟨⟨v⟩⟩ : InFrame f var k V)) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => rw [List.map_cons, List.map_cons, ih, InFrame.components]
+
+/-- **Reading does not alter the rows.** -/
+theorem components_of_read [DecidableEq κ] [DecidableEq φ] (kernelOf : κ → FrameKernel φ n R)
+    (c : κ) (f : (kernelOf c).Frame) (var : Variance) (k : KindOfProperty)
+    (r : FrameRecord κ φ V) (xs : List (InFrame f var k V))
+    (h : read kernelOf c f var k r = some xs) : xs.map (·.components) = r.rows := by
+  rw [read] at h
+  split at h
+  · cases h; exact components_mint var k r.rows
+  · cases h
+
+/-- **Written and read back under the same declaration, the readings return.** -/
+theorem read_write [DecidableEq κ] [DecidableEq φ] (kernelOf : κ → FrameKernel φ n R)
+    (c : κ) {f : (kernelOf c).Frame} {var : Variance} {k : KindOfProperty}
+    (xs : List (InFrame f var k V)) :
+    read kernelOf c f var k (write kernelOf c xs) = some xs := by
+  have h : (write kernelOf c xs).Agrees c f.id var k := ⟨rfl, rfl, rfl, rfl⟩
+  simp only [read, h, ↓reduceIte]
+  rw [write, mint_components]
+
+end FrameRecord
+
 end PropertyKindCalculus
 
 end Interface
