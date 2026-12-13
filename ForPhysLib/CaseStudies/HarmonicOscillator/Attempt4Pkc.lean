@@ -1124,21 +1124,50 @@ the Pythagorean rotation `cos θ = 3/5`, `sin θ = 4/5` — chosen so every entr
 every fact below is `norm_num`-decidable, and *not* a quarter turn, which merely permutes the
 axes and would hide the phenomenon MR19 turns on. -/
 
-/-- The laboratory frame. -/
-def lab : Frame := { id := "laboratory" }
-/-- A frame rotated in the plane of the oscillators. Nothing distinguishes it physically. -/
-def rotated : Frame := { id := "rotated by arctan 4/5" }
+/-- The two frames of the plane. -/
+inductive PlaneFrame where
+  /-- The laboratory frame. -/
+  | lab
+  /-- A frame rotated by `arctan 4/5` in the plane of the oscillators. -/
+  | rotated
+deriving DecidableEq, Repr
 
-/-- The change of frame: `[[3/5, −4/5], [4/5, 3/5]]`. -/
-noncomputable def turn : FrameChange 2 ℝ lab rotated :=
+/-- The rotation `[[3/5, −4/5], [4/5, 3/5]]`. -/
+noncomputable def turn {φ : Type} (f g : φ) : FrameChange 2 ℝ f g :=
   ⟨fun i j => if i = 0 then (if j = 0 then 3/5 else -(4/5))
               else (if j = 0 then 4/5 else 3/5)⟩
 
 /-- It is a rotation — orthonormal, so the invariance theorem applies to it. -/
-theorem turn_isOrthonormal : turn.IsOrthonormal := by
+theorem turn_isOrthonormal {φ : Type} (f g : φ) : (turn f g).IsOrthonormal := by
   rw [isOrthonormal_iff]
   intro i j
   fin_cases i <;> fin_cases j <;> simp [turn, Fin.sum_univ_succ] <;> norm_num
+
+/-- **The frame kernel.** The laboratory frame is inertial; the rotated frame is defined once,
+by the transpose of the turn, which takes its components back to the laboratory frame. -/
+noncomputable def plane : FrameKernel PlaneFrame 2 ℝ where
+  definition
+    | .lab => .inertial
+    | .rotated => .fixedOffset .lab (turn PlaneFrame.lab PlaneFrame.rotated).transpose
+  depth := 1
+
+/-- The laboratory frame. -/
+noncomputable def lab : plane.Frame := ⟨.lab⟩
+/-- A frame rotated in the plane of the oscillators. Nothing distinguishes it physically. -/
+noncomputable def rotated : plane.Frame := ⟨.rotated⟩
+
+theorem plane_grounded : plane.Grounded := by
+  intro f; cases f <;> simp [plane, FrameKernel.GroundedWithin]
+
+theorem plane_isOrthonormal : plane.IsOrthonormal := by
+  intro f
+  cases f
+  · simp [plane]
+  · exact (turn_isOrthonormal PlaneFrame.lab PlaneFrame.rotated).transpose
+
+/-- The change of frame the kernel computes from `lab` to `rotated` is the turn. -/
+theorem change_eq_turn : plane.change lab rotated = turn lab rotated :=
+  change_to_fixedOffset (f := PlaneFrame.rotated) plane_isOrthonormal plane_grounded rfl
 
 /-- A's velocity, read in the laboratory frame. -/
 noncomputable def vLab : InFrame lab .vector velocity.kind (Fin 2 → ℝ) := ⟨vA⟩
@@ -1146,7 +1175,7 @@ noncomputable def vLab : InFrame lab .vector velocity.kind (Fin 2 → ℝ) := �
 /-- The same velocity, read in the rotated frame. **One quantity, two readings** — this is
 not a second velocity. -/
 noncomputable def vRot : InFrame rotated .vector velocity.kind (Fin 2 → ℝ) :=
-  InFrame.toFrameVector turn vLab
+  InFrame.toFrameVector rotated vLab
 
 /-! **MR18 holds.** Two readings taken in different frames cannot be added. There is no wrong
 answer to write here: the sum does not elaborate, because the frame is an index of the type
@@ -1165,7 +1194,7 @@ mechanical model reads off a configuration is a contraction of vector quantities
 contractions do not move. -/
 theorem speedSq_frame_invariant :
     (InFrame.normSq vv vRot).components = (InFrame.normSq vv vLab).components :=
-  normSq_toFrameVector turn_isOrthonormal vv vLab
+  normSq_toFrameVector plane_isOrthonormal rotated vv vLab
 
 /-- And concretely: `3² + 4² = 25` in the laboratory frame. -/
 theorem speedSq_lab : (InFrame.normSq vv vLab).components = 25 := by
@@ -1178,8 +1207,8 @@ rotated one, so a discipline that tracks components rather than quantities is tr
 something that depends on a choice nobody wrote down. -/
 theorem component_frame_dependent :
     (vRot.component 0).components ≠ (vLab.component 0).components := by
-  simp [vRot, vLab, InFrame.component, InFrame.toFrameVector, FrameChange.mulVec,
-    InFrame.components, vA, turn, sumFin]
+  simp [vRot, vLab, InFrame.component, InFrame.toFrameVector, change_eq_turn,
+    FrameChange.mulVec, InFrame.components, vA, turn, sumFin]
   norm_num
 
 /-- **MR18, the capstone.** The contraction is invariant; the components are not; and both
@@ -1225,9 +1254,9 @@ noncomputable def stiffnessMatrix : InFrame lab .rank2 springConstant.kind (Fin 
 `(0,1)` component of `C M Cᵀ` is `−108/5`, not `0`. There is no list of two frequencies in the
 rotated frame — the axes the list was indexed by are gone. -/
 theorem stiffness_not_diagonal_after_turn :
-    (InFrame.toFrameRank2 turn stiffnessMatrix).components 0 1 = -(108/5) := by
-  simp [InFrame.toFrameRank2, FrameChange.conj, stiffnessMatrix, InFrame.components,
-    turn, sumFin]
+    (InFrame.toFrameRank2 rotated stiffnessMatrix).components 0 1 = -(108/5) := by
+  simp [InFrame.toFrameRank2, change_eq_turn, FrameChange.conj, stiffnessMatrix,
+    InFrame.components, turn, sumFin]
   norm_num
 
 /-- **MR19 holds (1/3) — the variance is in the type.** The stiffness matrix is `rank2` and a
@@ -1236,12 +1265,12 @@ matrix: the mistake this requirement names is not a wrong answer but a non-expre
 example : Variance := .rank2
 
 /-! **MR19 holds (1/3).** Applying the *vector* law to the rank-2 reading does not elaborate. -/
-#check_failure (InFrame.toFrameVector turn stiffnessMatrix)
+#check_failure (InFrame.toFrameVector rotated stiffnessMatrix)
 
 /-! **MR19 holds (2/3) — and the dual mistake is closed too.** A mass is a `scalar`, so the
 vector law cannot be applied to it either. This is the error that makes a `Fin 3 → ℝ` of three
 masses rotate into three numbers that are masses of nothing. -/
-#check_failure (fun (m : InFrame lab .scalar mass.kind ℝ) => InFrame.toFrameVector turn m)
+#check_failure (fun (m : InFrame lab .scalar mass.kind ℝ) => InFrame.toFrameVector rotated m)
 
 /-- **MR19 holds (3/3) — the degrees of freedom stay individuated.** MR6 established that the
 two axes of an anisotropic oscillator are distinct *systems*, so their frequencies are not
@@ -1259,7 +1288,7 @@ carrier separates these — the separating datum is the variance, and this tier 
 written down. -/
 theorem mr19_capstone :
     (InFrame.normSq vv vRot).components = (InFrame.normSq vv vLab).components
-      ∧ (InFrame.toFrameRank2 turn stiffnessMatrix).components 0 1 ≠ 0 := by
+      ∧ (InFrame.toFrameRank2 rotated stiffnessMatrix).components 0 1 ≠ 0 := by
   refine ⟨speedSq_frame_invariant, ?_⟩
   rw [stiffness_not_diagonal_after_turn]
   norm_num

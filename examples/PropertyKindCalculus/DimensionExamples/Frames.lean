@@ -10,8 +10,9 @@ The scenario is a planar rover reading its velocity in two frames — the lab fr
 surveyed in, and a frame turned a quarter turn from it. Four checked facts, in the order that
 makes the requirement rather than a slogan:
 
-  1. The quarter turn **is** orthonormal, so the invariance results apply to it — the
-     hypothesis is discharged, not assumed.
+  1. The two frames are defined in one frame kernel, and the kernel **is** orthonormal, so
+     the invariance results apply to it — the hypothesis is discharged, not assumed. The
+     change between the frames is computed from the kernel; the rover does not supply it.
   2. The **kinetic-energy contraction is invariant**: `v · v` read in the turned frame equals
      `v · v` read in the lab frame. This is the sense in which the choice of coordinates does
      not change the physics.
@@ -38,11 +39,15 @@ open PropertyKindCalculus
 
 /-! ## Two frames and one kind -/
 
+/-- The frame kernel: the lab frame, and a frame defined a quarter turn from it. -/
+noncomputable abbrev kernel : FrameKernel FrameLaws.QuarterTurnFrame 2 ℝ :=
+  FrameLaws.quarterTurnKernel ℝ
+
 /-- The frame the rover was surveyed in. -/
-def lab : Frame := { id := "lab" }
+noncomputable def lab : kernel.Frame := FrameLaws.quarterTurnBase ℝ
 
 /-- A frame turned a quarter turn from the lab frame. -/
-def turned : Frame := { id := "turned" }
+noncomputable def turned : kernel.Frame := FrameLaws.quarterTurned ℝ
 
 /-- Velocity — one kind, whichever frame its components are read in. -/
 def velocity : KindOfProperty := { id := "velocity", scale := .ratio }
@@ -57,28 +62,29 @@ theorem hContract : ProductKind velocity velocity specificEnergy := .ofRatio _ _
 /-- The rover's velocity, read in the lab frame: two components, one quantity. -/
 noncomputable def v : InFrame lab .vector velocity (Fin 2 → ℝ) := ⟨⟨![2, 1]⟩⟩
 
-/-! ## (1) The change of frame is orthonormal — the hypothesis, discharged -/
+/-! ## (1) The kernel is orthonormal — the hypothesis, discharged -/
 
-/-- The quarter turn between the two frames. -/
-noncomputable def turn : FrameChange 2 ℝ lab turned := quarterTurn lab turned
+/-- The kernel is orthonormal, so the invariance results below apply to it. -/
+theorem kernel_isOrthonormal : kernel.IsOrthonormal := FrameLaws.quarterTurnKernel_isOrthonormal
 
-/-- It is orthonormal, so the invariance results below apply to it. -/
-theorem turn_isOrthonormal : turn.IsOrthonormal := quarterTurn_isOrthonormal lab turned
+/-- **The change the kernel computes is the quarter turn** it was defined with. -/
+theorem change_eq_quarterTurn : kernel.change lab turned = quarterTurn lab turned :=
+  FrameLaws.quarterTurnKernel_change
 
 /-! ## (2) The contraction is invariant — what the model actually asserts -/
 
 /-- **`v · v` does not move.** The specific energy read in the turned frame is the specific
 energy read in the lab frame — the same number, from different components. -/
 theorem contraction_invariant :
-    (InFrame.dot hContract (InFrame.toFrameVector turn v) (InFrame.toFrameVector turn v)).components
+    (InFrame.dot hContract (InFrame.toFrameVector turned v) (InFrame.toFrameVector turned v)).components
       = (InFrame.dot hContract v v).components :=
-  dot_toFrameVector turn_isOrthonormal hContract v v
+  dot_toFrameVector kernel_isOrthonormal turned hContract v v
 
 /-- The squared-magnitude form, which is the shape a kinetic energy actually takes. -/
 example :
-    (InFrame.normSq hContract (InFrame.toFrameVector turn v)).components
+    (InFrame.normSq hContract (InFrame.toFrameVector turned v)).components
       = (InFrame.normSq hContract v).components :=
-  normSq_toFrameVector turn_isOrthonormal hContract v
+  normSq_toFrameVector kernel_isOrthonormal turned hContract v
 
 /-! ## (3) A component *is* not invariant — the over-reading, refused -/
 
@@ -87,8 +93,8 @@ turned frame does not agree with. One quantity, two frames — not two quantitie
 why a per-component discipline cannot be a metrological guarantee. -/
 theorem component_moves :
     ∃ x : InFrame lab .vector velocity (Fin 2 → ℝ),
-      (InFrame.toFrameVector turn x).components 0 ≠ x.components 0 :=
-  component_not_invariant lab turned velocity
+      (InFrame.toFrameVector turned x).components 0 ≠ x.components 0 :=
+  component_not_invariant velocity
 
 /-! ## (4) A scalar reading is invariant with nothing assumed -/
 

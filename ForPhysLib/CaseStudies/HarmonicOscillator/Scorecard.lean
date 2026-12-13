@@ -304,7 +304,7 @@ velocity is the variance, which is exactly what attempts 1–3 have no place for
 theorem attempt4_ho19 :
     (InFrame.normSq Attempt4.Tier6.vv Attempt4.Tier6.vRot).components
         = (InFrame.normSq Attempt4.Tier6.vv Attempt4.Tier6.vLab).components
-      ∧ (InFrame.toFrameRank2 Attempt4.Tier6.turn
+      ∧ (InFrame.toFrameRank2 Attempt4.Tier6.rotated
           Attempt4.Tier6.stiffnessMatrix).components 0 1 ≠ 0 :=
   Attempt4.Tier6.mr19_capstone
 

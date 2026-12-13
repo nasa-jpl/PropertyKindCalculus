@@ -9,8 +9,8 @@ specification carrier for `Quantity`.
 
 Three results, and they are the requirement rather than a convenience:
 
-  * **functoriality** — the identity change acts as the identity, and composing two changes
-    is the composite change (`toFrameVector_id`, `toFrameVector_comp`). Without these,
+  * **functoriality** — reading in the same frame changes nothing, and reading in `g` and
+    then in `h` is reading in `h` (`toFrameVector_self`, `toFrameVector_comp`). Without these,
     "changing the frame" would not be an action of anything and "changing it back" would not
     be a meaningful phrase. They are the frame twin of `UnitConversion.convertReal_self` and
     `convertReal_roundtrip`.
@@ -25,10 +25,14 @@ Three results, and they are the requirement rather than a convenience:
     reader over-generalizes. A component is not a scalar; it is a number that happens to
     have no free index left.
 
-The hypothesis throughout is `IsOrthonormal`, never a field of `FrameChange` — a general
-linear change of frame is a perfectly good thing to apply, and it does not preserve the dot
-product. Making orthonormality a hypothesis is what lets the type say the first and the
-theorem say the second.
+The hypothesis throughout is `IsOrthonormal`, never a field of `FrameChange` or of a kernel —
+a general linear change of frame is a perfectly good thing to define, and it does not preserve
+the dot product. Making orthonormality a hypothesis is what lets the type say the first and
+the theorem say the second.
+
+A reading changes frame only inside a `FrameKernel`, which computes the change from its
+definitions. The laws about readings are therefore laws about a kernel's frames; the laws
+about `FrameChange` are the matrix facts they rest on.
 
 Every proof is in `FrameLaws`, stated once for a commutative ring; each theorem here is that
 law at `ℝ`, under the name the rest of the library uses.
@@ -56,7 +60,8 @@ namespace PropertyKindCalculus
 
 open Finset
 
-variable {n : Nat} {f g h : Frame} {k k₁ k₂ : KindOfProperty}
+variable {n : Nat} {φ : Type} {f g h : φ} {k k₁ k₂ : KindOfProperty}
+  {K : FrameKernel φ n ℝ}
 
 /-- `ℝ`'s carrier addition is its ring addition, so the generic additivity law applies. -/
 instance : RingCarrier ℝ := ⟨fun _ _ => rfl⟩
@@ -96,10 +101,10 @@ components. -/
     (FrameChange.id n ℝ f).mulVec v i = v i :=
   FrameLaws.mulVec_id v i
 
-/-- The identity change of frame is the identity on readings. -/
-@[simp] theorem toFrameVector_id (x : InFrame f .vector k (Fin n → ℝ)) :
-    InFrame.toFrameVector (FrameChange.id n ℝ f) x = x :=
-  FrameLaws.toFrameVector_id x
+/-- **Reading in the same frame changes nothing.** -/
+@[simp] theorem toFrameVector_self (hK : K.IsOrthonormal) {f : K.Frame}
+    (x : InFrame f .vector k (Fin n → ℝ)) : InFrame.toFrameVector f x = x :=
+  FrameLaws.toFrameVector_self hK x
 
 /-- **Two changes compose.** Going `f → g` and then `g → h` is going `f → h` by the
 composite — so a frame change can be undone, and a chain of them is a single one. -/
@@ -107,18 +112,18 @@ theorem mulVec_comp (c₂ : FrameChange n ℝ g h) (c₁ : FrameChange n ℝ f g
     (c₂.comp c₁).mulVec v = c₂.mulVec (c₁.mulVec v) :=
   FrameLaws.mulVec_comp c₂ c₁ v
 
-/-- Composition, on readings. -/
-theorem toFrameVector_comp (c₂ : FrameChange n ℝ g h) (c₁ : FrameChange n ℝ f g)
+/-- **The route does not matter.** Reading in `g` and then in `h` is reading in `h`, so a
+chain of changes is a single one and every path between two frames agrees. -/
+theorem toFrameVector_comp (hK : K.IsOrthonormal) {f : K.Frame} (g h : K.Frame)
     (x : InFrame f .vector k (Fin n → ℝ)) :
-    InFrame.toFrameVector (c₂.comp c₁) x
-      = InFrame.toFrameVector c₂ (InFrame.toFrameVector c₁ x) :=
-  FrameLaws.toFrameVector_comp c₂ c₁ x
+    InFrame.toFrameVector h (InFrame.toFrameVector g x) = InFrame.toFrameVector h x :=
+  FrameLaws.toFrameVector_comp hK g h x
 
 /-! ## The invariance result -/
 
-/-- **The scalar product is invariant under an orthonormal change of frame.**
+/-- **The scalar product is the same in every frame of an orthonormal kernel.**
 
-`(C x) · (C y) = x · y`. Expanding both matrix actions and exchanging the order of
+`(C x) · (C y) = x · y`, with `C` the kernel's change. Expanding both matrix actions and exchanging the order of
 summation collects the frame's entries into `Σᵢ C i j · C i l`, which orthonormality
 collapses to `δⱼₗ` — so the frame leaves the expression entirely and what remains is the
 contraction in the original frame.
@@ -129,20 +134,20 @@ energy, work `F·d`, a modulus — so *this* is the sense in which choosing Cart
 coordinates does not change the physics: not that the components agree (they do not, and
 `component_not_invariant` below exhibits a pair that differs), but that everything the model
 actually asserts is built from contractions, and contractions do not move. -/
-theorem dot_toFrameVector {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
+theorem dot_toFrameVector (hK : K.IsOrthonormal) {f : K.Frame} (g : K.Frame)
     (hk : ProductKind k₁ k₂ k)
     (x : InFrame f .vector k₁ (Fin n → ℝ)) (y : InFrame f .vector k₂ (Fin n → ℝ)) :
-    (InFrame.dot hk (InFrame.toFrameVector c x) (InFrame.toFrameVector c y)).components
+    (InFrame.dot hk (InFrame.toFrameVector g x) (InFrame.toFrameVector g y)).components
       = (InFrame.dot hk x y).components :=
-  FrameLaws.dot_toFrameVector hc hk x y
+  FrameLaws.dot_toFrameVector hK g hk x y
 
 /-- **The squared magnitude is invariant** — the diagonal case, and the one a kinetic or
 potential energy is. -/
-theorem normSq_toFrameVector {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
+theorem normSq_toFrameVector (hK : K.IsOrthonormal) {f : K.Frame} (g : K.Frame)
     (hk : ProductKind k₁ k₁ k) (x : InFrame f .vector k₁ (Fin n → ℝ)) :
-    (InFrame.normSq hk (InFrame.toFrameVector c x)).components
+    (InFrame.normSq hk (InFrame.toFrameVector g x)).components
       = (InFrame.normSq hk x).components :=
-  FrameLaws.normSq_toFrameVector hc hk x
+  FrameLaws.normSq_toFrameVector hK g hk x
 
 /-- **A scalar reading is invariant, definitionally.** No matrix is consulted, so there is
 nothing to prove and nothing to assume — in particular no orthonormality. That contrast is
@@ -168,12 +173,11 @@ theorem mulVec_transpose_mulVec {c : FrameChange n ℝ f g} (hc : c.IsOrthonorma
     (v : Fin n → ℝ) : c.transpose.mulVec (c.mulVec v) = v :=
   FrameLaws.mulVec_transpose_mulVec hc v
 
-/-- **There and back**: a reading changed of frame by an orthonormal change and then by its
-transpose is the reading. This order is `Cᵀ C = I`; the other is `toFrameVector_of_transpose`. -/
-theorem toFrameVector_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
+/-- **There and back**: a reading read in `g` and then in its own frame again is the reading. -/
+theorem toFrameVector_roundTrip (hK : K.IsOrthonormal) {f : K.Frame} (g : K.Frame)
     (x : InFrame f .vector k (Fin n → ℝ)) :
-    InFrame.toFrameVector c.transpose (InFrame.toFrameVector c x) = x :=
-  FrameLaws.toFrameVector_transpose hc x
+    InFrame.toFrameVector f (InFrame.toFrameVector g x) = x :=
+  FrameLaws.toFrameVector_roundTrip hK g x
 
 /-- **The transpose of an orthonormal change is orthonormal**: `Cᵀ C = I` gives `C Cᵀ = I`,
 because a one-sided inverse of a square matrix over a field is two-sided. -/
@@ -187,13 +191,6 @@ theorem mulVec_mulVec_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonorma
     (w : Fin n → ℝ) : c.mulVec (c.transpose.mulVec w) = w :=
   FrameLaws.mulVec_mulVec_transpose hc w
 
-/-- **Back and there**: a reading changed of frame by the transpose of an orthonormal change
-and then by the change is the reading. -/
-theorem toFrameVector_of_transpose {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
-    (y : InFrame g .vector k (Fin n → ℝ)) :
-    InFrame.toFrameVector c (InFrame.toFrameVector c.transpose y) = y :=
-  FrameLaws.toFrameVector_of_transpose hc y
-
 /-- **A change of frame is additive on components.** No orthonormality is needed. -/
 theorem mulVec_add (c : FrameChange n ℝ f g) (v w : Fin n → ℝ) :
     c.mulVec (v + w) = c.mulVec v + c.mulVec w :=
@@ -201,11 +198,44 @@ theorem mulVec_add (c : FrameChange n ℝ f g) (v w : Fin n → ℝ) :
 
 /-- **A change of frame commutes with the sum of two readings**, so a sum may be taken
 before the change or after it. -/
-theorem toFrameVector_add (hk : DifferenceKind k) (c : FrameChange n ℝ f g)
+theorem toFrameVector_add (hk : DifferenceKind k) {f : K.Frame} (g : K.Frame)
     (x y : InFrame f .vector k (Fin n → ℝ)) :
-    InFrame.toFrameVector c (x.add hk y)
-      = (InFrame.toFrameVector c x).add hk (InFrame.toFrameVector c y) :=
-  FrameLaws.toFrameVector_add hk c x y
+    InFrame.toFrameVector g (x.add hk y)
+      = (InFrame.toFrameVector g x).add hk (InFrame.toFrameVector g y) :=
+  FrameLaws.toFrameVector_add hk g x y
+
+/-- **Pooling loses which worker read what, unless the workers agree.** `A x + B y` is a
+function of `x + y`, for every pair of readings, exactly when `A = B`. -/
+theorem pooled_recovery_iff (A B : FrameChange n ℝ f g) :
+    (∃ r : (Fin n → ℝ) → (Fin n → ℝ), ∀ x y : Fin n → ℝ, r (x + y) = A.mulVec x + B.mulVec y)
+      ↔ A = B :=
+  FrameLaws.pooled_recovery_iff A B
+
+/-! ## A kernel's changes are coherent -/
+
+/-- **Every change of an orthonormal kernel is orthonormal.** -/
+theorem change_isOrthonormal (hK : K.IsOrthonormal) (f g : K.Frame) :
+    (K.change f g).IsOrthonormal :=
+  FrameLaws.change_isOrthonormal hK f g
+
+/-- **Every path between two frames is the same change.** -/
+theorem change_comp (hK : K.IsOrthonormal) (f g h : K.Frame) :
+    (K.change g h).comp (K.change f g) = K.change f h :=
+  FrameLaws.change_comp hK f g h
+
+/-- **A grounded kernel's change along a definition is the defined matrix.** -/
+theorem change_fixedOffset (hK : K.IsOrthonormal) (hg : K.Grounded) {f relative : φ}
+    {toRelative : FrameChange n ℝ f relative}
+    (hf : K.definition f = .fixedOffset relative toRelative) :
+    K.change ⟨f⟩ ⟨relative⟩ = toRelative.retag _ _ :=
+  FrameLaws.change_fixedOffset hK hg hf
+
+/-- **And against a definition, its transpose.** -/
+theorem change_to_fixedOffset (hK : K.IsOrthonormal) (hg : K.Grounded) {f relative : φ}
+    {toRelative : FrameChange n ℝ f relative}
+    (hf : K.definition f = .fixedOffset relative toRelative) :
+    K.change ⟨relative⟩ ⟨f⟩ = toRelative.transpose.retag _ _ :=
+  FrameLaws.change_to_fixedOffset hK hg hf
 
 /-! ## And what is *not* invariant
 
@@ -213,22 +243,22 @@ Stated with a witness rather than left as a caveat. -/
 
 /-- The quarter-turn of the plane, `[[0, −1], [1, 0]]` — the smallest concrete orthonormal
 change of frame. -/
-noncomputable def quarterTurn (f g : Frame) : FrameChange 2 ℝ f g :=
+noncomputable def quarterTurn (f g : φ) : FrameChange 2 ℝ f g :=
   FrameLaws.quarterTurn ℝ f g
 
 /-- It is orthonormal, so the invariance theorems apply to it. -/
-theorem quarterTurn_isOrthonormal (f g : Frame) : (quarterTurn f g).IsOrthonormal :=
+theorem quarterTurn_isOrthonormal (f g : φ) : (quarterTurn f g).IsOrthonormal :=
   FrameLaws.quarterTurn_isOrthonormal f g
 
 /-- **A component is not invariant, and here is the vector that shows it.** `(1, 0)` read in
-`f` has first component `1`; the *same quantity* read in the quarter-turned frame has first
-component `0`. This is not two vectors — it is one vector and two frames — which is exactly
-why a per-component discipline cannot be a metrological guarantee, and why
-`InFrame.component` lands at `scalar` variance with no invariance theorem attached to it. -/
-theorem component_not_invariant (f g : Frame) (k : KindOfProperty) :
-    ∃ x : InFrame f .vector k (Fin 2 → ℝ),
-      (InFrame.toFrameVector (quarterTurn f g) x).components 0 ≠ x.components 0 :=
-  FrameLaws.component_not_invariant f g k
+the base frame of the quarter-turn kernel has first component `1`; the *same quantity* read in
+its turned frame has first component `0`. This is not two vectors — it is one vector and two
+frames — which is exactly why a per-component discipline cannot be a metrological guarantee,
+and why `InFrame.component` lands at `scalar` variance with no invariance theorem attached. -/
+theorem component_not_invariant (k : KindOfProperty) :
+    ∃ x : InFrame (FrameLaws.quarterTurnBase ℝ) .vector k (Fin 2 → ℝ),
+      (InFrame.toFrameVector (FrameLaws.quarterTurned ℝ) x).components 0 ≠ x.components 0 :=
+  FrameLaws.component_not_invariant k
 
 end PropertyKindCalculus
 

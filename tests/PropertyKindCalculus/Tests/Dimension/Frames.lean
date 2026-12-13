@@ -41,21 +41,50 @@ def velK : KindOfProperty := { id := "velocity", scale := .ratio }
 def speedSqK : KindOfProperty := { id := "speed squared", scale := .ratio }
 theorem vv : ProductKind velK velK speedSqK := ProductKind.ofRatio _ _ _
 
-/-- The laboratory frame. -/
-def lab : Frame := { id := "laboratory" }
-/-- A frame rotated relative to it. -/
-def rot : Frame := { id := "rotated" }
+/-- The two frames of the probes. -/
+inductive ProbeFrame where
+  /-- The laboratory frame. -/
+  | lab
+  /-- A frame rotated relative to it. -/
+  | rot
+deriving DecidableEq, Repr
 
 /-- The Pythagorean rotation `[[3/5, −4/5], [4/5, 3/5]]` — orthonormal, rational, and *not*
 the identity, which is what makes the probes below non-vacuous. -/
-noncomputable def turn : FrameChange 2 ℝ lab rot :=
+noncomputable def turn {φ : Type} (f g : φ) : FrameChange 2 ℝ f g :=
   ⟨fun i j => if i = 0 then (if j = 0 then 3/5 else -(4/5))
               else (if j = 0 then 4/5 else 3/5)⟩
 
-theorem turn_isOrthonormal : turn.IsOrthonormal := by
+theorem turn_isOrthonormal {φ : Type} (f g : φ) : (turn f g).IsOrthonormal := by
   rw [isOrthonormal_iff]
   intro i j
   fin_cases i <;> fin_cases j <;> simp [turn, Fin.sum_univ_succ] <;> norm_num
+
+/-- The kernel: the laboratory frame is inertial, and the rotated frame is defined by the
+transpose of the turn, which takes its components back to the laboratory frame. -/
+noncomputable def kernel : FrameKernel ProbeFrame 2 ℝ where
+  definition
+    | .lab => .inertial
+    | .rot => .fixedOffset .lab (turn ProbeFrame.lab ProbeFrame.rot).transpose
+  depth := 1
+
+/-- The laboratory frame. -/
+noncomputable def lab : kernel.Frame := ⟨.lab⟩
+/-- A frame rotated relative to it. -/
+noncomputable def rot : kernel.Frame := ⟨.rot⟩
+
+theorem kernel_grounded : kernel.Grounded := by
+  intro f; cases f <;> simp [kernel, FrameKernel.GroundedWithin]
+
+theorem kernel_isOrthonormal : kernel.IsOrthonormal := by
+  intro f
+  cases f
+  · simp [kernel]
+  · exact (turn_isOrthonormal ProbeFrame.lab ProbeFrame.rot).transpose
+
+/-- The kernel's change from the laboratory frame to the rotated frame is the turn. -/
+theorem change_eq_turn : kernel.change lab rot = turn lab rot :=
+  change_to_fixedOffset (f := ProbeFrame.rot) kernel_isOrthonormal kernel_grounded rfl
 
 /-- A velocity `(3, 4)`, read in the laboratory frame. -/
 noncomputable def vLab : InFrame lab .vector velK (Fin 2 → ℝ) :=
@@ -63,18 +92,20 @@ noncomputable def vLab : InFrame lab .vector velK (Fin 2 → ℝ) :=
 
 /-- The same velocity read in the rotated frame. -/
 noncomputable def vRot : InFrame rot .vector velK (Fin 2 → ℝ) :=
-  InFrame.toFrameVector turn vLab
+  InFrame.toFrameVector rot vLab
 
 /-! ## The rotation genuinely moves both components
 
 Without these two facts the invariance probe below would be vacuous. -/
 
 theorem vRot_zero : vRot.components 0 = -(7/5) := by
-  simp [vRot, vLab, InFrame.toFrameVector, FrameChange.mulVec, InFrame.components, turn, sumFin]
+  simp [vRot, vLab, InFrame.toFrameVector, change_eq_turn, FrameChange.mulVec,
+    InFrame.components, turn, sumFin]
   norm_num
 
 theorem vRot_one : vRot.components 1 = 24/5 := by
-  simp [vRot, vLab, InFrame.toFrameVector, FrameChange.mulVec, InFrame.components, turn, sumFin]
+  simp [vRot, vLab, InFrame.toFrameVector, change_eq_turn, FrameChange.mulVec,
+    InFrame.components, turn, sumFin]
   norm_num
 
 /-! ## R20 — inhabitation
@@ -84,7 +115,7 @@ across frames even though neither component does. -/
 
 theorem r20_dot_invariant :
     (InFrame.dot vv vRot vRot).components = (InFrame.dot vv vLab vLab).components :=
-  dot_toFrameVector turn_isOrthonormal vv vLab vLab
+  dot_toFrameVector kernel_isOrthonormal rot vv vLab vLab
 
 /-- And the shared value is `3² + 4² = 25`, so the equality above is between two computations
 that both had to happen rather than between two copies of one expression. -/
@@ -105,7 +136,16 @@ answer but a non-expression. Likewise the variance index: the vector law does no
 scalar reading. -/
 
 #check_failure (InFrame.add (DifferenceKind.ofScale) vLab vRot)
-#check_failure (fun (m : InFrame lab .scalar velK ℝ) => InFrame.toFrameVector turn m)
+#check_failure (fun (m : InFrame lab .scalar velK ℝ) => InFrame.toFrameVector rot m)
+
+/-! ## R20 — a change of frame is not the caller's to supply
+
+`toFrameVector` takes the frame to read in. A matrix in that position does not elaborate, and
+neither does a bare frame name, which no kernel relates to anything. -/
+
+#check_failure (InFrame.toFrameVector (turn lab rot) vLab)
+#check_failure (fun (x : InFrame (Frame.mk "laboratory") .vector velK (Fin 2 → ℝ)) =>
+  InFrame.toFrameVector (Frame.mk "rotated") x)
 
 /-! ## R20 — the scalar gate
 
@@ -128,8 +168,17 @@ reveals it. -/
 /-- info: 'PropertyKindCalculus.normSq_toFrameVector' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms normSq_toFrameVector
 
-/-- info: 'PropertyKindCalculus.toFrameVector_id' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms toFrameVector_id
+/-- info: 'PropertyKindCalculus.toFrameVector_self' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms toFrameVector_self
+
+/-- info: 'PropertyKindCalculus.change_comp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms change_comp
+
+/-- info: 'PropertyKindCalculus.change_fixedOffset' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms change_fixedOffset
+
+/-- info: 'PropertyKindCalculus.pooled_recovery_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms pooled_recovery_iff
 
 /-- info: 'PropertyKindCalculus.toFrameVector_comp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms toFrameVector_comp

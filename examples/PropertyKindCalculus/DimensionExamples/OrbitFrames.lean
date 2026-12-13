@@ -16,6 +16,10 @@ Each answer is a checked fact, and the limits are stated beside them.
 
 ## What is checked
 
+  0. **Each orbit has its own frame kernel** (`orbitKernel`): the reference frame is
+     inertial and the three other frames are each defined one turn from the next, in the
+     manner of a SPICE frame kernel. The change between two frames is computed from the
+     kernel (`toReference_eq`); no caller supplies a matrix.
   1. **The frame is part of the type of a reading**, so it cannot be taken from a row.
      Selecting a subset of a trajectory keeps the frame, whichever rows are dropped, the
      first one and all of them included (`subset_keeps_frame`). Adding a perifocal reading
@@ -23,9 +27,9 @@ Each answer is a checked fact, and the limits are stated beside them.
   2. **The three rotations are orthonormal and so is their composite**
      (`toReference_isOrthonormal`). The hypothesis of every invariance result is
      discharged from `cos² + sin² = 1`, not assumed.
-  3. **Fusing the rotations is licensed**: the single matrix an optimizer would build gives
-     the reading the three staged rotations give (`fused_eq_staged`), and its transpose
-     brings the reading back, in either order (`there_and_back`, `back_and_there`).
+  3. **Fusing the rotations is licensed**: reading in the reference frame at once gives
+     the reading the three staged rotations give (`fused_eq_staged`), and reading back
+     returns the reading, in either order (`there_and_back`, `back_and_there`).
   4. **What the model asserts does not move**: the squared radius and the squared speed are
      the same number in both frames (`radiusSq_invariant`, `speedSq_invariant`). **A
      component moves** (`height_moves`): on a polar orbit the body a quarter turn past
@@ -36,6 +40,10 @@ Each answer is a checked fact, and the limits are stated beside them.
      the resultant of the increments changed of frame one by one
      (`resultant_append`, `toFrameVector_resultant`). Shards read in different frames do not
      concatenate: the list is not well typed.
+     **Workers configured with different elements do not pool**: two allocations with the
+     same pooled sum have different reference resultants (`allocations_differ`), so nothing
+     recovers the resultant from the pooled sum (`no_pooled_recovery`), and the two workers'
+     readings, each in a frame of its own kernel, do not add.
   6. **Provenance carries the frame when the node label does**: the provenance hypergraph is
      parametric in its kind labels, so a label may be the pair of a kind and a frame. The
      graph in which the reference position is derived by the frame-change step is well
@@ -49,9 +57,12 @@ Each answer is a checked fact, and the limits are stated beside them.
     over any commutative ring (`FrameLaws`). The same definitions run at `Float`, which is
     not a ring: there the fused matrix and the staged rotations agree only to rounding. That
     gap belongs to the uncertainty layer (numerical adequacy), not to the frame index.
-  * A frame here is an identity and a change of frame is a linear change of basis with a
-    shared origin (the primary focus). A frame that rotates with time, an origin that moves,
-    and curvilinear coordinates are outside `Frame`.
+  * A frame here is defined in a kernel as inertial or as a fixed rotation from another
+    frame, with a shared origin (the primary focus). A frame that rotates with time, an
+    origin that moves, and curvilinear coordinates are outside `FrameKernel`.
+  * Two kernels are different types unless they are the same term. That two workers were
+    given the same elements is established where they are configured; nothing compares
+    two kernels' matrices at run time.
   * The frame is an index of the type and is erased at run time. A file written from a
     reading has to write the frame from the type, as `exportRows` does; reading the file
     back is an ingest, a boundary where the frame is declared again.
@@ -77,20 +88,20 @@ namespace PropertyKindCalculus.DimensionExamples.OrbitFrames
 open PropertyKindCalculus
 open Finset
 
-/-! ## Four frames and three kinds -/
+/-! ## Four frames, one kernel for each orbit, and three kinds -/
 
-/-- The orbit plane's own frame: first axis from the primary focus to periapsis, third axis
-along the orbit normal. -/
-def perifocal : Frame := { id := "perifocal" }
-
-/-- First axis along the line of nodes, third axis along the orbit normal. -/
-def nodeInOrbitPlane : Frame := { id := "ascending node, orbit plane" }
-
-/-- First axis along the line of nodes, third axis along the reference `Z`. -/
-def nodeInReferencePlane : Frame := { id := "ascending node, reference plane" }
-
-/-- The frame of the reference plane: the axes `X`, `Y`, `Z` of the figure. -/
-def reference : Frame := { id := "reference" }
+/-- The four frames of the figure. Each orbit has its own four: see `orbitKernel`. -/
+inductive OrbitFrame where
+  /-- The orbit plane's own frame: first axis from the primary focus to periapsis, third axis
+  along the orbit normal. -/
+  | perifocal
+  /-- First axis along the line of nodes, third axis along the orbit normal. -/
+  | nodeInOrbitPlane
+  /-- First axis along the line of nodes, third axis along the reference `Z`. -/
+  | nodeInReferencePlane
+  /-- The frame of the reference plane: the axes `X`, `Y`, `Z` of the figure. -/
+  | reference
+deriving DecidableEq, Repr
 
 /-- Position relative to the primary focus. -/
 def position : KindOfProperty := { id := "position", scale := .ratio }
@@ -132,91 +143,141 @@ structure Elements where
   periapsis : Turn
 
 /-- A turn about the third axis. -/
-noncomputable def aboutThird (f g : Frame) (t : Turn) : FrameChange 3 ℝ f g :=
+noncomputable def aboutThird {φ : Type} (f g : φ) (t : Turn) : FrameChange 3 ℝ f g :=
   FrameChange.aboutThird f g t.cos t.sin
 
 /-- A turn about the first axis. -/
-noncomputable def aboutFirst (f g : Frame) (t : Turn) : FrameChange 3 ℝ f g :=
+noncomputable def aboutFirst {φ : Type} (f g : φ) (t : Turn) : FrameChange 3 ℝ f g :=
   FrameChange.aboutFirst f g t.cos t.sin
 
-theorem aboutThird_isOrthonormal (f g : Frame) (t : Turn) :
+theorem aboutThird_isOrthonormal {φ : Type} (f g : φ) (t : Turn) :
     (aboutThird f g t).IsOrthonormal :=
   FrameLaws.aboutThird_isOrthonormal f g t.unit
 
-theorem aboutFirst_isOrthonormal (f g : Frame) (t : Turn) :
+theorem aboutFirst_isOrthonormal {φ : Type} (f g : φ) (t : Turn) :
     (aboutFirst f g t).IsOrthonormal :=
   FrameLaws.aboutFirst_isOrthonormal f g t.unit
 
-/-- By `ω` about the orbit normal: periapsis to the line of nodes. -/
-noncomputable def byPeriapsis (e : Elements) : FrameChange 3 ℝ perifocal nodeInOrbitPlane :=
-  aboutThird _ _ e.periapsis
+/-- **The frame kernel of the orbit with elements `e`**: the reference frame is inertial, and
+each other frame is one turn from the next, as a SPICE frame kernel would define three
+fixed-offset frames. The elements are part of the kernel, so they are part of every frame. -/
+noncomputable def orbitKernel (e : Elements) : FrameKernel OrbitFrame 3 ℝ where
+  definition
+    | .perifocal => .fixedOffset .nodeInOrbitPlane (aboutThird _ _ e.periapsis)
+    | .nodeInOrbitPlane => .fixedOffset .nodeInReferencePlane (aboutFirst _ _ e.inclination)
+    | .nodeInReferencePlane => .fixedOffset .reference (aboutThird _ _ e.node)
+    | .reference => .inertial
+  depth := 3
 
-/-- By `i` about the line of nodes: the orbit plane onto the reference plane. -/
-noncomputable def byInclination (e : Elements) :
-    FrameChange 3 ℝ nodeInOrbitPlane nodeInReferencePlane :=
-  aboutFirst _ _ e.inclination
+/-- The perifocal frame of the orbit with elements `e`. -/
+noncomputable def perifocal (e : Elements) : (orbitKernel e).Frame := ⟨.perifocal⟩
 
-/-- By `Ω` about `Z`: the line of nodes to the reference `X`. -/
-noncomputable def byNode (e : Elements) : FrameChange 3 ℝ nodeInReferencePlane reference :=
-  aboutThird _ _ e.node
+/-- The frame of that orbit with first axis on the line of nodes, in the orbit plane. -/
+noncomputable def nodeInOrbitPlane (e : Elements) : (orbitKernel e).Frame := ⟨.nodeInOrbitPlane⟩
 
-/-- **The fused change of frame**: one matrix from the perifocal frame to the reference
-frame. The frames in the types fix the order; no other pairing of the three composes. -/
-noncomputable def toReference (e : Elements) : FrameChange 3 ℝ perifocal reference :=
-  (byNode e).comp ((byInclination e).comp (byPeriapsis e))
+/-- The frame of that orbit with first axis on the line of nodes, in the reference plane. -/
+noncomputable def nodeInReferencePlane (e : Elements) : (orbitKernel e).Frame :=
+  ⟨.nodeInReferencePlane⟩
 
-/-- **The fused change is the library's three-turn matrix** through the same two intermediate
-frames, the one the blueprint's figure of this example is drawn with at `Float`. -/
-theorem toReference_eq (e : Elements) :
-    toReference e = FrameChange.thirdFirstThird perifocal nodeInOrbitPlane nodeInReferencePlane reference
-      e.node.cos e.node.sin e.inclination.cos e.inclination.sin
-      e.periapsis.cos e.periapsis.sin := rfl
+/-- The reference frame, as the kernel of the orbit with elements `e` defines it. -/
+noncomputable def reference (e : Elements) : (orbitKernel e).Frame := ⟨.reference⟩
 
-/-! ## (2) The composite is orthonormal -/
+/-- Every frame of the kernel reaches the reference frame. -/
+theorem orbitKernel_grounded (e : Elements) : (orbitKernel e).Grounded := by
+  intro f
+  cases f <;> simp [orbitKernel, FrameKernel.GroundedWithin]
+
+/-! ## (2) The kernel is orthonormal, so every change computed from it is -/
+
+theorem orbitKernel_isOrthonormal (e : Elements) : (orbitKernel e).IsOrthonormal := by
+  intro f
+  cases f
+  · exact aboutThird_isOrthonormal _ _ _
+  · exact aboutFirst_isOrthonormal _ _ _
+  · exact aboutThird_isOrthonormal _ _ _
+  · trivial
+
+/-- **The change of frame the kernel computes** from the perifocal frame to the reference
+frame. It is a function of the two frames; no caller supplies it. -/
+noncomputable def toReference (e : Elements) :
+    FrameChange 3 ℝ (perifocal e) (reference e) :=
+  (orbitKernel e).change (perifocal e) (reference e)
 
 theorem toReference_isOrthonormal (e : Elements) : (toReference e).IsOrthonormal :=
-  (aboutThird_isOrthonormal _ _ _).comp
-    ((aboutFirst_isOrthonormal _ _ _).comp (aboutThird_isOrthonormal _ _ _))
+  change_isOrthonormal (orbitKernel_isOrthonormal e) _ _
+
+/-- By `ω` about the orbit normal: the kernel's change is the turn it was defined with. -/
+theorem change_byPeriapsis (e : Elements) :
+    (orbitKernel e).change (perifocal e) (nodeInOrbitPlane e) = aboutThird _ _ e.periapsis :=
+  change_fixedOffset (orbitKernel_isOrthonormal e) (orbitKernel_grounded e)
+    (f := OrbitFrame.perifocal) rfl
+
+/-- By `i` about the line of nodes. -/
+theorem change_byInclination (e : Elements) :
+    (orbitKernel e).change (nodeInOrbitPlane e) (nodeInReferencePlane e)
+      = aboutFirst _ _ e.inclination :=
+  change_fixedOffset (orbitKernel_isOrthonormal e) (orbitKernel_grounded e)
+    (f := OrbitFrame.nodeInOrbitPlane) rfl
+
+/-- By `Ω` about `Z`. -/
+theorem change_byNode (e : Elements) :
+    (orbitKernel e).change (nodeInReferencePlane e) (reference e) = aboutThird _ _ e.node :=
+  change_fixedOffset (orbitKernel_isOrthonormal e) (orbitKernel_grounded e)
+    (f := OrbitFrame.nodeInReferencePlane) rfl
+
+/-- **The kernel's change is the library's three-turn matrix** through the same two
+intermediate frames, the one the blueprint's figure of this example is drawn with at `Float`. -/
+theorem toReference_eq (e : Elements) :
+    toReference e
+      = FrameChange.thirdFirstThird (perifocal e) (nodeInOrbitPlane e) (nodeInReferencePlane e)
+          (reference e) e.node.cos e.node.sin e.inclination.cos e.inclination.sin
+          e.periapsis.cos e.periapsis.sin := by
+  have hK := orbitKernel_isOrthonormal e
+  rw [toReference, ← change_comp hK (perifocal e) (nodeInReferencePlane e) (reference e),
+    ← change_comp hK (perifocal e) (nodeInOrbitPlane e) (nodeInReferencePlane e),
+    change_byNode, change_byInclination, change_byPeriapsis]
+  rfl
 
 /-! ## (3) Fusing the rotations is licensed, and the change can be undone -/
 
 /-- **One matrix or three rotations: the same reading.** -/
 theorem fused_eq_staged {k : KindOfProperty} (e : Elements)
-    (x : InFrame perifocal .vector k (Fin 3 → ℝ)) :
-    InFrame.toFrameVector (toReference e) x
-      = InFrame.toFrameVector (byNode e)
-          (InFrame.toFrameVector (byInclination e)
-            (InFrame.toFrameVector (byPeriapsis e) x)) := by
-  rw [toReference, toFrameVector_comp, toFrameVector_comp]
+    (x : InFrame (perifocal e) .vector k (Fin 3 → ℝ)) :
+    InFrame.toFrameVector (reference e) x
+      = InFrame.toFrameVector (reference e)
+          (InFrame.toFrameVector (nodeInReferencePlane e)
+            (InFrame.toFrameVector (nodeInOrbitPlane e) x)) := by
+  have hK := orbitKernel_isOrthonormal e
+  rw [toFrameVector_comp hK, toFrameVector_comp hK]
 
-/-- **There and back.** The transpose of the fused matrix returns the perifocal reading. -/
+/-- **There and back.** Read in the reference frame and then in the perifocal frame again,
+the reading is the one it was. -/
 theorem there_and_back {k : KindOfProperty} (e : Elements)
-    (x : InFrame perifocal .vector k (Fin 3 → ℝ)) :
-    InFrame.toFrameVector (toReference e).transpose (InFrame.toFrameVector (toReference e) x)
-      = x :=
-  toFrameVector_transpose (toReference_isOrthonormal e) x
+    (x : InFrame (perifocal e) .vector k (Fin 3 → ℝ)) :
+    InFrame.toFrameVector (perifocal e) (InFrame.toFrameVector (reference e) x) = x :=
+  toFrameVector_roundTrip (orbitKernel_isOrthonormal e) _ x
 
-/-- **Back and there.** The other order: a reference reading taken to the perifocal frame by
-the transpose and returned by the fused matrix is the reading it was. -/
+/-- **Back and there.** The other order, from a reference reading. -/
 theorem back_and_there {k : KindOfProperty} (e : Elements)
-    (y : InFrame reference .vector k (Fin 3 → ℝ)) :
-    InFrame.toFrameVector (toReference e) (InFrame.toFrameVector (toReference e).transpose y)
-      = y :=
-  toFrameVector_of_transpose (toReference_isOrthonormal e) y
+    (y : InFrame (reference e) .vector k (Fin 3 → ℝ)) :
+    InFrame.toFrameVector (reference e) (InFrame.toFrameVector (perifocal e) y) = y :=
+  toFrameVector_roundTrip (orbitKernel_isOrthonormal e) _ y
 
 /-! ## (4) What does not move, and what does -/
 
 /-- **The squared radius is the same number in both frames.** -/
-theorem radiusSq_invariant (e : Elements) (r : InFrame perifocal .vector position (Fin 3 → ℝ)) :
-    (InFrame.normSq hRadiusSq (InFrame.toFrameVector (toReference e) r)).components
+theorem radiusSq_invariant (e : Elements)
+    (r : InFrame (perifocal e) .vector position (Fin 3 → ℝ)) :
+    (InFrame.normSq hRadiusSq (InFrame.toFrameVector (reference e) r)).components
       = (InFrame.normSq hRadiusSq r).components :=
-  normSq_toFrameVector (toReference_isOrthonormal e) hRadiusSq r
+  normSq_toFrameVector (orbitKernel_isOrthonormal e) _ hRadiusSq r
 
 /-- **The squared speed is the same number in both frames.** -/
-theorem speedSq_invariant (e : Elements) (v : InFrame perifocal .vector velocity (Fin 3 → ℝ)) :
-    (InFrame.normSq hSpeedSq (InFrame.toFrameVector (toReference e) v)).components
+theorem speedSq_invariant (e : Elements)
+    (v : InFrame (perifocal e) .vector velocity (Fin 3 → ℝ)) :
+    (InFrame.normSq hSpeedSq (InFrame.toFrameVector (reference e) v)).components
       = (InFrame.normSq hSpeedSq v).components :=
-  normSq_toFrameVector (toReference_isOrthonormal e) hSpeedSq v
+  normSq_toFrameVector (orbitKernel_isOrthonormal e) _ hSpeedSq v
 
 /-- A quarter turn. -/
 noncomputable def quarter : Turn := ⟨0, 1, by norm_num⟩
@@ -229,19 +290,22 @@ noncomputable def polar : Elements := ⟨none, quarter, none⟩
 
 /-- A position in the orbit plane, read in the perifocal frame: the third component is
 zero for every point of the orbit. -/
-noncomputable def inOrbitPlane (x y : ℝ) : InFrame perifocal .vector position (Fin 3 → ℝ) :=
+noncomputable def inOrbitPlane (e : Elements) (x y : ℝ) :
+    InFrame (perifocal e) .vector position (Fin 3 → ℝ) :=
   ⟨⟨![x, y, 0]⟩⟩
 
 /-- **A component moves.** On the polar orbit, the body a quarter turn past periapsis has
 third component `0` in the perifocal frame and `1` in the reference frame. One position,
 two frames. -/
 theorem height_moves :
-    (InFrame.toFrameVector (toReference polar) (inOrbitPlane 0 1)).components 2
-      ≠ (inOrbitPlane 0 1).components 2 := by
-  have hl : (InFrame.toFrameVector (toReference polar) (inOrbitPlane 0 1)).components 2
+    (InFrame.toFrameVector (reference polar) (inOrbitPlane polar 0 1)).components 2
+      ≠ (inOrbitPlane polar 0 1).components 2 := by
+  have hl : (InFrame.toFrameVector (reference polar) (inOrbitPlane polar 0 1)).components 2
       = (1 : ℝ) := by
-    rw [InFrame.toFrameVector_components, mulVec_eq_sum]
-    simp [toReference, byNode, byInclination, byPeriapsis, aboutThird, aboutFirst, polar,
+    rw [InFrame.toFrameVector_components]
+    change (toReference polar).mulVec _ 2 = 1
+    rw [toReference_eq, mulVec_eq_sum]
+    simp [FrameChange.thirdFirstThird, polar,
       FrameChange.aboutThird, FrameChange.aboutFirst,
       quarter, none, inOrbitPlane, FrameChange.comp, Fin.sum_univ_succ,
       InFrame.components]
@@ -251,41 +315,43 @@ theorem height_moves :
 /-! ## (1) The frame is in the type — a subset cannot change it -/
 
 /-- A trajectory: positions all read in the one frame `f`. -/
-abbrev Trajectory (f : Frame) := List (InFrame f .vector position (Fin 3 → ℝ))
+abbrev Trajectory {φ : Type} (f : φ) := List (InFrame f .vector position (Fin 3 → ℝ))
 
-/-- What goes to a file: one frame for the whole file, and the rows of numbers. -/
-structure Export where
+/-- What goes to a file: one frame of the type `φ` for the whole file, and the rows of
+numbers. -/
+structure Export (φ : Type) where
   /-- The frame the rows are stated in. -/
-  frame : Frame
+  frame : φ
   /-- The rows. -/
   rows : List (Fin 3 → ℝ)
 
 /-- **Write a trajectory.** The file's frame is the trajectory's type index. No row is
 consulted for it. -/
-def exportRows {f : Frame} (t : Trajectory f) : Export := ⟨f, t.map (·.components)⟩
+def exportRows {φ : Type} {f : φ} (t : Trajectory f) : Export φ := ⟨f, t.map (·.components)⟩
 
 /-- **A subset of the rows is stated in the frame of the whole**, whichever rows the
 selection keeps. -/
-theorem subset_keeps_frame {f : Frame} (keep : InFrame f .vector position (Fin 3 → ℝ) → Bool)
-    (t : Trajectory f) : (exportRows (t.filter keep)).frame = (exportRows t).frame := rfl
+theorem subset_keeps_frame {φ : Type} {f : φ}
+    (keep : InFrame f .vector position (Fin 3 → ℝ) → Bool) (t : Trajectory f) :
+    (exportRows (t.filter keep)).frame = (exportRows t).frame := rfl
 
 /-- The empty selection too: there is no first row to take a frame from, and the file
 still says `reference`. -/
-example : (exportRows ([] : Trajectory reference)).frame = reference := rfl
+example (e : Elements) : (exportRows ([] : Trajectory (reference e))).frame = reference e := rfl
 
 /-- **Readings in two frames do not add.** The sum is not a wrong number; it is not an
 expression. -/
 example : True := by
   fail_if_success
-    (have := fun (rP : InFrame perifocal .vector position (Fin 3 → ℝ))
-        (rR : InFrame reference .vector position (Fin 3 → ℝ)) => InFrame.add hPosition rP rR)
+    (have := fun (e : Elements) (rP : InFrame (perifocal e) .vector position (Fin 3 → ℝ))
+        (rR : InFrame (reference e) .vector position (Fin 3 → ℝ)) => InFrame.add hPosition rP rR)
   trivial
 
-/-- With the change of frame applied, they do. -/
-noncomputable example (e : Elements) (rP : InFrame perifocal .vector position (Fin 3 → ℝ))
-    (rR : InFrame reference .vector position (Fin 3 → ℝ)) :
-    InFrame reference .vector position (Fin 3 → ℝ) :=
-  InFrame.add hPosition (InFrame.toFrameVector (toReference e) rP) rR
+/-- With the perifocal reading read in the reference frame, they do. -/
+noncomputable example (e : Elements) (rP : InFrame (perifocal e) .vector position (Fin 3 → ℝ))
+    (rR : InFrame (reference e) .vector position (Fin 3 → ℝ)) :
+    InFrame (reference e) .vector position (Fin 3 → ℝ) :=
+  InFrame.add hPosition (InFrame.toFrameVector (reference e) rP) rR
 
 /-! ## (5) Sharding a linear reduction
 
@@ -293,26 +359,26 @@ A list of velocity increments, each read in the perifocal frame. Their resultant
 so it may be cut into shards and each shard reduced on its own worker. -/
 
 /-- The resultant of a first reading and the readings after it, all in one frame. -/
-noncomputable def resultant {f : Frame} {k : KindOfProperty} (hk : DifferenceKind k)
+noncomputable def resultant {φ : Type} {f : φ} {k : KindOfProperty} (hk : DifferenceKind k)
     (x : InFrame f .vector k (Fin 3 → ℝ)) (xs : List (InFrame f .vector k (Fin 3 → ℝ))) :
     InFrame f .vector k (Fin 3 → ℝ) :=
   xs.foldl (fun a b => InFrame.add hk a b) x
 
 /-- **Cut anywhere.** The resultant over two shards is the second shard reduced onto the
 resultant of the first. -/
-theorem resultant_append {f : Frame} {k : KindOfProperty} (hk : DifferenceKind k)
+theorem resultant_append {φ : Type} {f : φ} {k : KindOfProperty} (hk : DifferenceKind k)
     (x : InFrame f .vector k (Fin 3 → ℝ)) (xs ys : List (InFrame f .vector k (Fin 3 → ℝ))) :
     resultant hk x (xs ++ ys) = resultant hk (resultant hk x xs) ys := by
   rw [resultant, List.foldl_append]; rfl
 
 /-- **Reduce then change frame, or change frame then reduce.** The change of frame is
 linear, so it commutes with the reduction: a worker may reduce its shard in the perifocal
-frame and hand over one reading. -/
-theorem toFrameVector_resultant {f g : Frame} {k : KindOfProperty} (hk : DifferenceKind k)
-    (c : FrameChange 3 ℝ f g) (x : InFrame f .vector k (Fin 3 → ℝ))
+frame and hand over one reading. Every worker reads in `g` by the kernel's one change. -/
+theorem toFrameVector_resultant {φ : Type} {K : FrameKernel φ 3 ℝ} {f : K.Frame} (g : K.Frame)
+    {k : KindOfProperty} (hk : DifferenceKind k) (x : InFrame f .vector k (Fin 3 → ℝ))
     (xs : List (InFrame f .vector k (Fin 3 → ℝ))) :
-    InFrame.toFrameVector c (resultant hk x xs)
-      = resultant hk (InFrame.toFrameVector c x) (xs.map (InFrame.toFrameVector c)) := by
+    InFrame.toFrameVector g (resultant hk x xs)
+      = resultant hk (InFrame.toFrameVector g x) (xs.map (InFrame.toFrameVector g)) := by
   induction xs generalizing x with
   | nil => simp only [resultant, List.foldl_nil, List.map_nil]
   | cons y ys ih =>
@@ -323,14 +389,92 @@ theorem toFrameVector_resultant {f g : Frame} {k : KindOfProperty} (hk : Differe
 /-- **Shards read in different frames do not concatenate.** -/
 example : True := by
   fail_if_success
-    (have := fun (a : List (InFrame perifocal .vector velocity (Fin 3 → ℝ)))
-        (b : List (InFrame reference .vector velocity (Fin 3 → ℝ))) => a ++ b)
+    (have := fun (e : Elements) (a : List (InFrame (perifocal e) .vector velocity (Fin 3 → ℝ)))
+        (b : List (InFrame (reference e) .vector velocity (Fin 3 → ℝ))) => a ++ b)
+  trivial
+
+/-! ## (5b) Workers configured with different elements
+
+The law above is about one kernel. Two workers given different orbital elements hold two
+kernels, and each has a frame called perifocal. Pooling their readings before the change of
+frame loses which worker read what, and no function of the pooled sum gives it back. -/
+
+/-- The polar orbit with its node a quarter turn from `X`. -/
+noncomputable def polarAtQuarter : Elements := ⟨quarter, quarter, none⟩
+
+/-- The first worker's change takes `(a, 0, 0)` to `(a, 0, 0)`. -/
+theorem toReference_polar (a : ℝ) : (toReference polar).mulVec ![a, 0, 0] = ![a, 0, 0] := by
+  rw [toReference_eq]
+  funext i
+  fin_cases i <;>
+    simp [mulVec_eq_sum, FrameChange.thirdFirstThird, polar, FrameChange.aboutThird,
+      FrameChange.aboutFirst, quarter, none, FrameChange.comp, Fin.sum_univ_succ]
+
+/-- The second worker's change takes `(a, 0, 0)` to `(0, a, 0)`. -/
+theorem toReference_polarAtQuarter (a : ℝ) :
+    (toReference polarAtQuarter).mulVec ![a, 0, 0] = ![0, a, 0] := by
+  rw [toReference_eq]
+  funext i
+  fin_cases i <;>
+    simp [mulVec_eq_sum, FrameChange.thirdFirstThird, polarAtQuarter, FrameChange.aboutThird,
+      FrameChange.aboutFirst, quarter, none, FrameChange.comp, Fin.sum_univ_succ]
+
+/-- **Two allocations with the same pooled sum and different resultants.** The workers hold
+`(2v, v)` or `(v, 2v)` for `v = (1, 0, 0)`. Both pool to `(3, 0, 0)`; the reference resultants
+are `(2, 1, 0)` and `(1, 2, 0)`. -/
+theorem allocations_differ :
+    (![2, 0, 0] + ![1, 0, 0] : Fin 3 → ℝ) = ![1, 0, 0] + ![2, 0, 0]
+      ∧ (toReference polar).mulVec ![2, 0, 0] + (toReference polarAtQuarter).mulVec ![1, 0, 0]
+          = ![2, 1, 0]
+      ∧ (toReference polar).mulVec ![1, 0, 0] + (toReference polarAtQuarter).mulVec ![2, 0, 0]
+          = ![1, 2, 0] := by
+  rw [toReference_polar, toReference_polar, toReference_polarAtQuarter,
+    toReference_polarAtQuarter]
+  refine ⟨?_, ?_, ?_⟩
+  · funext i; fin_cases i <;> norm_num
+  · funext i; fin_cases i <;> simp
+  · funext i; fin_cases i <;> simp
+
+/-- **No recovery from the pooled sum**, linear or not: no function of `x + y` gives the
+resultant of `x` read by the first worker and `y` read by the second. The general statement,
+that recovery exists exactly when the two changes are equal, is `pooled_recovery_iff`. -/
+theorem no_pooled_recovery :
+    ¬ ∃ r : (Fin 3 → ℝ) → (Fin 3 → ℝ), ∀ x y : Fin 3 → ℝ,
+        r (x + y) = (toReference polar).mulVec x + (toReference polarAtQuarter).mulVec y := by
+  rintro ⟨r, hr⟩
+  obtain ⟨hpool, h₁, h₂⟩ := allocations_differ
+  have h := (hr ![2, 0, 0] ![1, 0, 0]).symm.trans ((congrArg r hpool).trans (hr _ _))
+  rw [h₁, h₂] at h
+  have h0 := congrFun h 0
+  norm_num at h0
+
+/-- **The types refuse the pooling.** The two workers' perifocal readings do not add: the
+frames belong to different kernels, whatever the frames are called. -/
+example : True := by
+  fail_if_success
+    (have := fun (x : InFrame (perifocal polar) .vector velocity (Fin 3 → ℝ))
+        (y : InFrame (perifocal polarAtQuarter) .vector velocity (Fin 3 → ℝ)) =>
+      InFrame.add hVelocity x y)
+  trivial
+
+/-- For any two sets of elements, not only these two. -/
+example : True := by
+  fail_if_success
+    (have := fun (e₁ e₂ : Elements) (x : InFrame (perifocal e₁) .vector velocity (Fin 3 → ℝ))
+        (y : InFrame (perifocal e₂) .vector velocity (Fin 3 → ℝ)) => InFrame.add hVelocity x y)
+  trivial
+
+/-- Nor do their shards concatenate. -/
+example : True := by
+  fail_if_success
+    (have := fun (a : List (InFrame (perifocal polar) .vector velocity (Fin 3 → ℝ)))
+        (b : List (InFrame (perifocal polarAtQuarter) .vector velocity (Fin 3 → ℝ))) => a ++ b)
   trivial
 
 /-! ## (6) Provenance, with the frame in the node label
 
 The provenance hypergraph is parametric in the type of its kind labels. Here a label is a
-kind (a `KindOfProperty`) together with the `Frame` the node's components are read in; a
+kind (a `KindOfProperty`) together with the `OrbitFrame` the node's components are read in; a
 frame-free scalar says so, and nodes are named by a type of their own. The well-formedness
 check then judges frames with the rule it already has for kinds: a plain wire must preserve
 the label. -/
@@ -359,11 +503,11 @@ deriving DecidableEq, Repr
 /-- How a node's value stands to the frames. -/
 inductive Reading where
   /-- Components read in this frame. -/
-  | inFrame (frame : Frame)
+  | inFrame (frame : OrbitFrame)
   /-- A scalar that names no frame. -/
   | frameFree
   /-- The data of a change of frame, from `source` to `target`. -/
-  | change (source target : Frame)
+  | change (source target : OrbitFrame)
 deriving DecidableEq, Repr
 
 /-- A node's label: its kind together with how it stands to the frames. -/
@@ -375,31 +519,31 @@ structure Label where
 deriving DecidableEq, Repr
 
 /-- The label of the orbital elements. -/
-def elementsLabel : Label := ⟨orientation, .change perifocal reference⟩
+def elementsLabel : Label := ⟨orientation, .change .perifocal .reference⟩
 
 /-- The label of a reading of `kind` in `frame`. -/
-def Label.inFrame (kind : KindOfProperty) (frame : Frame) : Label := ⟨kind, .inFrame frame⟩
+def Label.inFrame (kind : KindOfProperty) (frame : OrbitFrame) : Label := ⟨kind, .inFrame frame⟩
 
 /-- The pipeline: the elements and the perifocal state come in, the frame-change step
 derives the reference state, and `v · v` leaves as a scalar that names no frame. -/
 def pipeline : Provenance Node Label where
   ports := [
     ⟨.elements, elementsLabel, .config⟩,
-    ⟨.position, .inFrame position perifocal, .input⟩,
-    ⟨.velocity, .inFrame velocity perifocal, .input⟩,
-    ⟨.referencePosition, .inFrame position reference, .output⟩,
+    ⟨.position, .inFrame position .perifocal, .input⟩,
+    ⟨.velocity, .inFrame velocity .perifocal, .input⟩,
+    ⟨.referencePosition, .inFrame position .reference, .output⟩,
     ⟨.speedSq, ⟨specificEnergy, .frameFree⟩, .output⟩]
-  intros := [⟨.referenceVelocity, .inFrame velocity reference, .derived⟩]
+  intros := [⟨.referenceVelocity, .inFrame velocity .reference, .derived⟩]
   occurrences := [
     ⟨.step `toReference .none 2,
-      [(.elements, elementsLabel), (.position, .inFrame position perifocal)],
-      .referencePosition, .inFrame position reference, "pipeline", .anonymous⟩,
+      [(.elements, elementsLabel), (.position, .inFrame position .perifocal)],
+      .referencePosition, .inFrame position .reference, "pipeline", .anonymous⟩,
     ⟨.step `toReference .none 2,
-      [(.elements, elementsLabel), (.velocity, .inFrame velocity perifocal)],
-      .referenceVelocity, .inFrame velocity reference, "pipeline", .anonymous⟩,
+      [(.elements, elementsLabel), (.velocity, .inFrame velocity .perifocal)],
+      .referenceVelocity, .inFrame velocity .reference, "pipeline", .anonymous⟩,
     ⟨.product,
-      [(.referenceVelocity, .inFrame velocity reference),
-       (.referenceVelocity, .inFrame velocity reference)],
+      [(.referenceVelocity, .inFrame velocity .reference),
+       (.referenceVelocity, .inFrame velocity .reference)],
       .speedSq, ⟨specificEnergy, .frameFree⟩, "pipeline", .anonymous⟩]
   exits := [.referencePosition, .speedSq]
 
@@ -411,18 +555,18 @@ def pipeline : Provenance Node Label where
 
 /-- The same pipeline with the frame change replaced by a plain wire: the perifocal
 position passed on as the output position, which is declared to be read in `target`. -/
-def wired (target : Frame) : Provenance Node Label :=
+def wired (target : OrbitFrame) : Provenance Node Label :=
   { pipeline with
     ports := pipeline.ports.map fun p =>
       if p.node = .referencePosition then { p with kind := .inFrame position target } else p
     occurrences :=
-      ⟨.copy, [(.position, .inFrame position perifocal)],
+      ⟨.copy, [(.position, .inFrame position .perifocal)],
         .referencePosition, .inFrame position target, "pipeline", .anonymous⟩
       :: pipeline.occurrences.drop 1 }
 
 /-- The relabelling a subset export or a careless optimization performs: the perifocal
 position passed on under a reference label. -/
-def relabelled : Provenance Node Label := wired reference
+def relabelled : Provenance Node Label := wired .reference
 
 -- Refused: a wire may not change the label, and the frame is part of the label.
 #guard !relabelled.wellFormed
@@ -434,7 +578,7 @@ def relabelled : Provenance Node Label := wired reference
 
 -- The control: the same wire to an output declared in the perifocal frame is accepted, so
 -- the frame is the only thing the refusal turns on.
-#guard (wired perifocal).wellFormed
+#guard (wired .perifocal).wellFormed
 
 end PropertyKindCalculus.DimensionExamples.OrbitFrames
 

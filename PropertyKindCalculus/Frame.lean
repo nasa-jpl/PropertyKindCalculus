@@ -143,14 +143,17 @@ name `q`.
 The three indices do three different jobs and none substitutes for another: `k` says what
 property this is, `var` says how it behaves under a change of frame, and `f` says which
 frame these particular numbers were read in. Adding two of these requires all three to
-agree, which is the guarantee the module exists for. -/
-structure InFrame (f : Frame) (var : Variance) (k : KindOfProperty) (R : Type) where
+agree, which is the guarantee the module exists for.
+
+The frame is a bare `Frame` name, or a frame of a kernel (`FrameKernel.Frame`). Only the second
+can be read in another frame, because only a kernel says how its frames are related. -/
+structure InFrame {φ : Type} (f : φ) (var : Variance) (k : KindOfProperty) (R : Type) where
   /-- The quantity whose magnitude holds the components. -/
   q : Quantity k R
 
 namespace InFrame
 
-variable {f g : Frame} {var : Variance} {k : KindOfProperty} {R : Type}
+variable {φ : Type} {f g : φ} {var : Variance} {k : KindOfProperty} {R : Type}
 
 /-- The components, as the carrier holds them. -/
 @[expose] def components (x : InFrame f var k R) : R := x.q.magnitude
@@ -178,8 +181,12 @@ dimensions over the carrier `R`. `entry i j` is row `i`, column `j`.
 
 The frames appear as *phantom* indices — they constrain which readings this may be applied
 to without contributing to the data, which is what makes a change of frame composable in
-one direction only and non-applicable to a reading in some third frame. -/
-structure FrameChange (n : Nat) (R : Type) (f g : Frame) where
+one direction only and non-applicable to a reading in some third frame.
+
+A change of frame is data a `FrameKernel` is built from and answers with. It is never applied
+to a reading directly: `InFrame.toFrameVector` takes the frame to read in, and the kernel
+supplies the matrix, so two callers cannot apply different matrices between the same frames. -/
+structure FrameChange (n : Nat) (R : Type) {φ : Type} (f g : φ) where
   /-- The transition matrix: `entry i j` is the `i`-th row, `j`-th column. -/
   entry : Fin n → Fin n → R
 
@@ -198,7 +205,7 @@ def sumFin {R : Type} [Zero R] [Add R] : {n : Nat} → (Fin n → R) → R
 
 namespace FrameChange
 
-variable {n : Nat} {R : Type} {f g h : Frame}
+variable {n : Nat} {R : Type} {φ : Type} {f g h : φ}
 
 /-- The matrix acting on a numerical vector: `(C v) i = Σⱼ C i j · v j`. -/
 def mulVec [Zero R] [Add R] [Mul R] (c : FrameChange n R f g) (v : Fin n → R) : Fin n → R :=
@@ -214,7 +221,7 @@ def conj [Zero R] [Add R] [Mul R] (c : FrameChange n R f g) (m : Fin n → Fin n
   fun i j => sumFin (fun k => sumFin (fun l => c.entry i k * m k l * c.entry j l))
 
 /-- **Staying put.** The identity change of frame — the diagonal matrix. -/
-def id (n : Nat) (R : Type) [Zero R] [One R] (f : Frame) : FrameChange n R f f :=
+def id (n : Nat) (R : Type) [Zero R] [One R] (f : φ) : FrameChange n R f f :=
   ⟨fun i j => if i = j then 1 else 0⟩
 
 /-- **Composition**, as the matrix product. Note the direction: a change `f → g` followed by
@@ -231,7 +238,155 @@ reflection satisfies it too, which is why this is orthonormality and not "is a r
 def IsOrthonormal [Zero R] [One R] [Add R] [Mul R] (c : FrameChange n R f g) : Prop :=
   ∀ i j : Fin n, sumFin (fun m => c.entry m i * c.entry m j) = if i = j then 1 else 0
 
+/-- The same matrix between two other frames: how a kernel reads the matrix of a definition. -/
+def retag {ψ : Type} (f' g' : ψ) (c : FrameChange n R f g) : FrameChange n R f' g' :=
+  ⟨c.entry⟩
+
 end FrameChange
+
+/-! ## Frame kernels
+
+A frame name alone does not say how two frames are related. A kernel does: it defines every
+frame once, as inertial or as a fixed rotation from another frame, in the manner of a SPICE
+frame kernel. The change between any two frames is then computed from the definitions, so it
+is a function of the two frames and not something a caller supplies. -/
+
+/-- **How a kernel defines the frame `f`**, after two of the frame classes of a SPICE frame
+kernel. The time-dependent classes (PCK, CK, dynamic, switch) are not provided. -/
+inductive FrameDefinition (n : Nat) (R : Type) {φ : Type} (f : φ) where
+  /-- An inertial frame (SPICE class 1): the root, defined relative to nothing. Two frames a
+  kernel both defines as inertial are the same basis. -/
+  | inertial
+  /-- A fixed offset (SPICE class 4, a TK frame): `toRelative` takes components read in `f`
+  to components read in `relative`, as `TKFRAME_<f>_RELATIVE` and its rotation do. -/
+  | fixedOffset (relative : φ) (toRelative : FrameChange n R f relative)
+
+/-- **A frame kernel**: one definition for each frame of the type `φ`, so no frame is
+undefined and none is defined twice. `depth` bounds the chain from any frame to an inertial
+one; `Grounded` says the bound is met. -/
+structure FrameKernel (φ : Type) (n : Nat) (R : Type) where
+  /-- The definition of each frame. -/
+  definition : (f : φ) → FrameDefinition n R f
+  /-- A bound on the number of fixed offsets between a frame and an inertial frame. -/
+  depth : Nat
+
+/-- What a change computed inside a kernel runs between: a frame, or the inertial root. -/
+inductive FrameAnchor (φ : Type) where
+  /-- The frame `f`. -/
+  | frame (f : φ)
+  /-- The basis every inertial frame of the kernel has. -/
+  | inertial
+
+namespace FrameKernel
+
+variable {φ : Type} {n : Nat} {R : Type}
+
+/-- **A frame of the kernel `K`.** The kernel is part of the type, so readings in frames of
+two kernels do not mix, whatever the frames are called. -/
+structure Frame (K : FrameKernel φ n R) where
+  /-- Which of the kernel's frames this is. -/
+  id : φ
+
+/-- One definition followed: the identity for an inertial frame, and for a fixed offset its
+matrix and then `below`, the change from the frame it is relative to. -/
+@[expose] def follow [Zero R] [One R] [Add R] [Mul R] (K : FrameKernel φ n R)
+    (below : (g : φ) → FrameChange n R (FrameAnchor.frame g) (FrameAnchor.inertial : FrameAnchor φ))
+    (f : φ) : FrameChange n R (FrameAnchor.frame f) (FrameAnchor.inertial : FrameAnchor φ) :=
+  match K.definition f with
+  | .inertial => (FrameChange.id n R (FrameAnchor.frame f)).retag _ _
+  | .fixedOffset relative toRelative =>
+    (below relative).comp (toRelative.retag (FrameAnchor.frame f) (FrameAnchor.frame relative))
+
+/-- The change from `f` to the inertial basis, following at most `d` fixed offsets. -/
+@[expose] def toInertialWithin [Zero R] [One R] [Add R] [Mul R] (K : FrameKernel φ n R) :
+    Nat → (f : φ) → FrameChange n R (FrameAnchor.frame f) (FrameAnchor.inertial : FrameAnchor φ)
+  | 0, f => (FrameChange.id n R (FrameAnchor.frame f)).retag _ _
+  | d + 1, f => K.follow (K.toInertialWithin d) f
+
+/-- The change from `f` to the inertial basis. -/
+@[expose] def toInertial [Zero R] [One R] [Add R] [Mul R] (K : FrameKernel φ n R) (f : φ) :
+    FrameChange n R (FrameAnchor.frame f) (FrameAnchor.inertial : FrameAnchor φ) :=
+  K.toInertialWithin K.depth f
+
+/-- **The change between two frames of a kernel**: to the inertial basis from `f`, and back
+from it to `g` by the transpose. It is determined by `K`, `f` and `g`. The transpose is the
+way back only for an orthonormal kernel, which is the hypothesis of the laws. -/
+@[expose] def change [Zero R] [One R] [Add R] [Mul R] (K : FrameKernel φ n R) (f g : K.Frame) :
+    FrameChange n R f g :=
+  ((K.toInertial g.id).transpose.comp (K.toInertial f.id)).retag f g
+
+/-- `f` reaches an inertial frame in at most `d` fixed offsets. -/
+@[expose] def GroundedWithin (K : FrameKernel φ n R) : Nat → φ → Prop
+  | 0, f =>
+    match K.definition f with
+    | .inertial => True
+    | .fixedOffset _ _ => False
+  | d + 1, f =>
+    match K.definition f with
+    | .inertial => True
+    | .fixedOffset relative _ => K.GroundedWithin d relative
+
+/-- **Every frame reaches an inertial frame within the kernel's depth**: no cycle, and no
+chain longer than `depth`. This is what makes `change` agree with the definitions. -/
+@[expose] def Grounded (K : FrameKernel φ n R) : Prop := ∀ f, K.GroundedWithin K.depth f
+
+/-- **Every fixed offset of the kernel is orthonormal.** A hypothesis of the laws, not a field,
+so a kernel is still expressible at `Float`. -/
+@[expose] def IsOrthonormal [Zero R] [One R] [Add R] [Mul R] (K : FrameKernel φ n R) : Prop :=
+  ∀ f, match K.definition f with
+    | .inertial => True
+    | .fixedOffset _ toRelative => toRelative.IsOrthonormal
+
+/-- Once `f` is grounded within `d`, a larger bound gives the same change. -/
+theorem toInertialWithin_succ [Zero R] [One R] [Add R] [Mul R] (K : FrameKernel φ n R) :
+    ∀ (d : Nat) (f : φ), K.GroundedWithin d f →
+      K.toInertialWithin (d + 1) f = K.toInertialWithin d f := by
+  intro d
+  induction d with
+  | zero =>
+    intro f hf
+    rw [toInertialWithin, toInertialWithin, follow]
+    cases h : K.definition f with
+    | inertial => rfl
+    | fixedOffset relative toRelative => simp only [GroundedWithin, h] at hf
+  | succ d ih =>
+    intro f hf
+    rw [toInertialWithin, toInertialWithin.eq_2 K f d, follow, follow]
+    cases h : K.definition f with
+    | inertial => rfl
+    | fixedOffset relative toRelative =>
+      simp only [GroundedWithin, h] at hf
+      simp only [ih relative hf]
+
+/-- **A grounded kernel reads each fixed offset as defined**: the change from `f` to the
+inertial basis is its `toRelative` followed by the change from `relative`. -/
+theorem toInertial_fixedOffset [Zero R] [One R] [Add R] [Mul R] (K : FrameKernel φ n R)
+    (hK : K.Grounded) {f relative : φ} {toRelative : FrameChange n R f relative}
+    (hf : K.definition f = .fixedOffset relative toRelative) :
+    K.toInertial f = (K.toInertial relative).comp
+      (toRelative.retag (FrameAnchor.frame f) (FrameAnchor.frame relative)) := by
+  have hg := hK f
+  rw [toInertial, toInertial]
+  cases hd : K.depth with
+  | zero =>
+    rw [hd] at hg
+    simp only [GroundedWithin, hf] at hg
+  | succ d =>
+    rw [hd] at hg
+    simp only [GroundedWithin, hf] at hg
+    rw [toInertialWithin_succ K d relative hg, toInertialWithin, follow]
+    simp only [hf]
+
+/-- The change from an inertial frame to the inertial basis is the identity. -/
+theorem toInertial_inertial [Zero R] [One R] [Add R] [Mul R] (K : FrameKernel φ n R)
+    {f : φ} (hf : K.definition f = .inertial) :
+    K.toInertial f = (FrameChange.id n R (FrameAnchor.frame f)).retag _ _ := by
+  rw [toInertial]
+  cases K.depth with
+  | zero => rfl
+  | succ d => rw [toInertialWithin, follow]; simp only [hf]
+
+end FrameKernel
 
 /-! ## Acting on readings
 
@@ -242,7 +397,7 @@ elaborate. -/
 
 namespace InFrame
 
-variable {f g : Frame} {k k₁ k₂ : KindOfProperty} {R : Type} {n : Nat}
+variable {φ : Type} {f g : φ} {k k₁ k₂ : KindOfProperty} {R : Type} {n : Nat}
 
 /-- **A scalar reads the same in every frame.** The action is the identity on the value, and
 the *only* thing that changes is the index — which is the content of "invariant": not that
@@ -253,27 +408,29 @@ def toFrameScalar (x : InFrame f .scalar k R) : InFrame g .scalar k R := ⟨x.q�
     (toFrameScalar (g := g) x).components = x.components := by
   rw [toFrameScalar, InFrame.components]; rfl
 
-/-- **A vector's components turn with the frame**: `v ↦ C v`. -/
-def toFrameVector [Zero R] [Add R] [Mul R] (c : FrameChange n R f g)
-    (x : InFrame f .vector k (Fin n → R)) : InFrame g .vector k (Fin n → R) :=
-  ⟨⟨c.mulVec x.components⟩⟩
+/-- **A vector read in another frame of its kernel**: `v ↦ C v`, with `C` the kernel's
+change from `f` to `g`. No matrix is passed, so the result depends on the frames alone. -/
+def toFrameVector [Zero R] [One R] [Add R] [Mul R] {K : FrameKernel φ n R} {f : K.Frame}
+    (g : K.Frame) (x : InFrame f .vector k (Fin n → R)) : InFrame g .vector k (Fin n → R) :=
+  ⟨⟨(K.change f g).mulVec x.components⟩⟩
 
-@[simp] theorem toFrameVector_components [Zero R] [Add R] [Mul R] (c : FrameChange n R f g)
-    (x : InFrame f .vector k (Fin n → R)) :
-    (toFrameVector c x).components = c.mulVec x.components := by
+@[simp] theorem toFrameVector_components [Zero R] [One R] [Add R] [Mul R]
+    {K : FrameKernel φ n R} {f : K.Frame} (g : K.Frame) (x : InFrame f .vector k (Fin n → R)) :
+    (toFrameVector g x).components = (K.change f g).mulVec x.components := by
   rw [toFrameVector, InFrame.components]
 
-/-- **A rank-2 array turns on both indices**: `M ↦ C M Cᵀ`. This is the law that makes a
-diagonal matrix stop being diagonal, which is the whole reason a per-axis list of numbers
-is not a vector. -/
-def toFrameRank2 [Zero R] [Add R] [Mul R] (c : FrameChange n R f g)
-    (x : InFrame f .rank2 k (Fin n → Fin n → R)) :
+/-- **A rank-2 array read in another frame of its kernel**: `M ↦ C M Cᵀ`. This is the law
+that makes a diagonal matrix stop being diagonal, which is the whole reason a per-axis list
+of numbers is not a vector. -/
+def toFrameRank2 [Zero R] [One R] [Add R] [Mul R] {K : FrameKernel φ n R} {f : K.Frame}
+    (g : K.Frame) (x : InFrame f .rank2 k (Fin n → Fin n → R)) :
     InFrame g .rank2 k (Fin n → Fin n → R) :=
-  ⟨⟨c.conj x.components⟩⟩
+  ⟨⟨(K.change f g).conj x.components⟩⟩
 
-@[simp] theorem toFrameRank2_components [Zero R] [Add R] [Mul R] (c : FrameChange n R f g)
+@[simp] theorem toFrameRank2_components [Zero R] [One R] [Add R] [Mul R]
+    {K : FrameKernel φ n R} {f : K.Frame} (g : K.Frame)
     (x : InFrame f .rank2 k (Fin n → Fin n → R)) :
-    (toFrameRank2 c x).components = c.conj x.components := by
+    (toFrameRank2 g x).components = (K.change f g).conj x.components := by
   rw [toFrameRank2, InFrame.components]
 
 /-! ## The scalar product — the licensed way back to a scalar carrier
