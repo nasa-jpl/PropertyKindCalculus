@@ -46,7 +46,9 @@ Each answer is a checked fact, and the limits are stated beside them.
      readings, each in a frame of its own kernel, do not add.
      **In separate processes** the readings travel as a record that states the
      configuration of its kernel, and a worker configured otherwise cannot read it
-     (`read_own`, `read_other_refused`).
+     (`read_own`, `read_other_refused`). Two workers that count the node in opposite senses
+     can read the same record and obtain opposite positions (`opposite_readings`). Stating
+     the sense in the configuration distinguishes them (`read_tagged_iff`).
   6. **Provenance carries the frame when the node label does**: the provenance hypergraph is
      parametric in its kind labels, so a label may be the pair of a kind and a frame. The
      graph in which the reference position is derived by the frame-change step is well
@@ -562,6 +564,84 @@ theorem read_other_frame_refused (c : Configuration)
     FrameRecord.read kernelOf c ⟨.reference⟩ .vector position (exportRows c t) = Option.none :=
   FrameRecord.read_of_frame_ne kernelOf _ _ _ _ _
     (show OrbitFrame.perifocal ≠ OrbitFrame.reference by decide)
+
+/-! ## (5d) One configuration, two interpretations
+
+The record states the angles. It does not say which way to count the longitude of the
+ascending node. Two programs can agree on every field and turn in opposite directions. -/
+
+/-- Read a perifocal trajectory and express its positions in the reference frame. -/
+noncomputable def readInReference (reader : Configuration → FrameKernel OrbitFrame 3 ℝ)
+    (c : Configuration) (r : FrameRecord Configuration OrbitFrame (Fin 3 → ℝ)) :
+    Option (List (Fin 3 → ℝ)) :=
+  (FrameRecord.read reader c ⟨.perifocal⟩ .vector position r).map fun xs =>
+    xs.map fun x => (InFrame.toFrameVector ⟨.reference⟩ x).components
+
+/-- **Every interpretation accepts the export.** The reader applies its own change. -/
+theorem readInReference_exportRows (reader : Configuration → FrameKernel OrbitFrame 3 ℝ)
+    (c : Configuration) (t : Trajectory (⟨.perifocal⟩ : (kernelOf c).Frame)) :
+    readInReference reader c (exportRows c t) =
+      some (t.map fun x => ((reader c).change ⟨.perifocal⟩ ⟨.reference⟩).mulVec x.components) := by
+  have h : (exportRows c t).Agrees c .perifocal .vector position := ⟨rfl, rfl, rfl, rfl⟩
+  rw [readInReference, FrameRecord.read, ite_eq_left h, Option.map_some]
+  simp only [exportRows, FrameRecord.write, List.map_map]
+  rfl
+
+/-- **Agreement on this change suffices.** It is also necessary, by reading one row. -/
+theorem readInReference_eq_iff (reader : Configuration → FrameKernel OrbitFrame 3 ℝ)
+    (c : Configuration) :
+    (∀ t : Trajectory (⟨.perifocal⟩ : (kernelOf c).Frame),
+      readInReference reader c (exportRows c t) = readInReference kernelOf c (exportRows c t)) ↔
+    ∀ v, ((reader c).change ⟨.perifocal⟩ ⟨.reference⟩).mulVec v =
+      (toReference c.elements).mulVec v := by
+  simp only [readInReference_exportRows, Option.some.injEq]
+  constructor
+  · intro h v
+    exact (List.cons.inj (h [⟨⟨v⟩⟩])).1
+  · intro h t
+    exact List.map_congr_left fun x _ => h x.components
+
+/-- Count the node clockwise about the reference axis, keeping the other two turns. -/
+noncomputable def clockwiseNode (c : Configuration) : Elements :=
+  let t := c.elements.node
+  { c.elements with node := ⟨t.cos, -t.sin, by rw [neg_mul_neg, t.unit]⟩ }
+
+/-- **One record, opposite positions.** Both kernels are instances of `orbitKernel`, hence
+grounded and orthonormal. Only the sense of the node differs. -/
+theorem opposite_readings :
+    let c := polarAtQuarterConfiguration
+    let t : Trajectory (⟨.perifocal⟩ : (kernelOf c).Frame) := [inOrbitPlane c.elements 1 0]
+    let r := exportRows c t
+    readInReference kernelOf c r = some [![0, 1, 0]] ∧
+      readInReference (fun a => orbitKernel (clockwiseNode a)) c r = some [![0, -1, 0]] := by
+  intro c t r
+  constructor
+  · refine (readInReference_exportRows kernelOf c t).trans ?_
+    change some [(toReference polarAtQuarterConfiguration.elements).mulVec ![1, 0, 0]] = _
+    rw [configurations_elements.2, toReference_polarAtQuarter]
+  · refine (readInReference_exportRows (fun a => orbitKernel (clockwiseNode a)) c t).trans ?_
+    suffices (toReference (clockwiseNode polarAtQuarterConfiguration)).mulVec ![1, 0, 0]
+        = ![0, -1, 0] from congrArg (fun v => some [v]) this
+    rw [toReference_eq]
+    funext i
+    fin_cases i <;>
+      simp [mulVec_eq_sum, FrameChange.thirdFirstThird, clockwiseNode, configurations_elements.2,
+        polarAtQuarter, FrameChange.aboutThird, FrameChange.aboutFirst, quarter, none,
+        FrameChange.comp, Fin.sum_univ_succ]
+
+/-- State the sense of the node in the configuration. Both programs take `true` to mean
+clockwise. -/
+noncomputable def taggedKernel (p : Configuration × Bool) : FrameKernel OrbitFrame 3 ℝ :=
+  if p.2 then orbitKernel (clockwiseNode p.1) else kernelOf p.1
+
+/-- **One bit suffices for these two conventions.** A reader accepts exactly its own
+sense of the node, even for an empty trajectory. -/
+theorem read_tagged_iff (c : Configuration) (w r : Bool)
+    (t : Trajectory (⟨.perifocal⟩ : (taggedKernel (c, w)).Frame)) :
+    (FrameRecord.read taggedKernel (c, r) ⟨.perifocal⟩ .vector position
+      (FrameRecord.write taggedKernel (c, w) t)).isSome ↔ w = r := by
+  rw [FrameRecord.read_isSome_iff]
+  simp [FrameRecord.Agrees, FrameRecord.write]
 
 /-! ## (6) Provenance, with the frame in the node label
 
