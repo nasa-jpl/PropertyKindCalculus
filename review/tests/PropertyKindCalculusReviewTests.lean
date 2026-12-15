@@ -140,8 +140,9 @@ def second : Prov.Review.Review :=
 open Lean in
 run_meta do
   let cfg : Harvest.Config :=
+  -- the build runs in `review/` or in the repository root (`lake -d review build`)
     { base := "http://example.org/review/", repository := ⟨"https://example.org/git/probe"⟩,
-      pathOf := Harvest.sourceUnder ["review", "tests"] }
+      pathOf := Harvest.sourceUnder ["tests", "review/tests"] }
   let (items, warnings) ← Harvest.items cfg #[`PropertyKindCalculus.Tests.Review.Probe]
   unless warnings.isEmpty do throwError "the harvest skipped declarations: {warnings}"
   let labels (c : Category) := (items.filter (·.category == c)).map (·.label)
@@ -153,7 +154,7 @@ run_meta do
   unless labels .edge == [s!"product({moistureK.id}, {depthK.id}) → {columnK.id}"] do
     throwError "one edge: {labels .edge}"
   let harvested := items.filter (·.category == .slot)
-  unless harvested.all (fun i => i.artifact.locator.path.text == "tests/PropertyKindCalculusReviewTests.lean") do
+  unless harvested.all (fun i => i.artifact.locator.path.text.endsWith "tests/PropertyKindCalculusReviewTests.lean") do
     throwError "the slots are located in this file: {harvested.map (·.artifact.locator.path.text)}"
   -- a harvested kind and the same kind built by hand have one fingerprint
   let some depth := items.find? (·.label == depthK.id) | throwError "no depth kind"
