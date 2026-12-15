@@ -34,8 +34,9 @@ Each answer is a checked fact, and the limits are stated beside them.
      the same number in both frames (`radiusSq_invariant`, `speedSq_invariant`). **A
      component moves** (`height_moves`): on a polar orbit the body a quarter turn past
      periapsis has no third component in the orbit plane's frame and a third component of
-     `1` in the reference frame. Recording only the perifocal height loses the information
-     needed to recover the reference height (`no_height_recovery`).
+     `1` in the reference frame. A component is therefore a `coordinate`, not a `scalar`,
+     and is not carried to another frame as the squared radius is. Keeping just that
+     coordinate loses the reference height (`no_height_recovery`).
   5. **Sharding is licensed for a linear reduction, in one frame**: the resultant of a list
      of velocity increments, cut anywhere, reduced per shard and then changed of frame, is
      the resultant of the increments changed of frame one by one
@@ -356,6 +357,22 @@ theorem height_moves :
   rw [polar_height]
   simp [inOrbitPlane, InFrame.components]
 
+/-! ### A coordinate does not travel as a scalar
+
+A component of a position is one number, like the squared radius, but it is a coordinate of
+its frame. The squared radius is carried to the reference frame unchanged; the perifocal
+height is refused, where it used to be accepted and arrive as a reference-frame scalar with
+no matrix applied. Heath Sanchez found that chain in review (pull request #142). -/
+
+noncomputable example : InFrame (reference polar) .scalar area ℝ :=
+  InFrame.toFrameScalar (InFrame.normSq hRadiusSq (inOrbitPlane polar 0 1))
+
+noncomputable example : InFrame (perifocal polar) .coordinate position ℝ :=
+  (inOrbitPlane polar 0 1).component 2
+
+#check_failure
+  (InFrame.toFrameScalar (g := reference polar) ((inOrbitPlane polar 0 1).component 2))
+
 /-! ## (1) The frame is in the type — a subset cannot change it -/
 
 /-- A trajectory: positions all read in the one frame `f`. -/
@@ -548,20 +565,19 @@ theorem read_own (c : Configuration) {f : (kernelOf c).Frame} (t : Trajectory f)
     FrameRecord.read kernelOf c f .vector position (exportRows c t) = some t :=
   FrameRecord.read_write kernelOf c t
 
-/-- Extract the third perifocal component and carry the number to the reference frame
-as a scalar. This preserves the number, even when the third axis changes. -/
+/-- Write just the third perifocal coordinate, in its own frame. -/
 noncomputable def heightRecord (y : ℝ) : FrameRecord Configuration OrbitFrame ℝ :=
   let c := polarConfiguration
   let x := inOrbitPlane c.elements 0 y
-  FrameRecord.write kernelOf c (f := ⟨.reference⟩) [InFrame.toFrameScalar (x.component 2)]
+  FrameRecord.write kernelOf c (f := ⟨.perifocal⟩) [x.component 2]
 
 /-- The reader uses the writer's kernel and accepts every such record. -/
 theorem read_heightRecord (y : ℝ) :
-    (FrameRecord.read kernelOf polarConfiguration ⟨.reference⟩ .scalar position
+    (FrameRecord.read kernelOf polarConfiguration ⟨.perifocal⟩ .coordinate position
       (heightRecord y)).isSome :=
   (FrameRecord.read_isSome_iff _ _ _ _ _ _).2 ⟨rfl, rfl, rfl, rfl⟩
 
-/-- **One scalar record, opposite reference heights.** The record retains the third
+/-- **One coordinate record, opposite reference heights.** The record retains the third
 perifocal coordinate, always zero, and discards the second, which determines the height.
 For arbitrary vectors the criterion is `FrameLaws.component_recovery_iff`. -/
 theorem no_height_recovery :
@@ -571,7 +587,7 @@ theorem no_height_recovery :
   rintro ⟨recover, h⟩
   simp only [polar_height] at h
   have same : heightRecord 1 = heightRecord (-1) := by
-    simp only [heightRecord, FrameRecord.write, List.map_cons, List.map_nil]
+    simp only [heightRecord, FrameRecord.write]
     rfl
   have bad := congrArg recover same
   rw [h, h] at bad

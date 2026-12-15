@@ -147,6 +147,16 @@ scalar reading. -/
 #check_failure (InFrame.add (DifferenceKind.ofScale) vLab vRot)
 #check_failure (fun (m : InFrame lab .scalar velK ℝ) => InFrame.toFrameVector rot m)
 
+/-! ## R20 — a coordinate is not a scalar
+
+A component of a vector is one number, like a scalar, but it belongs to its frame. The
+scalar product is carried to another frame unchanged; the component is refused. -/
+
+noncomputable example : InFrame rot .scalar speedSqK ℝ :=
+  InFrame.toFrameScalar (InFrame.dot vv vLab vLab)
+noncomputable example : InFrame lab .coordinate velK ℝ := vLab.component 0
+#check_failure (InFrame.toFrameScalar (g := rot) (vLab.component 0))
+
 /-! ## R20 — a change of frame is not the caller's to supply
 
 `toFrameVector` takes the frame to read in. A matrix in that position does not elaborate, and
