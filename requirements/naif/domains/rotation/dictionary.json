@@ -1,0 +1,5 @@
+{ "iri": "https://naif.jpl.nasa.gov/terminology/rotation/",
+  "prefix": "rotation",
+  "title": "NAIF rotation terminology",
+  "version": "0.1.0",
+  "subjectField": "rotation" }

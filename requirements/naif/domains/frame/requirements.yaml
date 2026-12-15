@@ -1,0 +1,106 @@
+# The requirements on reference frames, a chain file of SBVR.lean written by hand beside the
+# vocabulary that `dictionary emit` wrote. It holds what the frame dictionary cannot hold: the
+# verb concepts that relate a frame definition to a rotation matrix, an Euler angle or a SPICE
+# quaternion, which are entries of the rotation and quaternion dictionaries, and the rules. Each
+# rule restates a passage of Frames Required Reading; `source` names the section, and the comment
+# above the rule quotes the passage.
+imports:
+  - {file: vocabulary.yaml, vocabularies: ["NAIF reference frame terminology (en)"]}
+  - {file: ../quaternion/requirements.yaml, vocabularies: ["NAIF quaternion requirements"]}
+concepts:
+  # Specifying a New Frame: "1. the name of the frame, 2. the ID code for the frame, 3. the class number of the frame"
+  - {id: hasFrameName, kind: verb, roles: [reference-frame, frame-name]}
+  - {id: hasFrameIdCode, kind: verb, roles: [reference-frame, frame-id-code]}
+  - {id: hasFrameClass, kind: verb, roles: [reference-frame, frame-class]}
+  # TK Frames: "it can be specified in the FK along with the frame specification information"
+  - {id: hasFrameDefinition, kind: verb, roles: [fixed-offset-frame, frame-definition]}
+  # TK Frames: "a 3 by 3 matrix, M, that converts vectors from the TK frame to the RELATIVE frame by left multiplication"
+  - {id: convertsVectors, kind: verb, roles: [rotation-matrix, fixed-offset-frame, relative-frame]}
+  # TK Frames: "This rotation data can be provided in any of three ways"
+  - {id: statesMatrix, kind: verb, roles: [frame-definition, rotation-matrix]}
+  - {id: statesEulerAngle, kind: verb, roles: [frame-definition, euler-angle]}
+  - {id: statesQuaternion, kind: verb, roles: [frame-definition, spice-quaternion]}
+generalizes:
+  - {category: relative-frame, general: reference-frame}
+vocabularies:
+  - name: NAIF reference frame requirements
+    namespace: "https://naif.jpl.nasa.gov/terminology/frame/requirements/"
+    includes: ["NAIF reference frame terminology (en)", "NAIF quaternion requirements"]
+    designations:
+      # Frames Required Reading writes "SPICE-style quaternion" for what m2q_c calls a SPICE quaternion
+      - {signifier: "SPICE-style quaternion", concept: spice-quaternion, preferred: false}
+    wordings:
+      - {verb: hasFrameName, template: [{role: reference-frame}, {text: " has "}, {role: frame-name}]}
+      - {verb: hasFrameIdCode, template: [{role: reference-frame}, {text: " has "}, {role: frame-id-code}]}
+      - {verb: hasFrameClass, template: [{role: reference-frame}, {text: " has "}, {role: frame-class}]}
+      - {verb: hasFrameDefinition, template: [{role: fixed-offset-frame}, {text: " has "}, {role: frame-definition}]}
+      - {verb: "(frame-origin)(isPartOf)(reference-frame)", template: [{role: reference-frame}, {text: " has "}, {role: frame-origin}]}
+      - {verb: convertsVectors, template: [{role: rotation-matrix}, {text: " converts vectors from "}, {role: fixed-offset-frame}, {text: " to "}, {role: relative-frame}]}
+      - {verb: statesMatrix, template: [{role: frame-definition}, {text: " states "}, {role: rotation-matrix}]}
+      - {verb: statesEulerAngle, template: [{role: frame-definition}, {text: " states "}, {role: euler-angle}]}
+      - {verb: statesQuaternion, template: [{role: frame-definition}, {text: " states "}, {role: spice-quaternion}]}
+    rules:
+      # "This specification requires five pieces of information: 1. the name of the frame, 2. the ID
+      # code for the frame, 3. the class number of the frame, 4. the SPK ID code or name for the
+      # frame center"
+      - id: frame-has-one-name
+        text: it is necessary that each reference frame has exactly one frame name
+        source: "Frames Required Reading, Specifying a New Frame"
+      - id: frame-has-one-id-code
+        text: it is necessary that each reference frame has exactly one frame ID code
+        source: "Frames Required Reading, Specifying a New Frame"
+      - id: frame-has-one-class
+        text: it is necessary that each reference frame has exactly one frame class
+        source: "Frames Required Reading, Specifying a New Frame"
+      - id: frame-has-one-center
+        text: it is necessary that each reference frame has exactly one frame center
+        source: "Frames Required Reading, Specifying a New Frame"
+      # "The method by which a frame is related to some other frame is a function of the ``class''
+      # of the frame."
+      - id: inertial-frame-is-not-fixed-offset-frame
+        text: it is necessary that no inertial frame is a fixed offset frame
+        source: "Frames Required Reading, Frame Classes"
+      # "You need to supply information that indicates the frame, RELATIVE, from which the TK frame
+      # is offset."
+      - id: fixed-offset-frame-has-one-relative-frame
+        text: it is necessary that each fixed offset frame is offset from exactly one relative frame
+        source: "Frames Required Reading, TK Frames"
+      - id: fixed-offset-frame-has-one-definition
+        text: it is necessary that each fixed offset frame has exactly one frame definition
+        source: "Frames Required Reading, TK Frames"
+      # "This rotation data can be provided in any of three ways: 1. as a 3 by 3 matrix, M, that
+      # converts vectors from the TK frame to the RELATIVE frame by left multiplication V_relative =
+      # M * V_tkframe 2. as a set of 3 Euler angles and axes that can be used to produce M 3. as a
+      # SPICE-style quaternion representing M."
+      - id: one-matrix-from-tk-frame-to-relative-frame
+        text: it is necessary that each fixed offset frame, each relative frame, if the fixed offset frame is offset from the relative frame, then exactly one rotation matrix converts vectors from the fixed offset frame to the relative frame
+        source: "Frames Required Reading, TK Frames"
+      - id: definition-states-one-of-three-forms
+        text: it is necessary that each frame definition states exactly one rotation matrix or states exactly one SPICE-style quaternion or states some Euler angle
+        source: "Frames Required Reading, TK Frames"
+      - id: matrix-form-excludes-quaternion-form
+        text: it is necessary that each frame definition, if the frame definition states some rotation matrix, then it is not the case that the frame definition states some SPICE-style quaternion
+        source: "Frames Required Reading, TK Frames"
+      - id: matrix-form-excludes-angle-form
+        text: it is necessary that each frame definition, if the frame definition states some rotation matrix, then it is not the case that the frame definition states some Euler angle
+        source: "Frames Required Reading, TK Frames"
+      - id: quaternion-form-excludes-angle-form
+        text: it is necessary that each frame definition, if the frame definition states some SPICE-style quaternion, then it is not the case that the frame definition states some Euler angle
+        source: "Frames Required Reading, TK Frames"
+      # "1. The values of the three Euler angles; 2. The axes about which the Euler rotations are
+      # performed; 3. The units associated with the three Euler angles."
+      - id: angle-form-states-three-angles
+        text: it is necessary that each frame definition, if the frame definition states some Euler angle, then the frame definition states exactly 3 Euler angle
+        source: "Frames Required Reading, Defining a TK Frame Using Euler Angles"
+      # "The quaternion must be a unit quaternion."
+      - id: stated-quaternion-has-unit-length
+        text: it is necessary that each frame definition, each SPICE-style quaternion, if the frame definition states the SPICE-style quaternion, then the SPICE-style quaternion has unit length
+        source: "Frames Required Reading, Defining a TK Frame Using a SPICE-style Quaternion"
+      # "The International Celestial Reference System defines coordinate axes ... The ICRF and later
+      # versions of it (ICRF1, etc.) are realizations of the ICRS."
+      - id: icrf-realizes-icrs
+        text: it is necessary that ICRF is a realization of ICRS
+        source: "Frames Required Reading, ICRF vs J2000"
+check:
+  - {child: NAIF reference frame requirements, parent: "NAIF reference frame terminology (en)"}
+  - {child: NAIF reference frame requirements, parent: "NAIF quaternion requirements"}

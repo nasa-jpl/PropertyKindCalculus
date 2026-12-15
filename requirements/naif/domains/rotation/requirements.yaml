@@ -1,0 +1,108 @@
+# The requirements on rotations, a chain file of SBVR.lean written by hand beside the vocabulary
+# that `dictionary emit` wrote. It holds what a dictionary does not hold: the verb concepts that
+# the sentences of the documents need and the dictionary did not record as relations, and the
+# rules. Each rule restates a passage of NAIF's documents; `source` names the document and the
+# section, and the comment above the rule quotes the passage.
+imports:
+  - {file: vocabulary.yaml, vocabularies: ["NAIF rotation terminology (en)"]}
+concepts:
+  # Rotations Required Reading, Inverses of rotation matrices: "the transpose of R is also a rotation matrix"
+  - {id: isTransposeOf, kind: verb, roles: [matrix, matrix]}
+  # Rotations Required Reading, Composition of rotations: "the product of a sequence of rotation matrices is a rotation matrix"
+  - {id: isMatrixProductOf, kind: verb, roles: [matrix, matrix, matrix]}
+  # Rotations Required Reading, Composition of rotations: "Suppose R1 and R2 are rotation mappings, and for any vector v, R3(v) = R2 ( R1(v) )"; R3 is the composition of R2 with R1
+  - {id: isCompositionOf, kind: verb, roles: [rotation, rotation, rotation]}
+  # Rotations Required Reading, Validating a rotation matrix: "The determinant of the matrix formed by unitizing the columns of the input matrix is 1"
+  - {id: hasDeterminantOne, kind: characteristic, roles: [matrix]}
+  # the same passage: "they form a right-handed basis"
+  - {id: hasColumnsThatForm, kind: verb, roles: [matrix, right-handed-basis]}
+  # Rotations Required Reading, Notation: "counterclockwise rotations about an axis have positive measure"
+  - {id: hasPositiveMeasure, kind: characteristic, roles: [rotation]}
+  # Rotations Required Reading, Notation: "all angles in this document are measured in radians"
+  - {id: isMeasuredIn, kind: verb, roles: [angle, angle-unit]}
+  # eul2m_c, Detailed_Output: "a rotation matrix representing the composition of the rotations defined by the input angle-axis pairs"
+  - {id: eulerAngleIsAbout, kind: verb, roles: [euler-angle, coordinate-axis]}
+vocabularies:
+  - name: NAIF rotation requirements
+    namespace: "https://naif.jpl.nasa.gov/terminology/rotation/requirements/"
+    includes: ["NAIF rotation terminology (en)"]
+    wordings:
+      - {verb: isTransposeOf, template: [{role: matrix1}, {text: " is the transpose of "}, {role: matrix2}]}
+      - {verb: isMatrixProductOf, template: [{role: matrix1}, {text: " is the matrix product of "}, {role: matrix2}, {text: " and "}, {role: matrix3}]}
+      - {verb: isCompositionOf, template: [{role: rotation1}, {text: " is the composition of "}, {role: rotation2}, {text: " with "}, {role: rotation3}]}
+      - {verb: hasDeterminantOne, template: [{role: matrix}, {text: " has determinant one"}]}
+      - {verb: hasColumnsThatForm, template: [{role: matrix}, {text: " has columns that form "}, {role: right-handed-basis}]}
+      - {verb: hasPositiveMeasure, template: [{role: rotation}, {text: " has positive measure"}]}
+      - {verb: isMeasuredIn, template: [{role: angle}, {text: " is measured in "}, {role: angle-unit}]}
+      - {verb: eulerAngleIsAbout, template: [{role: euler-angle}, {text: " is about "}, {role: coordinate-axis}]}
+    rules:
+      # "[w]i: Matrix that rotates a coordinate system by w radians about the ith coordinate axis
+      # (and rotates vectors by -w radians about the same axis)."
+      - id: coordinate-rotation-has-one-axis
+        text: it is necessary that each coordinate system rotation is about exactly one coordinate axis
+        source: "Rotations Required Reading, Notation"
+      - id: coordinate-rotation-has-one-angle
+        text: it is necessary that each coordinate system rotation is by exactly one rotation angle
+        source: "Rotations Required Reading, Notation"
+      # "a rotation of a vector by an angle `theta' can be viewed as rotating the coordinate system
+      # by -`theta'. We try to avoid confusion here by referring to routines as ``coordinate system
+      # rotations'' or ``vector rotations,''"
+      - id: coordinate-rotation-is-not-vector-rotation
+        text: it is necessary that no coordinate system rotation is a vector rotation
+        source: "Rotations Required Reading, A word of warning"
+      # "About directions: the ``right hand rule'' is in effect at all times in this document, so
+      # counterclockwise rotations about an axis have positive measure."
+      - id: counterclockwise-is-positive
+        text: it is necessary that each counterclockwise rotation has positive measure
+        source: "Rotations Required Reading, Notation"
+      # "About angles: all angles in this document are measured in radians." and, in Frames Required
+      # Reading, "3. The units associated with the three Euler angles. The recognized units are:
+      # 'DEGREES', 'RADIANS', 'ARCSECONDS', 'ARCMINUTES' 'HOURANGLE', 'MINUTEANGLE', 'SECONDANGLE'."
+      - id: angle-has-one-unit
+        text: it is necessary that each angle is measured in exactly one angle unit
+        source: "Rotations Required Reading, Notation; Frames Required Reading, Defining a TK Frame Using Euler Angles"
+      # "[w]i: Matrix that rotates a coordinate system by w radians about the ith coordinate axis"
+      - id: coordinate-rotation-angle-in-radians
+        text: it is necessary that each coordinate system rotation, each rotation angle, if the coordinate system rotation is by the rotation angle, then the rotation angle is measured in RADIANS
+        source: "Rotations Required Reading, Notation"
+      # "A ``rotation matrix'' M is a 3 by 3 matrix whose columns form an orthonormal set, and whose
+      # third column is the cross product of the first two." "Any matrix whose columns form an
+      # orthonormal set is called an ``orthogonal'' matrix."
+      - id: rotation-matrix-is-orthogonal
+        text: it is necessary that each rotation matrix is an orthogonal matrix
+        source: "Rotations Required Reading, Definition of rotation and orthogonal matrix"
+      # "The determinant of the matrix formed by unitizing the columns of the input matrix is 1,
+      # within a specified tolerance. This criterion ensures that the columns of the matrix are
+      # nearly orthogonal, and that they form a right-handed basis."
+      - id: rotation-matrix-has-determinant-one
+        text: it is necessary that each rotation matrix has determinant one
+        source: "Rotations Required Reading, Validating a rotation matrix"
+      - id: rotation-matrix-is-right-handed
+        text: it is necessary that each rotation matrix has columns that form some right-handed basis
+        source: "Rotations Required Reading, Validating a rotation matrix"
+      # "This shows that the rows of R form an orthonormal set as well, and that the transpose of R
+      # is also a rotation matrix."
+      - id: transpose-of-rotation-matrix
+        text: it is necessary that each matrix, each rotation matrix, if the matrix is the transpose of the rotation matrix, then the matrix is a rotation matrix
+        source: "Rotations Required Reading, Inverses of rotation matrices"
+      # "It follows that the product of a sequence of rotation matrices is a rotation matrix."
+      - id: product-of-rotation-matrices
+        text: it is necessary that each matrix, each rotation matrix1, each rotation matrix2, if the matrix is the matrix product of the rotation matrix1 and the rotation matrix2, then the matrix is a rotation matrix
+        source: "Rotations Required Reading, Composition of rotations"
+      # "That's all we need to verify that the composition of a sequence of rotations is a rotation."
+      # "Suppose R1 and R2 are rotation mappings, and for any vector v, R3(v) = R2 ( R1(v) )."
+      - id: two-rotations-have-one-composition
+        text: it is necessary that each rotation1, each rotation2, exactly one rotation is the composition of the rotation1 with the rotation2
+        source: "Rotations Required Reading, Composition of rotations"
+      # "Given a rotation R and an orthonormal basis B, the matrix representation of R relative to B
+      # is a rotation matrix."
+      - id: rotation-matrix-represents-a-rotation
+        text: it is necessary that each rotation matrix represents some rotation
+        source: "Rotations Required Reading, Definition of rotation and orthogonal matrix"
+      # "the basis that `r' transforms vectors to is created by rotating the original coordinate
+      # axes first by `angle1' radians about the coordinate axis indexed by `axis1'"
+      - id: euler-angle-has-one-axis
+        text: it is necessary that each Euler angle is about exactly one coordinate axis
+        source: "eul2m_c, Detailed_Output"
+check:
+  - {child: NAIF rotation requirements, parent: "NAIF rotation terminology (en)"}

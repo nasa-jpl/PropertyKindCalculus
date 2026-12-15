@@ -1,0 +1,5 @@
+{ "iri": "https://naif.jpl.nasa.gov/terminology/quaternion/",
+  "prefix": "quaternion",
+  "title": "NAIF quaternion terminology",
+  "version": "0.1.0",
+  "subjectField": "quaternion" }

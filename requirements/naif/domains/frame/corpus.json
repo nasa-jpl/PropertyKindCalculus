@@ -1,0 +1,13 @@
+{"documents":
+ [{"url": "https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html",
+   "title": "Frames Required Reading",
+   "textSha256":
+   "328db6f479043f5169ccf32d12339aa64a16830663d58fd99aa8c2a1f47cf375",
+   "text": "text/frames.txt",
+   "sha256": "328db6f479043f5169ccf32d12339aa64a16830663d58fd99aa8c2a1f47cf375",
+   "issuer":
+   "Navigation and Ancillary Information Facility (NAIF), Jet Propulsion Laboratory",
+   "id": "frames",
+   "file": "source/frames.txt",
+   "extractor": "none",
+   "date": "2021-12-31"}]}
