@@ -123,7 +123,7 @@ error when the result would break a `provr:` rule; `decls` declares `provr:`, `p
 prefixes given for the IRIs the record uses. Check the file before committing it:
 
 ```sh
-lake exe prov-review check reviews/*.provn
+scripts/review.sh check
 ```
 
 ## Who may record a review
