@@ -1,9 +1,9 @@
 # provenance:
 #   tool: dictionary 0.9.0
 #   arguments: emit -l en
-#   input: corpus.json sha256 a0508fbf567df2e04750b906f5442014e45f0568b4588cf1c4593aaaca482fc8
-#   input: candidates.json sha256 cb5afe578fcb41aa255a842e6d3e94e1670d39745843e5a81662b7d37acd1660
-#   input: decisions.json sha256 5c81a50a0a34fb3dd9f51700873cb92c90971405ae55a24b1c2ca647b69679ff
+#   input: corpus.json sha256 172b2d463f5269476586d19e8bcc5127f18a3ed1c319d5c9147bd97419ed575c
+#   input: candidates.json sha256 d38a60c5cdb18ab76f5a8676ff95003377b0adc2a4e640b68cfb10fe9909f38c
+#   input: decisions.json sha256 b6d054ddfc3c03411eeaa4bdc2c858f73c4eaea5e38dad9b4e9558105bc15215
 #   input: dictionary.json sha256 baa69ab4bdab5e4ea632ff14f2087c764bfe45dd12e785b50cedf6c6f0501f8d
 concepts:
   - {id: "vector", kind: general}
@@ -17,6 +17,7 @@ concepts:
   - {id: "scalar-part", kind: general}
   - {id: "vector-part", kind: general}
   - {id: "quaternion-product", kind: general}
+  - {id: "quaternion-conjugate", kind: general}
   - {id: "(engineering-quaternion)(isEquivalentTo)(spice-quaternion)", kind: verb, roles: ["engineering-quaternion", "spice-quaternion"]}
   - {id: "(scalar-part)(isPartOf)(quaternion)", kind: verb, roles: ["scalar-part", "quaternion"]}
   - {id: "(vector-part)(isPartOf)(quaternion)", kind: verb, roles: ["vector-part", "quaternion"]}
@@ -26,6 +27,7 @@ generalizes:
   - {category: "engineering-quaternion-style", general: "quaternion-style"}
   - {category: "spice-quaternion", general: "quaternion"}
   - {category: "engineering-quaternion", general: "quaternion"}
+  - {category: "quaternion-conjugate", general: "quaternion"}
 vocabularies:
   - name: "NAIF quaternion terminology (en)"
     namespace: "https://naif.jpl.nasa.gov/terminology/quaternion/"
@@ -43,6 +45,8 @@ vocabularies:
       - {signifier: "vector part", concept: "vector-part"}
       - {signifier: "SPICE quaternion product", concept: "quaternion-product"}
       - {signifier: "quaternion product", concept: "quaternion-product", preferred: false}
+      - {signifier: "quaternion conjugate", concept: "quaternion-conjugate"}
+      - {signifier: "conjugate", concept: "quaternion-conjugate", preferred: false}
     wordings:
       - {verb: "(engineering-quaternion)(isEquivalentTo)(spice-quaternion)", template: [{role: "engineering-quaternion"}, {text: " is equivalent to "}, {role: "spice-quaternion"}]}
       - {verb: "(scalar-part)(isPartOf)(quaternion)", template: [{role: "scalar-part"}, {text: " is part of "}, {role: "quaternion"}]}

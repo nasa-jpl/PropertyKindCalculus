@@ -3,6 +3,7 @@
 New at this step:
 - *matrix*1 is the transpose of *matrix*2 — verb
 - *matrix*1 is the matrix product of *matrix*2 and *matrix*3 — verb
+- *rotation*1 is the composition of *rotation*2 with *rotation*3 — verb
 - *matrix* has determinant one — verb
 - *matrix* has columns that form *right-handed basis* — verb
 - *rotation* has positive measure — verb
@@ -24,5 +25,6 @@ Rules at this step:
 - it is necessary that each rotation matrix has columns that form some right-handed basis (Rotations Required Reading, Validating a rotation matrix)
 - it is necessary that each matrix, each rotation matrix, if the matrix is the transpose of the rotation matrix, then the matrix is a rotation matrix (Rotations Required Reading, Inverses of rotation matrices)
 - it is necessary that each matrix, each rotation matrix1, each rotation matrix2, if the matrix is the matrix product of the rotation matrix1 and the rotation matrix2, then the matrix is a rotation matrix (Rotations Required Reading, Composition of rotations)
+- it is necessary that each rotation1, each rotation2, exactly one rotation is the composition of the rotation1 with the rotation2 (Rotations Required Reading, Composition of rotations)
 - it is necessary that each rotation matrix represents some rotation (Rotations Required Reading, Definition of rotation and orthogonal matrix)
 - it is necessary that each Euler angle is about exactly one coordinate axis (eul2m_c, Detailed_Output)

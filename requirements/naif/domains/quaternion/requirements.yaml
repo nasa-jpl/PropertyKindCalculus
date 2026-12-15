@@ -17,6 +17,10 @@ concepts:
   - {id: isOfStyle, kind: verb, roles: [quaternion, quaternion-style]}
   # qxq_c, Particulars: "Then the SPICE quaternion product is"
   - {id: isQuaternionProductOf, kind: verb, roles: [spice-quaternion, spice-quaternion, spice-quaternion]}
+  # Rotations Required Reading, Quaternion arithmetic, Definitions: "We define the ``conjugate'' of the quaternion q = s + v as q* = s - v."
+  - {id: isConjugateOf, kind: verb, roles: [quaternion, quaternion]}
+  # Rotations Required Reading, Quaternions: "Unit quaternions may be associated with rotations in the following way: if a rotation R has unit vector n = (n1, n2, n3) as an axis and w as a rotation angle, then we represent R by Q = ( cos(w/2), sin(w/2) n1, sin(w/2) n2, sin(w/2) n3 )."
+  - {id: representsRotation, kind: verb, roles: [spice-quaternion, rotation]}
 generalizes:
   # m2q_c, Particulars: "A unit quaternion is a 4-dimensional vector"; that it is a quaternion is in the term
   - {category: unit-quaternion, general: quaternion}
@@ -30,6 +34,9 @@ vocabularies:
       - {verb: isNegativeOf, template: [{role: quaternion1}, {text: " is the negative of "}, {role: quaternion2}]}
       - {verb: isOfStyle, template: [{role: quaternion}, {text: " is of "}, {role: quaternion-style}]}
       - {verb: isQuaternionProductOf, template: [{role: spice-quaternion1}, {text: " is the SPICE quaternion product of "}, {role: spice-quaternion2}, {text: " and "}, {role: spice-quaternion3}]}
+      - {verb: isConjugateOf, template: [{role: quaternion1}, {text: " is the conjugate of "}, {role: quaternion2}]}
+      - {verb: representsRotation, template: [{role: spice-quaternion}, {text: " represents "}, {role: rotation}]}
+      - {verb: representsRotation, template: [{role: rotation}, {text: " is represented by "}, {role: spice-quaternion}]}
       - {verb: "(scalar-part)(isPartOf)(quaternion)", template: [{role: quaternion}, {text: " has "}, {role: scalar-part}]}
       - {verb: "(vector-part)(isPartOf)(quaternion)", template: [{role: quaternion}, {text: " has "}, {role: vector-part}]}
     rules:
@@ -93,6 +100,35 @@ vocabularies:
       - id: quaternion-product-represents-matrix-product
         text: it is necessary that each SPICE quaternion1, each SPICE quaternion2, each SPICE quaternion3, each rotation matrix1, each rotation matrix2, each rotation matrix3, if the SPICE quaternion1 is the SPICE quaternion product of the SPICE quaternion2 and the SPICE quaternion3 and the SPICE quaternion2 represents the rotation matrix2 and the SPICE quaternion3 represents the rotation matrix3 and the rotation matrix1 is the matrix product of the rotation matrix2 and the rotation matrix3, then the SPICE quaternion1 represents the rotation matrix1
         source: "qxq_c, Particulars"
+      # Rotations Required Reading knows one style of quaternion. Its quaternion of a rotation, "Q = (
+      # cos(w/2), sin(w/2) n1, sin(w/2) n2, sin(w/2) n3 )", has the form m2q_c gives for the SPICE
+      # style, so the rules drawn from it are stated of SPICE quaternions.
+      # "We define the ``conjugate'' of the quaternion q = s + v as q* = s - v."
+      - id: quaternion-has-one-conjugate
+        text: it is necessary that each quaternion is the conjugate of exactly one quaternion
+        source: "Rotations Required Reading, Definitions"
+      # "since there are two quaternions that represent each rotation" and "this association is not
+      # unique: substituting (w + 2*pi) for w, we see that -Q is also a representation for R."
+      - id: rotation-has-two-quaternions
+        text: it is necessary that each rotation is represented by exactly 2 SPICE quaternion
+        source: "Rotations Required Reading, q2m_c and m2q_c are approximate inverses of each other; Rotations Required Reading, Quaternions"
+      # "The quaternions that have norm equal to 1 are called ``unit quaternions.'' Unit quaternions
+      # may be associated with rotations in the following way"
+      - id: quaternion-of-rotation-has-unit-length
+        text: it is necessary that each SPICE quaternion, each rotation, if the SPICE quaternion represents the rotation, then the SPICE quaternion has unit length
+        source: "Rotations Required Reading, Quaternions"
+      # "let the quaternion q = c + s n ... represent a rotation R having unit axis vector n and
+      # rotation angle theta. ... then the matrix M representing R is ...", which the section
+      # reduces to the matrix of q that m2q_c prints
+      - id: quaternion-of-rotation-represents-its-matrix
+        text: it is necessary that each SPICE quaternion, each rotation, each rotation matrix, if the SPICE quaternion represents the rotation and the rotation matrix represents the rotation, then the SPICE quaternion represents the rotation matrix
+        source: "Rotations Required Reading, Formation of a rotation matrix from a quaternion"
+      # "If quaternions Q1 and Q2 represent rotations R1 and R2, then Q2*Q1 represents R2(R1). So the
+      # mapping from unit quaternions to rotations is a group homomorphism, where the
+      # ``multiplication'' operation on the rotations is functional composition."
+      - id: quaternion-product-represents-composition
+        text: it is necessary that each SPICE quaternion1, each SPICE quaternion2, each SPICE quaternion3, each rotation1, each rotation2, each rotation3, if the SPICE quaternion1 is the SPICE quaternion product of the SPICE quaternion2 and the SPICE quaternion3 and the SPICE quaternion2 represents the rotation2 and the SPICE quaternion3 represents the rotation3 and the rotation1 is the composition of the rotation2 with the rotation3, then the SPICE quaternion1 represents the rotation1
+        source: "Rotations Required Reading, Definitions"
 check:
   - {child: NAIF quaternion requirements, parent: "NAIF quaternion terminology (en)"}
   - {child: NAIF quaternion requirements, parent: "NAIF rotation requirements"}

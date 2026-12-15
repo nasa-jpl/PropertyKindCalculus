@@ -10,6 +10,8 @@ concepts:
   - {id: isTransposeOf, kind: verb, roles: [matrix, matrix]}
   # Rotations Required Reading, Composition of rotations: "the product of a sequence of rotation matrices is a rotation matrix"
   - {id: isMatrixProductOf, kind: verb, roles: [matrix, matrix, matrix]}
+  # Rotations Required Reading, Composition of rotations: "Suppose R1 and R2 are rotation mappings, and for any vector v, R3(v) = R2 ( R1(v) )"; R3 is the composition of R2 with R1
+  - {id: isCompositionOf, kind: verb, roles: [rotation, rotation, rotation]}
   # Rotations Required Reading, Validating a rotation matrix: "The determinant of the matrix formed by unitizing the columns of the input matrix is 1"
   - {id: hasDeterminantOne, kind: characteristic, roles: [matrix]}
   # the same passage: "they form a right-handed basis"
@@ -27,6 +29,7 @@ vocabularies:
     wordings:
       - {verb: isTransposeOf, template: [{role: matrix1}, {text: " is the transpose of "}, {role: matrix2}]}
       - {verb: isMatrixProductOf, template: [{role: matrix1}, {text: " is the matrix product of "}, {role: matrix2}, {text: " and "}, {role: matrix3}]}
+      - {verb: isCompositionOf, template: [{role: rotation1}, {text: " is the composition of "}, {role: rotation2}, {text: " with "}, {role: rotation3}]}
       - {verb: hasDeterminantOne, template: [{role: matrix}, {text: " has determinant one"}]}
       - {verb: hasColumnsThatForm, template: [{role: matrix}, {text: " has columns that form "}, {role: right-handed-basis}]}
       - {verb: hasPositiveMeasure, template: [{role: rotation}, {text: " has positive measure"}]}
@@ -85,6 +88,11 @@ vocabularies:
       # "It follows that the product of a sequence of rotation matrices is a rotation matrix."
       - id: product-of-rotation-matrices
         text: it is necessary that each matrix, each rotation matrix1, each rotation matrix2, if the matrix is the matrix product of the rotation matrix1 and the rotation matrix2, then the matrix is a rotation matrix
+        source: "Rotations Required Reading, Composition of rotations"
+      # "That's all we need to verify that the composition of a sequence of rotations is a rotation."
+      # "Suppose R1 and R2 are rotation mappings, and for any vector v, R3(v) = R2 ( R1(v) )."
+      - id: two-rotations-have-one-composition
+        text: it is necessary that each rotation1, each rotation2, exactly one rotation is the composition of the rotation1 with the rotation2
         source: "Rotations Required Reading, Composition of rotations"
       # "Given a rotation R and an orthonormal basis B, the matrix representation of R relative to B
       # is a rotation matrix."

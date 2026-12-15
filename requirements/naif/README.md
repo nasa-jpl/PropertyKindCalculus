@@ -15,8 +15,8 @@ still be about the wrong thing, and a proof cannot show that.
 
 | Dictionary | Source documents | Entries | Entries with a quoted definition | Requirements |
 |---|---|---|---|---|
-| [`rotation`](domains/rotation/) | [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html), [CSPICE rotate_c: Generate a rotation matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/rotate_c.html), [CSPICE eul2m_c: Euler angles to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/eul2m_c.html), [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 33 | 2 | [13](domains/rotation/requirements.md) |
-| [`quaternion`](domains/quaternion/) | [CSPICE q2m_c: Quaternion to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/q2m_c.html), [CSPICE m2q_c: Matrix to quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/m2q_c.html), [CSPICE qxq_c: Quaternion times quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/qxq_c.html) | 11 | 1 | [13](domains/quaternion/requirements.md) |
+| [`rotation`](domains/rotation/) | [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html), [CSPICE rotate_c: Generate a rotation matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/rotate_c.html), [CSPICE eul2m_c: Euler angles to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/eul2m_c.html), [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 33 | 2 | [14](domains/rotation/requirements.md) |
+| [`quaternion`](domains/quaternion/) | [CSPICE q2m_c: Quaternion to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/q2m_c.html), [CSPICE m2q_c: Matrix to quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/m2q_c.html), [CSPICE qxq_c: Quaternion times quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/qxq_c.html), [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html) | 12 | 1 | [18](domains/quaternion/requirements.md) |
 | [`frame`](domains/frame/) | [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 18 | 3 | [15](domains/frame/requirements.md) |
 
 Each dictionary directory holds:
@@ -72,7 +72,9 @@ There are two kinds of source document.
 - **Required Reading.** NAIF publishes these for the CSPICE Toolkit at
   <https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/>. Rotations and Frames Required Reading
   are used here. Frames Required Reading is in the corpus of two dictionaries, `frame` and
-  `rotation`, because it is the document that names the angle units.
+  `rotation`, because it is the document that names the angle units. Rotations Required Reading
+  is in the corpus of `rotation` and of `quaternion`, because its sections on quaternions state
+  the conjugate, the two quaternions of a rotation and the product as a composition of rotations.
 - **Documents that state algebraic properties.** Required Reading does not state all of them.
   The two styles of quaternion, the conversion between them and the product formula are in the
   function pages `m2q_c`, `q2m_c` and `qxq_c`. The elementary rotation matrices and the order of
@@ -136,7 +138,7 @@ for those two products are left to Lean definitions that cite the same passage.
 | Rotations Required Reading, Definition of rotation and orthogonal matrix | `rotation` | `rotation-matrix-is-orthogonal`, `rotation-matrix-represents-a-rotation` |
 | Rotations Required Reading, Validating a rotation matrix | `rotation` | `rotation-matrix-has-determinant-one`, `rotation-matrix-is-right-handed` |
 | Rotations Required Reading, Inverses of rotation matrices | `rotation` | `transpose-of-rotation-matrix` |
-| Rotations Required Reading, Composition of rotations | `rotation` | `product-of-rotation-matrices` |
+| Rotations Required Reading, Composition of rotations | `rotation` | `product-of-rotation-matrices`, `two-rotations-have-one-composition` |
 | eul2m_c, Detailed_Output | `rotation` | `euler-angle-has-one-axis` |
 | m2q_c, Particulars, Quaternion Styles | `quaternion` | `spice-quaternion-is-of-spice-style`, `engineering-quaternion-is-of-engineering-style`, `one-style-per-quaternion`, `spice-quaternion-is-not-engineering-quaternion` |
 | m2q_c, Particulars, SPICE Quaternion Multiplication Formula | `quaternion` | `quaternion-has-one-scalar-part`, `quaternion-has-one-vector-part` |
@@ -145,6 +147,10 @@ for those two products are left to Lean definitions that cite the same passage.
 | q2m_c, Particulars | `quaternion` | `unit-spice-quaternion-represents-one-matrix` |
 | m2q_c, Particulars, Relationship between SPICE and Engineering Quaternions | `quaternion` | `negative-represents-the-same-matrix`, `engineering-quaternion-has-one-equivalent`, `equivalent-quaternions-represent-the-same-matrix` |
 | qxq_c, Particulars | `quaternion` | `quaternion-product-represents-matrix-product` |
+| Rotations Required Reading, Definitions | `quaternion` | `quaternion-has-one-conjugate`, `quaternion-product-represents-composition` |
+| Rotations Required Reading, q2m_c and m2q_c are approximate inverses of each other; Rotations Required Reading, Quaternions | `quaternion` | `rotation-has-two-quaternions` |
+| Rotations Required Reading, Quaternions | `quaternion` | `quaternion-of-rotation-has-unit-length` |
+| Rotations Required Reading, Formation of a rotation matrix from a quaternion | `quaternion` | `quaternion-of-rotation-represents-its-matrix` |
 | Frames Required Reading, Specifying a New Frame | `frame` | `frame-has-one-name`, `frame-has-one-id-code`, `frame-has-one-class`, `frame-has-one-center` |
 | Frames Required Reading, Frame Classes | `frame` | `inertial-frame-is-not-fixed-offset-frame` |
 | Frames Required Reading, TK Frames | `frame` | `fixed-offset-frame-has-one-relative-frame`, `fixed-offset-frame-has-one-definition`, `one-matrix-from-tk-frame-to-relative-frame`, `definition-states-one-of-three-forms`, `matrix-form-excludes-quaternion-form`, `matrix-form-excludes-angle-form`, `quaternion-form-excludes-angle-form` |
@@ -178,9 +184,9 @@ An arrow points from a package to one that depends on it.
 
 | Package | Requirements | Takes from another package | Lean names |
 |---|---|---|---|
-| A. Rotation matrices | `rotation`: `rotation-matrix-is-orthogonal`, `rotation-matrix-has-determinant-one`, `rotation-matrix-is-right-handed`, `transpose-of-rotation-matrix`, `product-of-rotation-matrices`, `rotation-matrix-represents-a-rotation` | nothing | `RotationMatrix` |
+| A. Rotation matrices | `rotation`: `rotation-matrix-is-orthogonal`, `rotation-matrix-has-determinant-one`, `rotation-matrix-is-right-handed`, `transpose-of-rotation-matrix`, `product-of-rotation-matrices`, `two-rotations-have-one-composition`, `rotation-matrix-represents-a-rotation` | nothing | `RotationMatrix` |
 | B. Coordinate rotations and angles | `rotation`: `coordinate-rotation-has-one-axis`, `coordinate-rotation-has-one-angle`, `coordinate-rotation-is-not-vector-rotation`, `counterclockwise-is-positive`, `angle-has-one-unit`, `coordinate-rotation-angle-in-radians`, `euler-angle-has-one-axis` | A: "rotation matrix", for the matrix of a coordinate rotation | `CoordinateAxis`, `AngleUnit`, `PlaneAngle`, `CoordinateRotation`, `EulerAngles` |
-| C. Quaternions | `quaternion`: all 13 | A: "rotation matrix", "is the matrix product of" | `SpiceQuaternion`, `EngineeringQuaternion` |
+| C. Quaternions | `quaternion`: all 18 | A: "rotation matrix", "is the matrix product of", "rotation", "is the composition of" | `SpiceQuaternion`, `EngineeringQuaternion` |
 | D. Fixed offset frames | `frame`: all 15 | A: "rotation matrix". B: "Euler angle", with its angle unit. C: "SPICE quaternion", "has unit length" | `FixedOffsetSpec`, `FrameDefinition` |
 
 Proposed order:
@@ -249,8 +255,15 @@ Two further conventions for these types:
   Frames Required Reading names the units and does not give the factors.
 - **Engineering quaternion product.** NAIF gives the product formula for SPICE quaternions only.
   A requirement on the engineering product needs another source.
-- **Converse of the sign rule.** NAIF says `q` and `-q` represent the same matrix. It does not say
-  that no other quaternion does.
+- **Properties of the quaternion product.** That it is associative and not commutative, that the
+  conjugate of a product is the product of the conjugates in the opposite order, that a
+  quaternion times its conjugate is the square of its norm, and the products of `i`, `j` and `k`
+  are equations of Rotations Required Reading, "Quaternion arithmetic". They are quoted for the
+  Lean definitions and are not requirements.
+- **Style of the quaternions of Rotations Required Reading.** That document knows one style and
+  does not name it. Its quaternion of a rotation has the form `m2q_c` gives for the SPICE style,
+  so the requirements drawn from it are stated of SPICE quaternions. This is a reading, not a
+  quotation.
 - **Numerical tolerance.** "Within a specified tolerance" is quoted and the tolerance is not
   stated.
 - **Requirements that are not NAIF's.** That a record carries its frame definitions and that a
@@ -260,7 +273,7 @@ Two further conventions for these types:
 ## Open points for review
 
 - **Curation.** `decisions.json` is a draft. `terminology.lean` reserves decisions to a person.
-- **Definitions.** Of 62 entries, 6 have a definition quoted from a document. The others are
+- **Definitions.** Of 63 entries, 6 have a definition quoted from a document. The others are
   recorded as not defined in the corpus, which is a first pass and not a finding about NAIF.
 - **A misprint in a source.** `qxq_c` prints "the quaternion product quat1*quat1 represents the
   matrix product m1*m2". The requirement reads it as `quat1*quat2`.

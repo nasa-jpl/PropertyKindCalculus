@@ -31,4 +31,16 @@
    "Navigation and Ancillary Information Facility (NAIF), Jet Propulsion Laboratory",
    "id": "qxq-c",
    "file": "source/qxq_c.txt",
-   "extractor": "none"}]}
+   "extractor": "none"},
+  {"url": "https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html",
+   "title": "Rotations Required Reading",
+   "textSha256":
+   "008053ce37deae5d287057bd19b35874a228e0433ddc50a93603abcc22eb26da",
+   "text": "text/rotation.txt",
+   "sha256": "008053ce37deae5d287057bd19b35874a228e0433ddc50a93603abcc22eb26da",
+   "issuer":
+   "Navigation and Ancillary Information Facility (NAIF), Jet Propulsion Laboratory",
+   "id": "rotation",
+   "file": "source/rotation.txt",
+   "extractor": "none",
+   "date": "2017-03-09"}]}
