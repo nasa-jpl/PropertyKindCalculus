@@ -17,6 +17,7 @@ public import PropertyKindCalculus.DimensionExamples.Dimension
 public import PropertyKindCalculus.DimensionExamples.Interaction
 public import PropertyKindCalculus.DimensionExamples.QuantityReal
 public import PropertyKindCalculus.DimensionExamples.Frames
+public import PropertyKindCalculus.DimensionExamples.OrbitFrames
 public import PropertyKindCalculus.DimensionExamples.UnitConversion
 public import PropertyKindCalculus.DimensionExamples.RoverExtensivity
 public import PropertyKindCalculus.DimensionExamples.Iso80000

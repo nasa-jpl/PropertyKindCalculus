@@ -859,7 +859,7 @@ binary — so converting there and back is the identity *on the nose*, not up to
 floating-point error. The exactness is the point: a conversion factor that is a
 power of the radix commutes with the carrier's rounding, which is what lets the
 round-trip law hold at `Float` and not only at $`\mathbb{R}`. R20's frame
-functoriality (`toFrameVector_id`, `toFrameVector_comp`) is this requirement's frame
+functoriality (`toFrameVector_self`, `toFrameVector_comp`) is this requirement's frame
 twin: what R17 proves for the unit axis, R20 proves for the frame axis.
 
 ## Aggregation (R9)
@@ -1046,7 +1046,7 @@ it restates. They are the reference for R20. The declarations described below pr
 them and do not yet meet them; issue 143 of the repository tracks the redesign.
 
 `InFrame f var k R` adds the two indices that do: the `Frame` the components were
-read in, and the `Variance` (scalar, vector, rank-2) whose transformation law they
+read in, and the `Variance` (scalar, coordinate, vector, rank-2) whose transformation law they
 obey. Three points make this an axis of its own rather than a second kind of unit:
 
   * *A frame change is dimension-blind.* A *unit* change acts through the
@@ -1059,20 +1059,121 @@ obey. Three points make this an axis of its own rather than a second kind of uni
     unit and a conversion is recoverable from the dimensions; neither holds of a
     frame, and two readings of one quantity in two frames agree in kind, dimension,
     unit, object and carrier. There is nothing else left to catch the mixture.
-  * *What survives is a theorem.* `dot_toFrameVector` proves the scalar product
-    invariant under an orthonormal change, and `component_not_invariant` exhibits a
-    component that differs — stated with a witness so the first result cannot be
-    over-read. Together with the functoriality of the action (`toFrameVector_id`,
-    `toFrameVector_comp`) these are the frame twin of R17's unit round-trip.
+  * *The change between two frames is computed, not supplied.* A frame name does not
+    say how two frames are related, so a reading changes frame only inside a
+    `FrameKernel`, which defines each frame once: as inertial, or as a fixed offset
+    from another frame by one matrix. These are two of the frame classes of a SPICE
+    frame kernel. `InFrame.toFrameVector` takes the frame to read in and the kernel
+    computes the matrix (`FrameKernel.change`), so two callers cannot apply different
+    matrices between the same two frames. The kernel is part of the type of its
+    frames: readings in frames of two kernels do not add, whatever the frames are
+    called.
+  * *The kernel's changes are coherent.* For an orthonormal kernel every change is
+    orthonormal (`change_isOrthonormal`), every path between two frames is the same
+    change (`change_comp`), and along a definition the change is the defined matrix
+    (`change_fixedOffset`).
+  * *What survives is a theorem.* `dot_toFrameVector` proves the scalar product the
+    same in every frame of an orthonormal kernel, and `component_not_invariant`
+    exhibits a component that differs — stated with a witness so the first result
+    cannot be over-read. A component is one number and is not a scalar: its variance
+    is `coordinate`, and `toFrameScalar`, which carries a scalar to another frame
+    unchanged, does not accept it. Together with the functoriality of the action
+    (`toFrameVector_self`, `toFrameVector_comp`) these are the frame twin of R17's
+    unit round-trip.
 
 The definitions are carrier-parametric and Mathlib-free, so a change of frame runs
-at `Float` and specifies at $`\mathbb{R}`; the laws live in `FrameReal`, the same
-split `Quantity`/`QuantityReal` already uses.
+at `Float` and specifies at $`\mathbb{R}`. The laws are proved once, over an arbitrary
+commutative ring, in `FrameLaws`; `FrameReal` is their specialization at $`\mathbb{R}`,
+the same split `Quantity`/`QuantityReal` already uses. `Float` is not a ring, so none of
+them is a statement about `Float`: there a change of frame runs, and agrees with the
+laws only to rounding.
+
+### A worked example: an orbit read in two frames
+
+How far does the frame index go when the computation is optimized or run in parallel?
+The module `PropertyKindCalculus.DimensionExamples.OrbitFrames` answers on the figure
+every orbital-mechanics text draws, {figref "orbit-frames"}[]: one state of a body,
+read in the frame of its orbit plane and in the reference frame. The change between
+them is three turns, by the argument of periapsis $`\omega` about the orbit normal, by
+the inclination $`i` about the line of nodes, and by the longitude of the ascending
+node $`\Omega` about $`Z`. Each orbit has its own frame kernel (`orbitKernel`): the
+reference frame is inertial and each of the other three frames is defined one turn
+from the next. The orbital elements are part of the kernel, so the orbit plane's
+frames of two orbits are different types.
+
+:::svg_figure "orbit-frames" PropertyKindCalculusBlueprint.Figures.orbitFrames
+An orbit read in the reference frame and in the frame of its orbit plane.
+
+Black is the reference frame $`X, Y, Z`; red is the orbit plane's frame, $`P` to
+periapsis and $`W` along the orbit normal. Every red point is given by its components
+in the orbit plane's frame and placed by `FrameChange.thirdFirstThird` at `Float`, the
+matrix `toReference_eq` proves equal to the change of frame the kernel computes; the
+angles are chosen for legibility.
+:::
+
+Each answer is a checked fact of that module:
+
+  * *The frame cannot be taken from a row.* It is an index of the type of a reading,
+    so a subset of a trajectory keeps its frame whichever rows are dropped
+    (`subset_keeps_frame`), and a reading in the orbit plane's frame does not add to a
+    reading in the reference frame: the sum does not elaborate.
+  * *Fusing the turns is licensed.* Reading in the reference frame at once gives the
+    reading the three staged turns give (`fused_eq_staged`), and the kernel's change
+    is the one matrix an optimizer would build (`toReference_eq`). It is orthonormal
+    (`toReference_isOrthonormal`), from $`\cos^2 + \sin^2 = 1` for each angle and
+    nothing else, and reading back returns the reading in both orders
+    (`there_and_back`, `back_and_there`).
+  * *What is invariant, and what is not.* The squared radius and the squared speed are
+    the same number in both frames (`radiusSq_invariant`, `speedSq_invariant`). A
+    component is not (`height_moves`): on a polar orbit, the body a quarter turn past
+    periapsis has third component 0 in the orbit plane's frame and 1 in the reference
+    frame. The squared radius is carried to the reference frame as a scalar; the
+    perifocal height, a coordinate, is refused.
+  * *Sharding is licensed for a linear reduction, in one frame.* A sum of velocity
+    increments cut anywhere, reduced per shard and then changed of frame, is the sum of
+    the increments changed of frame one by one (`resultant_append`,
+    `toFrameVector_resultant`). Shards read in different frames do not concatenate.
+  * *Workers configured with different elements do not pool.* Two polar orbits whose
+    nodes are a quarter turn apart take $`v = (1, 0, 0)` to $`(1, 0, 0)` and to
+    $`(0, 1, 0)`. The allocations $`(2v, v)` and $`(v, 2v)` pool to the same
+    $`(3, 0, 0)` and have the reference resultants $`(2, 1, 0)` and $`(1, 2, 0)`
+    (`allocations_differ`), so no function of the pooled sum gives the resultant
+    (`no_pooled_recovery`). In general $`A x + B y` is a function of $`x + y` exactly
+    when $`A = B` (`pooled_recovery_iff`). The types refuse the pooling: each worker's
+    readings are in a frame of its own kernel, and the two do not add or concatenate.
+  * *Between two programs the frame travels in a record.* A type does not survive
+    being written to a file, so readings leave as a `FrameRecord`: the rows, with the
+    configuration of the kernel, the frame, the variance and the kind taken from the
+    type (`exportRows`, `subset_keeps_frame`). `FrameRecord.read` returns readings only
+    if the record agrees with what the reader declares (`read_isSome_iff`). A worker
+    reads back its own record (`read_own`), the second worker cannot read the first
+    worker's record as its own perifocal readings (`read_other_refused`), and a
+    perifocal record cannot be read as reference readings (`read_other_frame_refused`).
+    A configuration here is the three angles given by rational cosines and sines, so
+    two can be compared by a program.
+  * *Provenance carries the frame when its label does.* With labels that pair a kind
+    and a frame, the hypergraph that derives the reference position by the change of
+    frame is well formed, and the one that wires a position in the orbit plane's frame
+    to a reference position is refused.
+
+The limits are those of the model. The theorems are at $`\mathbb{R}`; at `Float` the
+fused matrix and the staged turns agree only to rounding, which is a question for the
+uncertainty layer. A `FrameRecord.read` is the checked way in and not yet the only
+one: a reading can still be built from raw components with any frame declared, and the
+boundary audit does not report that for frames as it does for kinds; and a record not
+written by `FrameRecord.write` states what its author put in it. A kernel
+defines inertial and fixed-offset frames only: a frame that rotates with time (the
+PCK, CK, dynamic and switch classes of SPICE) or whose origin moves is outside it, and
+a kernel is written in Lean, not read from a frame-kernel file. Two kernels are
+different types unless they are the same term, so within one program pooling needs
+the two workers' kernels to be the same term or proved equal; between programs the
+comparison is of configurations, not of real matrices. The label pairing a kind with a frame is authored by the example; the
+hypergraph's checker knows nothing about frames.
 
 *Scope, stated as scope.* The transformations are linear changes of *Cartesian*
 frame, and under an orthonormal change the covariant and contravariant laws coincide
 ($`C^{-1} = C^{\top}`), so one `vector` variance suffices. `IsOrthonormal` is a
-hypothesis on the theorems that need it and never a field of `FrameChange`, so a
+hypothesis on the theorems that need it and never a field of `FrameChange` or of a kernel, so a
 general linear change remains expressible while the results state their price. Still
 owed, and named here rather than assumed away: the covariant/contravariant split for
 non-orthogonal changes, curvilinear coordinates, bound-versus-free vectors, and

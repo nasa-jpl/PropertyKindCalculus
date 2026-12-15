@@ -116,16 +116,28 @@ meet them (issue #143). -/
 
 attribute [requirement "R20" specifies "a coordinate frame: the choice components are read relative to"]
   Frame
-attribute [requirement "R20" specifies "the transformation law a quantity's components obey (scalar / vector / rank-2)"]
+attribute [requirement "R20" specifies "the transformation law a quantity's components obey (scalar / coordinate / vector / rank-2)"]
   Variance
 attribute [requirement "R20" specifies "components read in a named frame at a stated variance"]
   InFrame
 attribute [requirement "R20" specifies "a change of frame, and orthonormality as a hypothesis on it rather than a field of it"]
   FrameChange.IsOrthonormal
-attribute [requirement "R20" proves "a change of frame is an action: the identity change acts as the identity"]
-  toFrameVector_id
-attribute [requirement "R20" proves "a change of frame is an action: composing two changes is the composite change"]
+attribute [requirement "R20" specifies "a frame kernel: every frame defined once, as inertial or as a fixed offset from another frame"]
+  FrameKernel
+attribute [requirement "R20" proves "a change of frame is an action: reading in the same frame changes nothing"]
+  toFrameVector_self
+attribute [requirement "R20" proves "a change of frame is an action: reading in one frame and then another is reading in the second"]
   toFrameVector_comp
+attribute [requirement "R20" proves "the change between two frames is a function of the frames: every path through the kernel is the same change"]
+  change_comp
+attribute [requirement "R20" proves "the kernel's change along a definition is the defined matrix"]
+  change_fixedOffset
+attribute [requirement "R20" proves "readings changed by two matrices can be pooled before the change exactly when the matrices are equal"]
+  pooled_recovery_iff
+attribute [requirement "R20" proves "readings written outside the type checker and read back under the same kernel configuration, frame, variance and kind return unchanged"]
+  FrameRecord.read_write
+attribute [requirement "R20" proves "a record of readings written under another kernel configuration is refused"]
+  FrameRecord.read_of_kernel_ne
 attribute [requirement "R20" proves "the scalar product is invariant under an orthonormal change of frame — the sense in which a change of representation does not change the physics"]
   dot_toFrameVector
 attribute [requirement "R20" proves "and a component is not invariant — stated with a witness, so the previous result cannot be over-read"]

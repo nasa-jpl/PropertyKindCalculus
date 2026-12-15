@@ -4,14 +4,15 @@ public import Tools.Figures.Lowe
 public import Tools.Figures.ThreeLayers
 public import Tools.Figures.Cake
 public import Tools.Figures.Extension
+public import Tools.Figures.Orbit
 
 /-!
-# `blueprint-figures`: the blueprint's four schematics, generated
+# `blueprint-figures`: the blueprint's five schematics, generated
 
     lake exe blueprint-figures [--check] [--out DIR] [--logos DIR] [--audience blueprint|deck]
 
-Writes `architecture-cake.svg`, `lowe-square-pkc.svg`, `three-layers-pkc.svg` and
-`torchlean-extension-pkc.svg` into `DIR`
+Writes `architecture-cake.svg`, `lowe-square-pkc.svg`, `three-layers-pkc.svg`,
+`torchlean-extension-pkc.svg` and `orbit-frames-pkc.svg` into `DIR`
 (default: `blueprint/figures` of the enclosing checkout), or with `--check` compares what it
 would write with what is there, byte for byte, and exits 1 naming each figure that differs:
 `mismatches` is the gate, `mismatches_nil_iff` its soundness (it passes exactly when every
@@ -65,7 +66,8 @@ def figures (audience : String) (logos : Cake.Logos) : List (String × String) :
   if audience == "deck" then [("architecture-cake.svg", Cake.build "deck" logos)]
   else [("architecture-cake.svg", Cake.build "blueprint" logos),
         ("lowe-square-pkc.svg", Lowe.build), ("three-layers-pkc.svg", ThreeLayers.build),
-        ("torchlean-extension-pkc.svg", Extension.build)]
+        ("torchlean-extension-pkc.svg", Extension.build),
+        ("orbit-frames-pkc.svg", Orbit.build)]
 
 def main (args : List String) : IO UInt32 := do
   let o ← match parse args {} with

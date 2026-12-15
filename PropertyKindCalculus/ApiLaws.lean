@@ -34,7 +34,7 @@ namespace PropertyKindCalculus
 
 namespace FrameChange
 
-variable {n : Nat} {R : Type} {f g : Frame}
+variable {n : Nat} {R : Type} {φ : Type} {f g : φ}
 
 /-- The denotation of `transpose`: it swaps the two indices. -/
 @[simp] theorem transpose_entry (c : FrameChange n R f g) (i j : Fin n) :
