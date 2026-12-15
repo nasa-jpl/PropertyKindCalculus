@@ -20,7 +20,6 @@ public import PropertyKindCalculus.Foundations
 public import PropertyKindCalculus.DocGenMath.Term
 public import PropertyKindCalculus.Index.Markdown
 public import PropertyKindCalculus.Interchange.Harvest
-public import PropertyKindCalculus.Review.Ledger
 public import PropertyKindCalculus.Uncertainty.BudgetDag
 public import PropertyKindCalculus.Uncertainty.Conformity
 
@@ -32,8 +31,6 @@ namespace PropertyKindCalculus
   "entry point of scripts/emit-index-json.lean, which Lake does not build and so leaves no reference"
 #api_surface Interchange.Harvest.harvestKindCatalogue
   "entry point of scripts/emit-sbvr-kinds.lean (the SBVR kinds check of CI), which Lake does not build"
-#api_surface Review.statementsOfAll
-  "entry point of scripts/review-status.lean (the review status of CI), which Lake does not build"
 
 /-! ## Conversions and constructors of semantic types whose law is not stated yet -/
 

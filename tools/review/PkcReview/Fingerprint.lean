@@ -194,9 +194,10 @@ def categoryOf (type : Expr) : Option String :=
   | _ => none
 
 /-- Top-level directories whose files are programs or another package, not modules to import. -/
-def programDirs : List String := ["tools", "apps", "scripts", "blueprint", "linked-equations"]
+def programDirs : List String := ["tools", "apps", "scripts", "blueprint", "linked-equations", "review"]
 
 #guard programDirs.contains "linked-equations"
+#guard programDirs.contains "review"
 
 /-- The module names a file may have: under its top-level directory as source root, or the root. -/
 def moduleCandidates (path : String) : List Name :=

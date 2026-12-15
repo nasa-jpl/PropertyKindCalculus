@@ -2,13 +2,13 @@
 # Validation probes — peer-review tracking
 
 A two-slot contract through the three statuses: never reviewed, reviewed, and changed since
-review after a slot edit. `tests/fixtures/review/sample.provn` is the ledger of its one review.
+review after a slot edit. `review/tests/fixtures/review/sample.provn` is the ledger of its one review.
 -/
 
 module
 
-public import PropertyKindCalculus.Review
-meta import PropertyKindCalculus.Review
+public import PropertyKindCalculusReview
+meta import PropertyKindCalculusReview
 
 @[expose] public section Blanket
 
@@ -115,7 +115,7 @@ def ledger : List Prov.DM.Statement := Prov.Review.ledger [first]
 def namespaces : Prov.N.Decls := decls [("ex", "http://example.org/"), ("git", "https://example.org/git/")]
 
 /-- The ledger file `prov-review check` is run on. -/
-def sample : String := include_str "../../fixtures/review/sample.provn"
+def sample : String := include_str "fixtures/review/sample.provn"
 
 -- Recording the review in an empty file gives the fixture, and the fixture reads back as the ledger.
 #guard (record namespaces "" first).toOption == some sample
@@ -140,8 +140,9 @@ def second : Prov.Review.Review :=
 open Lean in
 run_meta do
   let cfg : Harvest.Config :=
+  -- the build runs in `review/` or in the repository root (`lake -d review build`)
     { base := "http://example.org/review/", repository := ⟨"https://example.org/git/probe"⟩,
-      pathOf := Harvest.sourceUnder ["review", "tests"] }
+      pathOf := Harvest.sourceUnder ["tests", "review/tests"] }
   let (items, warnings) ← Harvest.items cfg #[`PropertyKindCalculus.Tests.Review.Probe]
   unless warnings.isEmpty do throwError "the harvest skipped declarations: {warnings}"
   let labels (c : Category) := (items.filter (·.category == c)).map (·.label)
@@ -153,7 +154,7 @@ run_meta do
   unless labels .edge == [s!"product({moistureK.id}, {depthK.id}) → {columnK.id}"] do
     throwError "one edge: {labels .edge}"
   let harvested := items.filter (·.category == .slot)
-  unless harvested.all (fun i => i.artifact.locator.path.text == "tests/PropertyKindCalculus/Tests/Review.lean") do
+  unless harvested.all (fun i => i.artifact.locator.path.text.endsWith "tests/PropertyKindCalculusReviewTests.lean") do
     throwError "the slots are located in this file: {harvested.map (·.artifact.locator.path.text)}"
   -- a harvested kind and the same kind built by hand have one fingerprint
   let some depth := items.find? (·.label == depthK.id) | throwError "no depth kind"

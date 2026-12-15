@@ -140,9 +140,11 @@ under its reviewer's signature, with a status report over the modules and over t
 four categories (kinds, attributes, substances, modes). Reviews of single contract slots, kinds
 and edges are described in [`REVIEW.md`](REVIEW.md).
 
-The root package requires [prov.lean](https://github.com/Open-MBEE/prov.lean) for this, and
-prov.lean is not publicly available yet: until it is, `lake build` and `lake update` need read
-access to that repository, for the core library too.
+Both rest on [prov.lean](https://github.com/Open-MBEE/prov.lean), which is not publicly available
+yet. Only two Lake packages of their own require it, [`review/`](review/lakefile.lean) (the `Review`
+library) and [`tools/review/`](tools/review/lakefile.lean) (the commands): the root package does
+not, so `lake build` and `lake update` of the root, and of a package that requires it, need no
+access to prov.lean.
 
 ## Design blueprint
 

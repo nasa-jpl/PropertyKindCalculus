@@ -1,4 +1,4 @@
-import PropertyKindCalculus.Review
+import PropertyKindCalculusReview
 import PropertyKindCalculus
 -- every module of `dimension/` and `iso80000/`: a module not imported here is not in the summary
 import PropertyKindCalculus.AggregationLaws
@@ -54,7 +54,8 @@ import PropertyKindCalculus.Iso80000.References
 open Lean PropertyKindCalculus.Review
 
 /-! The peer-review summary of this repository against `reviews/**/*.provn`; usage in `REVIEW.md`.
-Run from the root: `lake env lean scripts/review-status.lean`, after `lake build Review Dimension Iso80000`. -/
+Run from the root: `lake -d review env lean scripts/review-status.lean`, after `lake build Dimension Iso80000`
+and `lake -d review build`. -/
 
 def config : Harvest.Config :=
   { base := "https://github.com/nasa-jpl/PropertyKindCalculus/review/"

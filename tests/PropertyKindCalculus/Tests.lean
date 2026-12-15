@@ -43,4 +43,3 @@ import PropertyKindCalculus.Tests.Graph
 import PropertyKindCalculus.Tests.Uncertainty
 import PropertyKindCalculus.Tests.Torch
 import PropertyKindCalculus.Tests.Interchange
-import PropertyKindCalculus.Tests.Review
