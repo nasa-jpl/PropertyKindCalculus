@@ -6,18 +6,19 @@ New at this step:
 - *matrix* has determinant one — verb
 - *matrix* has columns that form *right-handed basis* — verb
 - *rotation* has positive measure — verb
-- *angle* is measured in *radian* — verb
+- *angle* is measured in *angle unit* — verb
 - *Euler angle* is about *coordinate axis* — verb
 
 Carried from earlier steps:
-- NAIF rotation terminology (en): matrix, linear mapping, rotation, orthogonal matrix, rotation matrix, transpose, matrix product, coordinate system, coordinate axis, x-axis, y-axis, z-axis, angle, rotation angle, radian, vector rotation, right hand rule, counterclockwise rotation, rotation axis, Euler angle, orthonormal basis, right-handed basis, determinant, reflection, tolerance, coordinate system rotation
+- NAIF rotation terminology (en): matrix, linear mapping, rotation, orthogonal matrix, rotation matrix, transpose, matrix product, coordinate system, coordinate axis, x-axis, y-axis, z-axis, angle, rotation angle, vector rotation, right hand rule, counterclockwise rotation, rotation axis, Euler angle, orthonormal basis, right-handed basis, determinant, reflection, tolerance, coordinate system rotation, angle unit, DEGREES, RADIANS, ARCSECONDS, ARCMINUTES, HOURANGLE, MINUTEANGLE, SECONDANGLE
 
 Rules at this step:
 - it is necessary that each coordinate system rotation is about exactly one coordinate axis (Rotations Required Reading, Notation)
 - it is necessary that each coordinate system rotation is by exactly one rotation angle (Rotations Required Reading, Notation)
 - it is necessary that no coordinate system rotation is a vector rotation (Rotations Required Reading, A word of warning)
 - it is necessary that each counterclockwise rotation has positive measure (Rotations Required Reading, Notation)
-- it is necessary that each angle is measured in some radian (Rotations Required Reading, Notation)
+- it is necessary that each angle is measured in exactly one angle unit (Rotations Required Reading, Notation; Frames Required Reading, Defining a TK Frame Using Euler Angles)
+- it is necessary that each coordinate system rotation, each rotation angle, if the coordinate system rotation is by the rotation angle, then the rotation angle is measured in RADIANS (Rotations Required Reading, Notation)
 - it is necessary that each rotation matrix is an orthogonal matrix (Rotations Required Reading, Definition of rotation and orthogonal matrix)
 - it is necessary that each rotation matrix has determinant one (Rotations Required Reading, Validating a rotation matrix)
 - it is necessary that each rotation matrix has columns that form some right-handed basis (Rotations Required Reading, Validating a rotation matrix)

@@ -15,9 +15,9 @@ still be about the wrong thing, and a proof cannot show that.
 
 | Dictionary | Source documents | Entries | Entries with a quoted definition | Requirements |
 |---|---|---|---|---|
-| [`rotation`](domains/rotation/) | [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html), [CSPICE rotate_c: Generate a rotation matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/rotate_c.html), [CSPICE eul2m_c: Euler angles to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/eul2m_c.html) | 26 | 2 | [12](domains/rotation/requirements.md) |
+| [`rotation`](domains/rotation/) | [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html), [CSPICE rotate_c: Generate a rotation matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/rotate_c.html), [CSPICE eul2m_c: Euler angles to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/eul2m_c.html), [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 33 | 2 | [13](domains/rotation/requirements.md) |
 | [`quaternion`](domains/quaternion/) | [CSPICE q2m_c: Quaternion to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/q2m_c.html), [CSPICE m2q_c: Matrix to quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/m2q_c.html), [CSPICE qxq_c: Quaternion times quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/qxq_c.html) | 11 | 1 | [13](domains/quaternion/requirements.md) |
-| [`frame`](domains/frame/) | [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 26 | 3 | [16](domains/frame/requirements.md) |
+| [`frame`](domains/frame/) | [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 18 | 3 | [15](domains/frame/requirements.md) |
 
 Each dictionary directory holds:
 
@@ -71,7 +71,8 @@ There are two kinds of source document.
 
 - **Required Reading.** NAIF publishes these for the CSPICE Toolkit at
   <https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/>. Rotations and Frames Required Reading
-  are used here.
+  are used here. Frames Required Reading is in the corpus of two dictionaries, `frame` and
+  `rotation`, because it is the document that names the angle units.
 - **Documents that state algebraic properties.** Required Reading does not state all of them.
   The two styles of quaternion, the conversion between them and the product formula are in the
   function pages `m2q_c`, `q2m_c` and `qxq_c`. The elementary rotation matrices and the order of
@@ -129,8 +130,9 @@ for those two products are left to Lean definitions that cite the same passage.
 
 | NAIF document and section | Dictionary | Requirements |
 |---|---|---|
-| Rotations Required Reading, Notation | `rotation` | `coordinate-rotation-has-one-axis`, `coordinate-rotation-has-one-angle`, `counterclockwise-is-positive`, `angle-in-radians` |
+| Rotations Required Reading, Notation | `rotation` | `coordinate-rotation-has-one-axis`, `coordinate-rotation-has-one-angle`, `counterclockwise-is-positive`, `coordinate-rotation-angle-in-radians` |
 | Rotations Required Reading, A word of warning | `rotation` | `coordinate-rotation-is-not-vector-rotation` |
+| Rotations Required Reading, Notation; Frames Required Reading, Defining a TK Frame Using Euler Angles | `rotation` | `angle-has-one-unit` |
 | Rotations Required Reading, Definition of rotation and orthogonal matrix | `rotation` | `rotation-matrix-is-orthogonal`, `rotation-matrix-represents-a-rotation` |
 | Rotations Required Reading, Validating a rotation matrix | `rotation` | `rotation-matrix-has-determinant-one`, `rotation-matrix-is-right-handed` |
 | Rotations Required Reading, Inverses of rotation matrices | `rotation` | `transpose-of-rotation-matrix` |
@@ -146,7 +148,7 @@ for those two products are left to Lean definitions that cite the same passage.
 | Frames Required Reading, Specifying a New Frame | `frame` | `frame-has-one-name`, `frame-has-one-id-code`, `frame-has-one-class`, `frame-has-one-center` |
 | Frames Required Reading, Frame Classes | `frame` | `inertial-frame-is-not-fixed-offset-frame` |
 | Frames Required Reading, TK Frames | `frame` | `fixed-offset-frame-has-one-relative-frame`, `fixed-offset-frame-has-one-definition`, `one-matrix-from-tk-frame-to-relative-frame`, `definition-states-one-of-three-forms`, `matrix-form-excludes-quaternion-form`, `matrix-form-excludes-angle-form`, `quaternion-form-excludes-angle-form` |
-| Frames Required Reading, Defining a TK Frame Using Euler Angles | `frame` | `angle-form-states-three-angles`, `euler-angle-has-one-unit` |
+| Frames Required Reading, Defining a TK Frame Using Euler Angles | `frame` | `angle-form-states-three-angles` |
 | Frames Required Reading, Defining a TK Frame Using a SPICE-style Quaternion | `frame` | `stated-quaternion-has-unit-length` |
 | Frames Required Reading, ICRF vs J2000 | `frame` | `icrf-realizes-icrs` |
 
@@ -177,9 +179,9 @@ An arrow points from a package to one that depends on it.
 | Package | Requirements | Takes from another package | Lean names |
 |---|---|---|---|
 | A. Rotation matrices | `rotation`: `rotation-matrix-is-orthogonal`, `rotation-matrix-has-determinant-one`, `rotation-matrix-is-right-handed`, `transpose-of-rotation-matrix`, `product-of-rotation-matrices`, `rotation-matrix-represents-a-rotation` | nothing | `RotationMatrix` |
-| B. Coordinate rotations and angles | `rotation`: `coordinate-rotation-has-one-axis`, `coordinate-rotation-has-one-angle`, `coordinate-rotation-is-not-vector-rotation`, `counterclockwise-is-positive`, `angle-in-radians`, `euler-angle-has-one-axis` | A: "rotation matrix", for the matrix of a coordinate rotation | `CoordinateAxis`, `PlaneAngle`, `CoordinateRotation`, `EulerAngles` |
+| B. Coordinate rotations and angles | `rotation`: `coordinate-rotation-has-one-axis`, `coordinate-rotation-has-one-angle`, `coordinate-rotation-is-not-vector-rotation`, `counterclockwise-is-positive`, `angle-has-one-unit`, `coordinate-rotation-angle-in-radians`, `euler-angle-has-one-axis` | A: "rotation matrix", for the matrix of a coordinate rotation | `CoordinateAxis`, `AngleUnit`, `PlaneAngle`, `CoordinateRotation`, `EulerAngles` |
 | C. Quaternions | `quaternion`: all 13 | A: "rotation matrix", "is the matrix product of" | `SpiceQuaternion`, `EngineeringQuaternion` |
-| D. Fixed offset frames | `frame`: all 16 | A: "rotation matrix". B: "Euler angle". C: "SPICE quaternion", "has unit length" | `AngleUnit`, `FixedOffsetSpec`, `FrameDefinition` |
+| D. Fixed offset frames | `frame`: all 15 | A: "rotation matrix". B: "Euler angle", with its angle unit. C: "SPICE quaternion", "has unit length" | `FixedOffsetSpec`, `FrameDefinition` |
 
 Proposed order:
 
@@ -193,10 +195,11 @@ Proposed order:
 
 Two remarks on scope:
 
-- **`AngleUnit` is in D** because Frames Required Reading is the document that names the units,
-  for the Euler angles of a frame definition. Rotations Required Reading measures every angle in
-  radians. If angle units are wanted earlier, the entry moves to the rotation dictionary and
-  `AngleUnit` to B.
+- **Angle units are in B.** An angle is measured in exactly one angle unit, and the angle of a
+  coordinate rotation in radians. "Angle unit" and its seven units are entries of the rotation
+  dictionary, quoted from Frames Required Reading, which is therefore also in that dictionary's
+  corpus. "radian" (Rotations Required Reading) and "RADIANS" (Frames Required Reading) are one
+  entry.
 - **A package is done** when each of its requirements is tagged on a Lean declaration that
   specifies or proves it, with the role annotations of `Requirements/Attributes.lean`, and the
   formulas quoted in its requirement file are Lean definitions citing the same passage.
@@ -257,7 +260,7 @@ Two further conventions for these types:
 ## Open points for review
 
 - **Curation.** `decisions.json` is a draft. `terminology.lean` reserves decisions to a person.
-- **Definitions.** Of 63 entries, 6 have a definition quoted from a document. The others are
+- **Definitions.** Of 62 entries, 6 have a definition quoted from a document. The others are
   recorded as not defined in the corpus, which is a first pass and not a finding about NAIF.
 - **A misprint in a source.** `qxq_c` prints "the quaternion product quat1*quat1 represents the
   matrix product m1*m2". The requirement reads it as `quat1*quat2`.

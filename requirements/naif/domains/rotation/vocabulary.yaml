@@ -1,9 +1,9 @@
 # provenance:
 #   tool: dictionary 0.9.0
 #   arguments: emit -l en
-#   input: corpus.json sha256 a12e0524aab67017c2c137dc0bad2b19f726806be58882d230902382f81f94cd
-#   input: candidates.json sha256 1eb12ca3f25bd1fe61c27fe609ac4e57e346cb80a53cec0bc8c5d948634a5c66
-#   input: decisions.json sha256 1f56d4cdf1c810c01b2b634a76ddc2b009b70c0083c24fba22329ee41874a305
+#   input: corpus.json sha256 a61947b67ccd98de974b6edcc4120d6f548ebafbe5a2f4c5dbb17568fe6608d5
+#   input: candidates.json sha256 5b609781dd1d4d880db37dc689fdf3ec5ef6c5a9f61ee1eb8e13f932ca467969
+#   input: decisions.json sha256 9e4943e1a07988c881c6ec8dfdad78a4980817d225885ace5c97bf336e43db54
 #   input: dictionary.json sha256 86783664a7268d1ff72256803eceee56b5a02fbed3bb547de1ab656d05d2ea4c
 concepts:
   - {id: "matrix", kind: general}
@@ -20,7 +20,6 @@ concepts:
   - {id: "z-axis", kind: individual}
   - {id: "angle", kind: general}
   - {id: "rotation-angle", kind: general}
-  - {id: "radian", kind: general}
   - {id: "vector-rotation", kind: general}
   - {id: "right-hand-rule", kind: individual}
   - {id: "counterclockwise-rotation", kind: general}
@@ -32,6 +31,14 @@ concepts:
   - {id: "reflection", kind: general}
   - {id: "tolerance", kind: general}
   - {id: "coordinate-system-rotation", kind: general}
+  - {id: "angle-unit", kind: general}
+  - {id: "degrees", kind: individual}
+  - {id: "radians", kind: individual}
+  - {id: "arcseconds", kind: individual}
+  - {id: "arcminutes", kind: individual}
+  - {id: "hourangle", kind: individual}
+  - {id: "minuteangle", kind: individual}
+  - {id: "secondangle", kind: individual}
   - {id: "(rotation-matrix)(represents)(rotation)", kind: verb, roles: ["rotation-matrix", "rotation"]}
   - {id: "(coordinate-system-rotation)(isAbout)(coordinate-axis)", kind: verb, roles: ["coordinate-system-rotation", "coordinate-axis"]}
   - {id: "(coordinate-system-rotation)(isBy)(rotation-angle)", kind: verb, roles: ["coordinate-system-rotation", "rotation-angle"]}
@@ -48,6 +55,13 @@ generalizes:
   - {category: "counterclockwise-rotation", general: "rotation"}
   - {category: "euler-angle", general: "rotation-angle"}
   - {category: "coordinate-system-rotation", general: "rotation"}
+  - {category: "degrees", general: "angle-unit"}
+  - {category: "radians", general: "angle-unit"}
+  - {category: "arcseconds", general: "angle-unit"}
+  - {category: "arcminutes", general: "angle-unit"}
+  - {category: "hourangle", general: "angle-unit"}
+  - {category: "minuteangle", general: "angle-unit"}
+  - {category: "secondangle", general: "angle-unit"}
 vocabularies:
   - name: "NAIF rotation terminology (en)"
     namespace: "https://naif.jpl.nasa.gov/terminology/rotation/"
@@ -67,7 +81,6 @@ vocabularies:
       - {signifier: "z-axis", concept: "z-axis"}
       - {signifier: "angle", concept: "angle"}
       - {signifier: "rotation angle", concept: "rotation-angle"}
-      - {signifier: "radian", concept: "radian"}
       - {signifier: "vector rotation", concept: "vector-rotation"}
       - {signifier: "right hand rule", concept: "right-hand-rule"}
       - {signifier: "counterclockwise rotation", concept: "counterclockwise-rotation"}
@@ -80,6 +93,15 @@ vocabularies:
       - {signifier: "tolerance", concept: "tolerance"}
       - {signifier: "coordinate system rotation", concept: "coordinate-system-rotation"}
       - {signifier: "coordinate rotation", concept: "coordinate-system-rotation", preferred: false}
+      - {signifier: "angle unit", concept: "angle-unit"}
+      - {signifier: "DEGREES", concept: "degrees"}
+      - {signifier: "RADIANS", concept: "radians"}
+      - {signifier: "radian", concept: "radians", preferred: false}
+      - {signifier: "ARCSECONDS", concept: "arcseconds"}
+      - {signifier: "ARCMINUTES", concept: "arcminutes"}
+      - {signifier: "HOURANGLE", concept: "hourangle"}
+      - {signifier: "MINUTEANGLE", concept: "minuteangle"}
+      - {signifier: "SECONDANGLE", concept: "secondangle"}
     wordings:
       - {verb: "(rotation-matrix)(represents)(rotation)", template: [{role: "rotation-matrix"}, {text: " represents "}, {role: "rotation"}]}
       - {verb: "(coordinate-system-rotation)(isAbout)(coordinate-axis)", template: [{role: "coordinate-system-rotation"}, {text: " is about "}, {role: "coordinate-axis"}]}

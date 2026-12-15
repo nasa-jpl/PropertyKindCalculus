@@ -20,8 +20,6 @@ concepts:
   - {id: statesMatrix, kind: verb, roles: [frame-definition, rotation-matrix]}
   - {id: statesEulerAngle, kind: verb, roles: [frame-definition, euler-angle]}
   - {id: statesQuaternion, kind: verb, roles: [frame-definition, spice-quaternion]}
-  # Defining a TK Frame Using Euler Angles: "The units associated with the three Euler angles"
-  - {id: isExpressedIn, kind: verb, roles: [euler-angle, angle-unit]}
 generalizes:
   - {category: relative-frame, general: reference-frame}
 vocabularies:
@@ -41,7 +39,6 @@ vocabularies:
       - {verb: statesMatrix, template: [{role: frame-definition}, {text: " states "}, {role: rotation-matrix}]}
       - {verb: statesEulerAngle, template: [{role: frame-definition}, {text: " states "}, {role: euler-angle}]}
       - {verb: statesQuaternion, template: [{role: frame-definition}, {text: " states "}, {role: spice-quaternion}]}
-      - {verb: isExpressedIn, template: [{role: euler-angle}, {text: " is expressed in "}, {role: angle-unit}]}
     rules:
       # "This specification requires five pieces of information: 1. the name of the frame, 2. the ID
       # code for the frame, 3. the class number of the frame, 4. the SPK ID code or name for the
@@ -94,9 +91,6 @@ vocabularies:
       # performed; 3. The units associated with the three Euler angles."
       - id: angle-form-states-three-angles
         text: it is necessary that each frame definition, if the frame definition states some Euler angle, then the frame definition states exactly 3 Euler angle
-        source: "Frames Required Reading, Defining a TK Frame Using Euler Angles"
-      - id: euler-angle-has-one-unit
-        text: it is necessary that each Euler angle is expressed in exactly one angle unit
         source: "Frames Required Reading, Defining a TK Frame Using Euler Angles"
       # "The quaternion must be a unit quaternion."
       - id: stated-quaternion-has-unit-length

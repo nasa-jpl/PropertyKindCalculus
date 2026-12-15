@@ -11,7 +11,7 @@ New at this step:
 
 Carried from earlier steps:
 - NAIF quaternion terminology (en): vector, quaternion, unit quaternion, quaternion style, SPICE style, Engineering style, SPICE quaternion, engineering quaternion, scalar part, vector part, SPICE quaternion product
-- NAIF rotation terminology (en): matrix, linear mapping, rotation, orthogonal matrix, rotation matrix, transpose, matrix product, coordinate system, coordinate axis, x-axis, y-axis, z-axis, angle, rotation angle, radian, vector rotation, right hand rule, counterclockwise rotation, rotation axis, Euler angle, orthonormal basis, right-handed basis, determinant, reflection, tolerance, coordinate system rotation
+- NAIF rotation terminology (en): matrix, linear mapping, rotation, orthogonal matrix, rotation matrix, transpose, matrix product, coordinate system, coordinate axis, x-axis, y-axis, z-axis, angle, rotation angle, vector rotation, right hand rule, counterclockwise rotation, rotation axis, Euler angle, orthonormal basis, right-handed basis, determinant, reflection, tolerance, coordinate system rotation, angle unit, DEGREES, RADIANS, ARCSECONDS, ARCMINUTES, HOURANGLE, MINUTEANGLE, SECONDANGLE
 
 Rules at this step:
 - it is necessary that each SPICE quaternion is of SPICE style (m2q_c, Particulars, Quaternion Styles)

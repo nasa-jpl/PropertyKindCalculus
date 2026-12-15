@@ -2,8 +2,8 @@
 #   tool: dictionary 0.9.0
 #   arguments: emit -l en
 #   input: corpus.json sha256 f29f0bcb42ba900b83cd53ac09bc43b0ee2d2ff6d1e26c00a117ab3fa70cbc36
-#   input: candidates.json sha256 be4f7cd605dc6a00ac2027c11544fdbe2ed2fbfe1ab9497d1b2e175f79167080
-#   input: decisions.json sha256 7ec6b5c7d14e07324cb5310acfb3efe55a3243fc7cbc60df98779aaa378148e5
+#   input: candidates.json sha256 32494796e98882c5741e5d9e45e507eff979307a4267691c3b073f22dc3fc6c1
+#   input: decisions.json sha256 5c4a3ac6238c0f8c4c785100e13d02343074633271581093c797596423af8d6d
 #   input: dictionary.json sha256 2f176e6910e923ccb78b4c937c725a1923e99c4b32e002f2a5701d2a45557c6e
 concepts:
   - {id: "reference-frame", kind: general}
@@ -21,17 +21,9 @@ concepts:
   - {id: "relative-frame", kind: role}
   - {id: "frame-definition", kind: general}
   - {id: "text-kernel", kind: general}
-  - {id: "angle-unit", kind: general}
   - {id: "icrs", kind: individual}
   - {id: "icrf", kind: individual}
   - {id: "j2000", kind: individual}
-  - {id: "degrees", kind: individual}
-  - {id: "radians", kind: individual}
-  - {id: "arcseconds", kind: individual}
-  - {id: "arcminutes", kind: individual}
-  - {id: "hourangle", kind: individual}
-  - {id: "minuteangle", kind: individual}
-  - {id: "secondangle", kind: individual}
   - {id: "(reference-frame)(isARealizationOf)(reference-system)", kind: verb, roles: ["reference-frame", "reference-system"]}
   - {id: "(frame-origin)(isPartOf)(reference-frame)", kind: verb, roles: ["frame-origin", "reference-frame"]}
   - {id: "(fixed-offset-frame)(isOffsetFrom)(relative-frame)", kind: verb, roles: ["fixed-offset-frame", "relative-frame"]}
@@ -45,13 +37,6 @@ generalizes:
   - {category: "icrs", general: "reference-system"}
   - {category: "icrf", general: "reference-frame"}
   - {category: "j2000", general: "inertial-frame"}
-  - {category: "degrees", general: "angle-unit"}
-  - {category: "radians", general: "angle-unit"}
-  - {category: "arcseconds", general: "angle-unit"}
-  - {category: "arcminutes", general: "angle-unit"}
-  - {category: "hourangle", general: "angle-unit"}
-  - {category: "minuteangle", general: "angle-unit"}
-  - {category: "secondangle", general: "angle-unit"}
 vocabularies:
   - name: "NAIF reference frame terminology (en)"
     namespace: "https://naif.jpl.nasa.gov/terminology/frame/"
@@ -77,20 +62,12 @@ vocabularies:
       - {signifier: "relative frame", concept: "relative-frame"}
       - {signifier: "frame definition", concept: "frame-definition"}
       - {signifier: "text kernel", concept: "text-kernel"}
-      - {signifier: "angle unit", concept: "angle-unit"}
       - {signifier: "International Celestial Reference System", concept: "icrs"}
       - {signifier: "ICRS", concept: "icrs", preferred: false}
       - {signifier: "International Celestial Reference Frame", concept: "icrf"}
       - {signifier: "ICRF", concept: "icrf", preferred: false}
       - {signifier: "J2000", concept: "j2000"}
       - {signifier: "EME2000", concept: "j2000", preferred: false}
-      - {signifier: "DEGREES", concept: "degrees"}
-      - {signifier: "RADIANS", concept: "radians"}
-      - {signifier: "ARCSECONDS", concept: "arcseconds"}
-      - {signifier: "ARCMINUTES", concept: "arcminutes"}
-      - {signifier: "HOURANGLE", concept: "hourangle"}
-      - {signifier: "MINUTEANGLE", concept: "minuteangle"}
-      - {signifier: "SECONDANGLE", concept: "secondangle"}
     wordings:
       - {verb: "(reference-frame)(isARealizationOf)(reference-system)", template: [{role: "reference-frame"}, {text: " is a realization of "}, {role: "reference-system"}]}
       - {verb: "(frame-origin)(isPartOf)(reference-frame)", template: [{role: "frame-origin"}, {text: " is part of "}, {role: "reference-frame"}]}

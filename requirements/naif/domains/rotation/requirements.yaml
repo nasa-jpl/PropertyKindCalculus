@@ -17,7 +17,7 @@ concepts:
   # Rotations Required Reading, Notation: "counterclockwise rotations about an axis have positive measure"
   - {id: hasPositiveMeasure, kind: characteristic, roles: [rotation]}
   # Rotations Required Reading, Notation: "all angles in this document are measured in radians"
-  - {id: isMeasuredIn, kind: verb, roles: [angle, radian]}
+  - {id: isMeasuredIn, kind: verb, roles: [angle, angle-unit]}
   # eul2m_c, Detailed_Output: "a rotation matrix representing the composition of the rotations defined by the input angle-axis pairs"
   - {id: eulerAngleIsAbout, kind: verb, roles: [euler-angle, coordinate-axis]}
 vocabularies:
@@ -30,7 +30,7 @@ vocabularies:
       - {verb: hasDeterminantOne, template: [{role: matrix}, {text: " has determinant one"}]}
       - {verb: hasColumnsThatForm, template: [{role: matrix}, {text: " has columns that form "}, {role: right-handed-basis}]}
       - {verb: hasPositiveMeasure, template: [{role: rotation}, {text: " has positive measure"}]}
-      - {verb: isMeasuredIn, template: [{role: angle}, {text: " is measured in "}, {role: radian}]}
+      - {verb: isMeasuredIn, template: [{role: angle}, {text: " is measured in "}, {role: angle-unit}]}
       - {verb: eulerAngleIsAbout, template: [{role: euler-angle}, {text: " is about "}, {role: coordinate-axis}]}
     rules:
       # "[w]i: Matrix that rotates a coordinate system by w radians about the ith coordinate axis
@@ -52,9 +52,15 @@ vocabularies:
       - id: counterclockwise-is-positive
         text: it is necessary that each counterclockwise rotation has positive measure
         source: "Rotations Required Reading, Notation"
-      # "About angles: all angles in this document are measured in radians."
-      - id: angle-in-radians
-        text: it is necessary that each angle is measured in some radian
+      # "About angles: all angles in this document are measured in radians." and, in Frames Required
+      # Reading, "3. The units associated with the three Euler angles. The recognized units are:
+      # 'DEGREES', 'RADIANS', 'ARCSECONDS', 'ARCMINUTES' 'HOURANGLE', 'MINUTEANGLE', 'SECONDANGLE'."
+      - id: angle-has-one-unit
+        text: it is necessary that each angle is measured in exactly one angle unit
+        source: "Rotations Required Reading, Notation; Frames Required Reading, Defining a TK Frame Using Euler Angles"
+      # "[w]i: Matrix that rotates a coordinate system by w radians about the ith coordinate axis"
+      - id: coordinate-rotation-angle-in-radians
+        text: it is necessary that each coordinate system rotation, each rotation angle, if the coordinate system rotation is by the rotation angle, then the rotation angle is measured in RADIANS
         source: "Rotations Required Reading, Notation"
       # "A ``rotation matrix'' M is a 3 by 3 matrix whose columns form an orthonormal set, and whose
       # third column is the cross product of the first two." "Any matrix whose columns form an
