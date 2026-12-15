@@ -150,6 +150,57 @@ for those two products are left to Lean definitions that cite the same passage.
 | Frames Required Reading, Defining a TK Frame Using a SPICE-style Quaternion | `frame` | `stated-quaternion-has-unit-length` |
 | Frames Required Reading, ICRF vs J2000 | `frame` | `icrf-realizes-icrs` |
 
+## Work packages
+
+The Lean work for stage 1 is divided along the requirement domains. A package is a set of
+requirements and the Lean names that discharge them. A package depends on another when one of its
+requirements uses a term or a verb concept that the other defines; the table and the graph below
+were read from the requirement files, not assumed.
+
+The rotation domain is split in two, because the quaternion requirements use only its matrix half.
+
+```mermaid
+graph TD
+  A["A. Rotation matrices"]
+  B["B. Coordinate rotations and angles"]
+  C["C. Quaternions"]
+  D["D. Fixed offset frames"]
+  A --> B
+  A --> C
+  A --> D
+  B --> D
+  C --> D
+```
+
+An arrow points from a package to one that depends on it.
+
+| Package | Requirements | Takes from another package | Lean names |
+|---|---|---|---|
+| A. Rotation matrices | `rotation`: `rotation-matrix-is-orthogonal`, `rotation-matrix-has-determinant-one`, `rotation-matrix-is-right-handed`, `transpose-of-rotation-matrix`, `product-of-rotation-matrices`, `rotation-matrix-represents-a-rotation` | nothing | `RotationMatrix` |
+| B. Coordinate rotations and angles | `rotation`: `coordinate-rotation-has-one-axis`, `coordinate-rotation-has-one-angle`, `coordinate-rotation-is-not-vector-rotation`, `counterclockwise-is-positive`, `angle-in-radians`, `euler-angle-has-one-axis` | A: "rotation matrix", for the matrix of a coordinate rotation | `CoordinateAxis`, `PlaneAngle`, `CoordinateRotation`, `EulerAngles` |
+| C. Quaternions | `quaternion`: all 13 | A: "rotation matrix", "is the matrix product of" | `SpiceQuaternion`, `EngineeringQuaternion` |
+| D. Fixed offset frames | `frame`: all 16 | A: "rotation matrix". B: "Euler angle". C: "SPICE quaternion", "has unit length" | `AngleUnit`, `FixedOffsetSpec`, `FrameDefinition` |
+
+Proposed order:
+
+1. **A first.** It is small and everything else uses it. Its laws are algebraic and hold over any
+   commutative ring, so it needs no sine or cosine.
+2. **B and C next, independently of each other.** C needs only A: a quaternion maps to a rotation
+   matrix by a polynomial in its elements. B needs sine and cosine, so its exact laws are over the
+   reals and its computed ones need enclosures.
+3. **D last.** It joins the three forms of a frame definition, and it is where the existing frame
+   model (`Frame`, and the kernel of #138) is replaced.
+
+Two remarks on scope:
+
+- **`AngleUnit` is in D** because Frames Required Reading is the document that names the units,
+  for the Euler angles of a frame definition. Rotations Required Reading measures every angle in
+  radians. If angle units are wanted earlier, the entry moves to the rotation dictionary and
+  `AngleUnit` to B.
+- **A package is done** when each of its requirements is tagged on a Lean declaration that
+  specifies or proves it, with the role annotations of `Requirements/Attributes.lean`, and the
+  formulas quoted in its requirement file are Lean definitions citing the same passage.
+
 ## From terms to Lean names
 
 The dictionaries record NAIF's terms as NAIF writes them. The Lean types that will carry these
