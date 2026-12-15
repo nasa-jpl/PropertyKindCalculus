@@ -16,7 +16,7 @@ still be about the wrong thing, and a proof cannot show that.
 | Dictionary | Source documents | Entries | Entries with a quoted definition | Requirements |
 |---|---|---|---|---|
 | [`rotation`](domains/rotation/) | [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html), [CSPICE rotate_c: Generate a rotation matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/rotate_c.html), [CSPICE eul2m_c: Euler angles to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/eul2m_c.html), [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 33 | 2 | [14](domains/rotation/requirements.md) |
-| [`quaternion`](domains/quaternion/) | [CSPICE q2m_c: Quaternion to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/q2m_c.html), [CSPICE m2q_c: Matrix to quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/m2q_c.html), [CSPICE qxq_c: Quaternion times quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/qxq_c.html), [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html) | 12 | 1 | [18](domains/quaternion/requirements.md) |
+| [`quaternion`](domains/quaternion/) | [CSPICE q2m_c: Quaternion to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/q2m_c.html), [CSPICE m2q_c: Matrix to quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/m2q_c.html), [CSPICE qxq_c: Quaternion times quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/qxq_c.html), [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html) | 12 | 1 | [19](domains/quaternion/requirements.md) |
 | [`frame`](domains/frame/) | [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 18 | 3 | [15](domains/frame/requirements.md) |
 
 Each dictionary directory holds:
@@ -147,7 +147,7 @@ for those two products are left to Lean definitions that cite the same passage.
 | q2m_c, Particulars | `quaternion` | `unit-spice-quaternion-represents-one-matrix` |
 | m2q_c, Particulars, Relationship between SPICE and Engineering Quaternions | `quaternion` | `negative-represents-the-same-matrix`, `engineering-quaternion-has-one-equivalent`, `equivalent-quaternions-represent-the-same-matrix` |
 | qxq_c, Particulars | `quaternion` | `quaternion-product-represents-matrix-product` |
-| Rotations Required Reading, Definitions | `quaternion` | `quaternion-has-one-conjugate`, `quaternion-product-represents-composition` |
+| Rotations Required Reading, Definitions | `quaternion` | `quaternion-has-one-conjugate`, `unit-quaternion-represents-one-rotation`, `quaternion-product-represents-composition` |
 | Rotations Required Reading, q2m_c and m2q_c are approximate inverses of each other; Rotations Required Reading, Quaternions | `quaternion` | `rotation-has-two-quaternions` |
 | Rotations Required Reading, Quaternions | `quaternion` | `quaternion-of-rotation-has-unit-length` |
 | Rotations Required Reading, Formation of a rotation matrix from a quaternion | `quaternion` | `quaternion-of-rotation-represents-its-matrix` |
@@ -186,7 +186,7 @@ An arrow points from a package to one that depends on it.
 |---|---|---|---|
 | A. Rotation matrices | `rotation`: `rotation-matrix-is-orthogonal`, `rotation-matrix-has-determinant-one`, `rotation-matrix-is-right-handed`, `transpose-of-rotation-matrix`, `product-of-rotation-matrices`, `two-rotations-have-one-composition`, `rotation-matrix-represents-a-rotation` | nothing | `RotationMatrix` |
 | B. Coordinate rotations and angles | `rotation`: `coordinate-rotation-has-one-axis`, `coordinate-rotation-has-one-angle`, `coordinate-rotation-is-not-vector-rotation`, `counterclockwise-is-positive`, `angle-has-one-unit`, `coordinate-rotation-angle-in-radians`, `euler-angle-has-one-axis` | A: "rotation matrix", for the matrix of a coordinate rotation | `CoordinateAxis`, `AngleUnit`, `PlaneAngle`, `CoordinateRotation`, `EulerAngles` |
-| C. Quaternions | `quaternion`: all 18 | A: "rotation matrix", "is the matrix product of", "rotation", "is the composition of" | `SpiceQuaternion`, `EngineeringQuaternion` |
+| C. Quaternions | `quaternion`: all 19 | A: "rotation matrix", "is the matrix product of", "rotation", "is the composition of" | `SpiceQuaternion`, `EngineeringQuaternion` |
 | D. Fixed offset frames | `frame`: all 15 | A: "rotation matrix". B: "Euler angle", with its angle unit. C: "SPICE quaternion", "has unit length" | `FixedOffsetSpec`, `FrameDefinition` |
 
 Proposed order:

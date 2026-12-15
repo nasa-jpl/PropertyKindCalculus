@@ -105,7 +105,7 @@ vocabularies:
       # style, so the rules drawn from it are stated of SPICE quaternions.
       # "We define the ``conjugate'' of the quaternion q = s + v as q* = s - v."
       - id: quaternion-has-one-conjugate
-        text: it is necessary that each quaternion is the conjugate of exactly one quaternion
+        text: it is necessary that each quaternion1, exactly one quaternion is the conjugate of the quaternion1
         source: "Rotations Required Reading, Definitions"
       # "since there are two quaternions that represent each rotation" and "this association is not
       # unique: substituting (w + 2*pi) for w, we see that -Q is also a representation for R."
@@ -117,6 +117,11 @@ vocabularies:
       - id: quaternion-of-rotation-has-unit-length
         text: it is necessary that each SPICE quaternion, each rotation, if the SPICE quaternion represents the rotation, then the SPICE quaternion has unit length
         source: "Rotations Required Reading, Quaternions"
+      # "So the mapping from unit quaternions to rotations is a group homomorphism"; a mapping gives
+      # each unit quaternion one rotation
+      - id: unit-quaternion-represents-one-rotation
+        text: it is necessary that each SPICE quaternion, if the SPICE quaternion has unit length, then the SPICE quaternion represents exactly one rotation
+        source: "Rotations Required Reading, Definitions"
       # "let the quaternion q = c + s n ... represent a rotation R having unit axis vector n and
       # rotation angle theta. ... then the matrix M representing R is ...", which the section
       # reduces to the matrix of q that m2q_c prints
