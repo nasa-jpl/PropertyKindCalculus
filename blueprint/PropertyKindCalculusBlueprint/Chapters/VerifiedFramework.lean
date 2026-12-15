@@ -263,6 +263,9 @@ computes there. Constant leaves merged by compaction are covered, through the in
 The compaction's denotation theorem, `cseCompact_denotation_unconditional`, composed with the
 program's denotation theorem for table-free tapes; the program's existence supplies the
 compacted tape's evaluation.
+For tapes with table fetches, `pipeline_denotes_tables` gives the same conclusion under
+`SL.TablesAgree`. Each fetch reads the same operands and the same table after compaction.
+`lut_pipeline` applies this result to the recorded point-mode model at every input.
 :::
 
 :::theorem "vf_thm_shared_record" (parent := "verified_framework") (lean := "PropertyKindCalculus.Examples.TapeSharedCse.shares_record") (tags := "proved") (effort := "medium")
@@ -465,9 +468,6 @@ What the chain above does not yet cover, each one checked rather than recalled:
 - The homomorphism stops at `exp` and `sqrt`. The recorders and their forward-value lemmas cover
   `abs` and `log`, but neither the bundled homomorphism nor `tape_hom` has a case for them: on
   `x + log y` the tactic leaves `Evaluates (log y) (log vy)` open, where on `x + exp y` it closes.
-- The composed pipeline theorem is stated for tapes without table fetches. With them, the
-  recorded fixture is faithful for all inputs (`lut_kernel_faithful`) and the program denotes as
-  the table-extended interpreter, but no one theorem composes the two through compaction.
 - The compaction's denotation theorems and the composed pipeline theorem live in the `Examples`
   library, beside the fixtures that exercise them, so a consumer that imports
   `PropertyKindCalculus.Torch` alone does not receive them.

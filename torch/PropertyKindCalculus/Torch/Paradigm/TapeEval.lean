@@ -162,19 +162,22 @@ theorem stepVal_push_stable (env : String → Float) (acc : Array Float) (v : Fl
       exact congrArg Array.toList (Array.map_congr_left (fun p hp' => getD_push_lt acc v p (hp p hp')))
 
 /-- **The `foldlM` invariant, over a node sublist with an id offset `s`.** If the fold over `l` (the
-nodes at ids `s, s+1, …`) succeeds, then every processed id's value is exactly what `stepVal` computes
+nodes at ids `s, s+1, …`) succeeds, then every processed id's value is exactly what `step` computes
 there against the final array — the local recurrence strong induction consumes. Well-formedness (parents
-precede children) is what makes each slot's `stepVal` stable as later slots are appended. Proved by list
+precede children) is what makes each slot's `step` stable as later slots are appended. Proved by list
 induction because core has no `Array.foldlM_induction`. -/
-theorem foldlM_stepVal_spec (env : String → Float) (t : CpuTape Float) (hwf : WF t) :
+theorem foldlM_node_spec (step : Array Float → CpuNode Float → Except String Float)
+    (stable : ∀ (acc : Array Float) (v : Float) (nd : CpuNode Float),
+      (∀ p ∈ nd.parents, p < acc.size) → step (acc.push v) nd = step acc nd)
+    (t : CpuTape Float) (hwf : WF t) :
     ∀ (l : List (CpuNode Float)) (s : Nat) (acc out : Array Float),
       acc.size = s →
       (∀ i (hi : i < l.length), t.getNode? (s + i) = some l[i]) →
-      (∀ id, id < s → ∀ nd, t.getNode? id = some nd → stepVal env acc nd = .ok (acc.getD id 0.0)) →
-      List.foldlM (fun vals n => (stepVal env vals n).map (fun v => vals.push v)) acc l = .ok out →
+      (∀ id, id < s → ∀ nd, t.getNode? id = some nd → step acc nd = .ok (acc.getD id 0.0)) →
+      List.foldlM (fun vals n => (step vals n).map (fun v => vals.push v)) acc l = .ok out →
       out.size = s + l.length ∧
       (∀ id, id < s + l.length → ∀ nd, t.getNode? id = some nd →
-        stepVal env out nd = .ok (out.getD id 0.0)) := by
+        step out nd = .ok (out.getD id 0.0)) := by
   intro l
   induction l with
   | nil =>
@@ -188,7 +191,7 @@ theorem foldlM_stepVal_spec (env : String → Float) (t : CpuTape Float) (hwf : 
     rw [List.foldlM_cons] at hrun
     have hhd : t.getNode? s = some hd := by have := hget 0 (by simp); simpa using this
     have hhd_par : ∀ p ∈ hd.parents, p < s := hwf s hd hhd
-    cases hsv : stepVal env acc hd with
+    cases hsv : step acc hd with
     | error e =>
         rw [hsv] at hrun
         simp [Except.map, bind, Except.bind] at hrun
@@ -197,12 +200,12 @@ theorem foldlM_stepVal_spec (env : String → Float) (t : CpuTape Float) (hwf : 
         simp only [Except.map, bind, Except.bind] at hrun
         have hsz' : (acc.push v).size = s + 1 := by rw [Array.size_push, hsz]
         have hproc' : ∀ id, id < s + 1 → ∀ nd, t.getNode? id = some nd →
-            stepVal env (acc.push v) nd = .ok ((acc.push v).getD id 0.0) := by
+            step (acc.push v) nd = .ok ((acc.push v).getD id 0.0) := by
           intro id hid nd hnd
           rcases Nat.lt_succ_iff_lt_or_eq.mp hid with hlt | heq
           · have hnd_par : ∀ p ∈ nd.parents, p < acc.size := by
               intro p hp; have := hwf id nd hnd p hp; omega
-            rw [stepVal_push_stable env acc v nd hnd_par, hproc id hlt nd hnd,
+            rw [stable acc v nd hnd_par, hproc id hlt nd hnd,
               getD_push_lt acc v id (by rw [hsz]; exact hlt)]
           · subst heq
             have hnne : nd = hd := by
@@ -211,7 +214,7 @@ theorem foldlM_stepVal_spec (env : String → Float) (t : CpuTape Float) (hwf : 
             subst hnne
             have hnd_par : ∀ p ∈ nd.parents, p < acc.size := by
               intro p hp; rw [hsz]; exact hhd_par p hp
-            rw [stepVal_push_stable env acc v nd hnd_par, hsv, ← hsz, getD_push_size]
+            rw [stable acc v nd hnd_par, hsv, ← hsz, getD_push_size]
         have hget' : ∀ i (hi : i < tl.length), t.getNode? ((s + 1) + i) = some tl[i] := by
           intro i hi
           have hlt1 : i + 1 < (hd :: tl).length := by simp only [List.length_cons]; omega
@@ -226,14 +229,15 @@ theorem foldlM_stepVal_spec (env : String → Float) (t : CpuTape Float) (hwf : 
           simp only [List.length_cons] at hid
           exact ho2 id (by omega) nd hnd
 
-/-- **`evalTape` node-value characterisation.** A successful `evalTape` run assigns to slot `id` exactly
-the value `stepVal` computes for node `id` against the final array (specialisation of the invariant at
-offset `0`). -/
-theorem evalTape_node_value (env : String → Float) (t : CpuTape Float) (hwf : WF t)
-    (vals : Array Float) (hv : evalTape env t = .ok vals) :
+/-- A tape fold satisfies the recurrence at every node if later pushes preserve earlier reads. -/
+theorem foldlM_node_value (step : Array Float → CpuNode Float → Except String Float)
+    (stable : ∀ (acc : Array Float) (v : Float) (nd : CpuNode Float),
+      (∀ p ∈ nd.parents, p < acc.size) → step (acc.push v) nd = step acc nd)
+    (t : CpuTape Float) (hwf : WF t)
+    (vals : Array Float) (hv : t.nodes.foldlM (fun acc n => (step acc n).map (fun v => acc.push v)) #[] = .ok vals) :
     vals.size = t.size ∧
-    ∀ id nd, t.getNode? id = some nd → stepVal env vals nd = .ok (vals.getD id 0.0) := by
-  rw [evalTape_eq_foldlM, ← Array.foldlM_toList] at hv
+    ∀ id nd, t.getNode? id = some nd → step vals nd = .ok (vals.getD id 0.0) := by
+  rw [← Array.foldlM_toList] at hv
   have hget0 : ∀ i (hi : i < t.nodes.toList.length), t.getNode? (0 + i) = some t.nodes.toList[i] := by
     intro i hi
     rw [Nat.zero_add]
@@ -241,7 +245,7 @@ theorem evalTape_node_value (env : String → Float) (t : CpuTape Float) (hwf : 
     simp only [Tape.getNode?]
     rw [Array.getElem_toList hi']
     exact Array.getElem?_eq_getElem hi'
-  obtain ⟨hsz, hproc⟩ := foldlM_stepVal_spec env t hwf t.nodes.toList 0 #[] vals
+  obtain ⟨hsz, hproc⟩ := foldlM_node_spec step stable t hwf t.nodes.toList 0 #[] vals
     (by simp) hget0 (by intro id hid; exact absurd hid (Nat.not_lt_zero id)) hv
   rw [Nat.zero_add, Array.length_toList] at hsz hproc
   refine ⟨hsz, ?_⟩
@@ -252,6 +256,28 @@ theorem evalTape_node_value (env : String → Float) (t : CpuTape Float) (hwf : 
     obtain ⟨hlt, _⟩ := Array.getElem?_eq_some_iff.mp hnd'
     exact hlt
   exact hproc id hid nd hnd
+
+/-- The fold invariant for the arithmetic interpreter. -/
+theorem foldlM_stepVal_spec (env : String → Float) (t : CpuTape Float) (hwf : WF t) :
+    ∀ (l : List (CpuNode Float)) (s : Nat) (acc out : Array Float),
+      acc.size = s →
+      (∀ i (hi : i < l.length), t.getNode? (s + i) = some l[i]) →
+      (∀ id, id < s → ∀ nd, t.getNode? id = some nd → stepVal env acc nd = .ok (acc.getD id 0.0)) →
+      List.foldlM (fun vals n => (stepVal env vals n).map (fun v => vals.push v)) acc l = .ok out →
+      out.size = s + l.length ∧
+      (∀ id, id < s + l.length → ∀ nd, t.getNode? id = some nd →
+        stepVal env out nd = .ok (out.getD id 0.0)) :=
+  foldlM_node_spec (stepVal env) (stepVal_push_stable env) t hwf
+
+/-- **`evalTape` node-value characterisation.** A successful `evalTape` run assigns to slot `id` exactly
+the value `stepVal` computes for node `id` against the final array (specialisation of the invariant at
+offset `0`). -/
+theorem evalTape_node_value (env : String → Float) (t : CpuTape Float) (hwf : WF t)
+    (vals : Array Float) (hv : evalTape env t = .ok vals) :
+    vals.size = t.size ∧
+    ∀ id nd, t.getNode? id = some nd → stepVal env vals nd = .ok (vals.getD id 0.0) := by
+  rw [evalTape_eq_foldlM] at hv
+  exact foldlM_node_value (stepVal env) (stepVal_push_stable env) t hwf vals hv
 
 /-! ### The computational tape graph of a tape -/
 
