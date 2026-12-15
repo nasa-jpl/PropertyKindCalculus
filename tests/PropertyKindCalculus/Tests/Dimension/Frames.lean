@@ -129,6 +129,15 @@ theorem r20_component_moves : vRot.components 0 ≠ vLab.components 0 := by
   simp [vLab, InFrame.components]
   norm_num
 
+/-- The first rotated coordinate needs the second laboratory coordinate. -/
+example (keep : Finset (Fin 2)) (h : 1 ∉ keep) :
+    ¬ ∃ read : (↥keep → ℝ) → ℝ, ∀ v : Fin 2 → ℝ,
+      read (fun i => v i.val) = (kernel.change lab rot).mulVec v 0 := by
+  intro recover
+  have zero := (FrameLaws.component_recovery_iff _ _ _).mp recover 1 h
+  rw [change_eq_turn] at zero
+  norm_num [turn] at zero
+
 /-! ## R20 — the frame index does its job
 
 Two readings of one quantity in two frames have different types, so their sum is not a wrong
@@ -189,6 +198,9 @@ reveals it. -/
 
 /-- info: 'PropertyKindCalculus.pooled_recovery_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms pooled_recovery_iff
+
+/-- info: 'PropertyKindCalculus.FrameLaws.component_recovery_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms FrameLaws.component_recovery_iff
 
 /-- info: 'PropertyKindCalculus.toFrameVector_comp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms toFrameVector_comp

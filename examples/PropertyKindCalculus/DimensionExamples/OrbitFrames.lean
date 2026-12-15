@@ -35,7 +35,8 @@ Each answer is a checked fact, and the limits are stated beside them.
      component moves** (`height_moves`): on a polar orbit the body a quarter turn past
      periapsis has no third component in the orbit plane's frame and a third component of
      `1` in the reference frame. A component is therefore a `coordinate`, not a `scalar`,
-     and is not carried to another frame as the squared radius is.
+     and is not carried to another frame as the squared radius is. Keeping just that
+     coordinate loses the reference height (`no_height_recovery`).
   5. **Sharding is licensed for a linear reduction, in one frame**: the resultant of a list
      of velocity increments, cut anywhere, reduced per shard and then changed of frame, is
      the resultant of the increments changed of frame one by one
@@ -338,22 +339,22 @@ noncomputable def inOrbitPlane (e : Elements) (x y : ℝ) :
     InFrame (perifocal e) .vector position (Fin 3 → ℝ) :=
   ⟨⟨![x, y, 0]⟩⟩
 
+/-- On the polar orbit the second perifocal coordinate gives the reference height. -/
+theorem polar_height (y : ℝ) :
+    (InFrame.toFrameVector (reference polar) (inOrbitPlane polar 0 y)).components 2 = y := by
+  rw [InFrame.toFrameVector_components]
+  change (toReference polar).mulVec _ 2 = y
+  rw [toReference_eq, mulVec_eq_sum]
+  simp [FrameChange.thirdFirstThird, polar, FrameChange.aboutThird, FrameChange.aboutFirst,
+    quarter, none, inOrbitPlane, FrameChange.comp, Fin.sum_univ_succ, InFrame.components]
+
 /-- **A component moves.** On the polar orbit, the body a quarter turn past periapsis has
 third component `0` in the perifocal frame and `1` in the reference frame. One position,
 two frames. -/
 theorem height_moves :
     (InFrame.toFrameVector (reference polar) (inOrbitPlane polar 0 1)).components 2
       ≠ (inOrbitPlane polar 0 1).components 2 := by
-  have hl : (InFrame.toFrameVector (reference polar) (inOrbitPlane polar 0 1)).components 2
-      = (1 : ℝ) := by
-    rw [InFrame.toFrameVector_components]
-    change (toReference polar).mulVec _ 2 = 1
-    rw [toReference_eq, mulVec_eq_sum]
-    simp [FrameChange.thirdFirstThird, polar,
-      FrameChange.aboutThird, FrameChange.aboutFirst,
-      quarter, none, inOrbitPlane, FrameChange.comp, Fin.sum_univ_succ,
-      InFrame.components]
-  rw [hl]
+  rw [polar_height]
   simp [inOrbitPlane, InFrame.components]
 
 /-! ### A coordinate does not travel as a scalar
@@ -563,6 +564,34 @@ theorem configurations_differ : polarConfiguration ≠ polarAtQuarterConfigurati
 theorem read_own (c : Configuration) {f : (kernelOf c).Frame} (t : Trajectory f) :
     FrameRecord.read kernelOf c f .vector position (exportRows c t) = some t :=
   FrameRecord.read_write kernelOf c t
+
+/-- Write just the third perifocal coordinate, in its own frame. -/
+noncomputable def heightRecord (y : ℝ) : FrameRecord Configuration OrbitFrame ℝ :=
+  let c := polarConfiguration
+  let x := inOrbitPlane c.elements 0 y
+  FrameRecord.write kernelOf c (f := ⟨.perifocal⟩) [x.component 2]
+
+/-- The reader uses the writer's kernel and accepts every such record. -/
+theorem read_heightRecord (y : ℝ) :
+    (FrameRecord.read kernelOf polarConfiguration ⟨.perifocal⟩ .coordinate position
+      (heightRecord y)).isSome :=
+  (FrameRecord.read_isSome_iff _ _ _ _ _ _).2 ⟨rfl, rfl, rfl, rfl⟩
+
+/-- **One coordinate record, opposite reference heights.** The record retains the third
+perifocal coordinate, always zero, and discards the second, which determines the height.
+For arbitrary vectors the criterion is `FrameLaws.component_recovery_iff`. -/
+theorem no_height_recovery :
+    ¬ ∃ recover : FrameRecord Configuration OrbitFrame ℝ → ℝ, ∀ y : ℝ,
+      recover (heightRecord y) =
+        (InFrame.toFrameVector (reference polar) (inOrbitPlane polar 0 y)).components 2 := by
+  rintro ⟨recover, h⟩
+  simp only [polar_height] at h
+  have same : heightRecord 1 = heightRecord (-1) := by
+    simp only [heightRecord, FrameRecord.write]
+    rfl
+  have bad := congrArg recover same
+  rw [h, h] at bad
+  norm_num at bad
 
 /-- **The second worker cannot read the first worker's record as its own perifocal
 readings**: the record states another configuration, though both call the frame perifocal. -/

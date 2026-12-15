@@ -128,6 +128,8 @@ attribute [requirement "R20" proves "the kernel's change along a definition is t
   change_fixedOffset
 attribute [requirement "R20" proves "readings changed by two matrices can be pooled before the change exactly when the matrices are equal"]
   pooled_recovery_iff
+attribute [requirement "R20" proves "a target component is recoverable exactly when its row vanishes outside the retained coordinates"]
+  FrameLaws.component_recovery_iff
 attribute [requirement "R20" proves "readings written outside the type checker and read back under the same kernel configuration, frame, variance and kind return unchanged"]
   FrameRecord.read_write
 attribute [requirement "R20" proves "a record of readings written under another kernel configuration is refused"]

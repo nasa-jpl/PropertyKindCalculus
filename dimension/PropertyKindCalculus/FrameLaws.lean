@@ -219,6 +219,34 @@ theorem mulVec_zero (c : FrameChange n R f g) : c.mulVec 0 = 0 := by
   funext i
   simp [mulVec_eq_sum]
 
+/-- Which coordinates must survive a projection? A reader of the retained coordinates
+can recover component `j` of the changed vector for every input exactly when row `j`
+vanishes outside them. A missing entry is detected by the corresponding basis vector. -/
+theorem component_recovery_iff (c : FrameChange n R f g) (j : Fin n) (keep : Finset (Fin n)) :
+    (∃ read : (↥keep → R) → R, ∀ v : Fin n → R,
+      read (fun i => v i.val) = c.mulVec v j) ↔
+    ∀ i ∉ keep, c.entry j i = 0 := by
+  constructor
+  · rintro ⟨read, h⟩ i hi
+    have same : (fun k : ↥keep => (Pi.single i 1 : Fin n → R) k.val) =
+        (fun _ : ↥keep => (0 : R)) := by
+      funext k
+      have hki : k.val ≠ i := fun e => hi (e ▸ k.property)
+      simp [hki]
+    have eq := h (Pi.single i 1)
+    rw [same] at eq
+    have zero := h 0
+    rw [mulVec_zero] at zero
+    simpa [mulVec_eq_sum, Pi.single_apply] using eq.symm.trans zero
+  · intro h
+    refine ⟨fun x => c.mulVec (fun i => if hi : i ∈ keep then x ⟨i, hi⟩ else 0) j, ?_⟩
+    intro v
+    simp only [mulVec_eq_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    by_cases hi : i ∈ keep
+    · simp [hi]
+    · simp [h i hi]
+
 /-- **Two matrices that act alike are one matrix.** -/
 theorem eq_of_mulVec_eq {A B : FrameChange n R f g}
     (h : ∀ v : Fin n → R, A.mulVec v = B.mulVec v) : A = B := by
