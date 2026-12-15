@@ -150,6 +150,40 @@ for those two products are left to Lean definitions that cite the same passage.
 | Frames Required Reading, Defining a TK Frame Using a SPICE-style Quaternion | `frame` | `stated-quaternion-has-unit-length` |
 | Frames Required Reading, ICRF vs J2000 | `frame` | `icrf-realizes-icrs` |
 
+## From terms to Lean names
+
+The dictionaries record NAIF's terms as NAIF writes them. The Lean types that will carry these
+concepts need names too, and the names below are proposed for them. None of these types exists on
+`main` yet, so this table is guidance for the pull requests that add them and can still change.
+
+The policy for a Lean name: it is not a proper prefix or a proper suffix of another name. A bare
+`Rotation` would become a suffix of `VectorRotation` the day that type is added, and a reader or a
+search for one would then find the other. NAIF's own terms do not follow this policy ("rotation"
+and "rotation matrix", "angle" and "rotation angle" are all entries), so a Lean name is the
+qualified form of the term where the term alone would break it.
+
+| Dictionary term | Proposed Lean name | Not chosen, and why |
+|---|---|---|
+| coordinate axis | `CoordinateAxis` | `Axis`: a suffix of a later `RotationAxis`, which is another entry |
+| angle unit | `AngleUnit` | |
+| angle, with its angle unit | `PlaneAngle` | `Angle`: a suffix of `PlaneAngle` and a prefix of `AngleUnit` |
+| coordinate system rotation | `CoordinateRotation` | `FrameRotation`: see the rotation matrix row |
+| vector rotation | `VectorRotation`, not in stage 1 | |
+| Euler angle, three in order | `EulerAngles` | |
+| rotation matrix | `RotationMatrix` | `Rotation`: a suffix of `VectorRotation` and `CoordinateRotation`. `MatrixRotation`: not a NAIF term, and it reads as the rotation of a matrix, which NAIF also has ("Rotating a matrix about a coordinate axis"). `FrameRotation`: reads as the rotation of a frame, which is what `CoordinateRotation` means |
+| SPICE quaternion | `SpiceQuaternion` | `Quaternion`: Mathlib has it, and the bare name hides the style |
+| engineering quaternion | `EngineeringQuaternion` | |
+| frame definition | `FrameDefinition` | |
+| the form a frame definition states: matrix, Euler angles or SPICE quaternion | `FixedOffsetSpec` | NAIF's keyword is `TKFRAME_<frame>_SPEC`; no dictionary entry yet |
+
+Two further conventions for these types:
+
+- **Named fields for a quaternion**: `scalar`, `vector1`, `vector2`, `vector3`. The order of the
+  elements is the first of the three differences NAIF names between the styles. With named fields
+  the order exists only where a quaternion is read from or written to a list.
+- **A convention is in a type, never in a comment.** The two quaternion styles are two types, and
+  the sense of a rotation is in `CoordinateRotation` against `VectorRotation`.
+
 ## What these requirements do not yet state
 
 - **Formulas.** The entries of `[w]_i`, the matrix of a quaternion, the quaternion product and the
