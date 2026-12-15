@@ -11,6 +11,10 @@ A requirement here is a sentence a reviewer can check against a passage of a NAI
 reading a proof. That is its purpose: a formalization can be consistent and pass every check and
 still be about the wrong thing, and a proof cannot show that.
 
+For review by NAIF's experts, [REVIEW.md](REVIEW.md) lists every term, relation and requirement of
+this directory in one document, with the questions asked of the reviewer. It needs no knowledge of
+Lean, of SBVR or of this repository.
+
 ## What is here
 
 | Dictionary | Source documents | Entries | Entries with a quoted definition | Requirements |
