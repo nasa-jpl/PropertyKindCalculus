@@ -117,18 +117,20 @@ Not a property of the kind and not a property of the carrier: two quantities of 
 cannot differ here, but a mass and a position have the same carrier `Fin 3 → R` under
 different laws, and this is the only place the difference can be written.
 
-**`scalar` means "no basis index", not "does not depend on the basis".** The distinction
-matters and is the one readers get wrong. A mass carries no index and is genuinely the same
-number in every frame. A *coefficient* of a vector quantity also carries no index once it has
-been extracted — there is nothing left for a matrix to act on — and it is emphatically not
-frame-independent, because it was defined as the coefficient along a basis vector the change
-of frame replaced. `InFrame.component` therefore lands at `scalar` variance with **no**
-invariance theorem attached, and `FrameReal.component_not_invariant` exhibits the witness. -/
+**"No basis index" is two variances, not one.** A mass carries no index and is the same
+number in every frame: a `scalar`. A *coefficient* of a vector quantity also carries no index
+once it has been extracted, and it is not frame-independent, because it was defined as the
+coefficient along a basis vector the change of frame replaced: a `coordinate`. Both are one
+number, and only the first may be carried to another frame unchanged, so
+`InFrame.toFrameScalar` takes a `scalar` and `InFrame.component` gives a `coordinate`.
+`FrameReal.component_not_invariant` exhibits the witness. -/
 inductive Variance
-  /-- No basis index: nothing for the transition matrix to act on. A mass or an energy is
-  frame-independent for this reason; an extracted coefficient is *not*, and shares this tag
-  only because it too has no index left. -/
+  /-- No basis index, and the same number in every frame (a mass, an energy, a scalar
+  product). -/
   | scalar
+  /-- One coefficient of a vector along a basis vector of its frame. No basis index is left,
+  yet the number belongs to that frame: no change of frame is defined on it alone. -/
+  | coordinate
   /-- One basis index, transforming once: `v ↦ C v` (position, velocity, force). -/
   | vector
   /-- Two basis indices, transforming once each: `M ↦ C M Cᵀ` (an inertia tensor, a stiffness
@@ -481,13 +483,12 @@ kind (§18: the unit belongs to the whole vector), and it is **frame-relative** 
 difference between this and `Quantity.get!`, whose result carries no frame because a table's
 rows are not a basis.
 
-The variance drops to `scalar` because there is no basis index left for the transition matrix
-to act on. That is *not* the same as being frame-independent: `x.component i` is the
-projection of `x` onto the `i`-th basis vector of `f`, so a change of frame changes it by
-definition. The frame index `f` is retained for exactly this reason, and no invariance theorem
-is attached — `FrameReal.component_not_invariant` supplies the witness that none could be. -/
+The variance is `coordinate`, not `scalar`: no basis index is left for the transition matrix
+to act on, but `x.component i` is the projection of `x` onto the `i`-th basis vector of `f`,
+so a change of frame changes it by definition. `toFrameScalar` therefore does not apply to
+it, and `FrameReal.component_not_invariant` supplies the witness that it could not. -/
 def component [Zero R] (x : InFrame f .vector k (Fin n → R)) (i : Fin n) :
-    InFrame f .scalar k R :=
+    InFrame f .coordinate k R :=
   ⟨⟨x.components i⟩⟩
 
 @[simp] theorem component_components [Zero R] (x : InFrame f .vector k (Fin n → R))

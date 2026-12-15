@@ -110,7 +110,7 @@ need ring reasoning and so live over `ℝ` (`FrameReal`) — the same core/`Quan
 
 attribute [requirement "R20" specifies "a coordinate frame: the choice components are read relative to"]
   Frame
-attribute [requirement "R20" specifies "the transformation law a quantity's components obey (scalar / vector / rank-2)"]
+attribute [requirement "R20" specifies "the transformation law a quantity's components obey (scalar / coordinate / vector / rank-2)"]
   Variance
 attribute [requirement "R20" specifies "components read in a named frame at a stated variance"]
   InFrame

@@ -34,7 +34,8 @@ Each answer is a checked fact, and the limits are stated beside them.
      the same number in both frames (`radiusSq_invariant`, `speedSq_invariant`). **A
      component moves** (`height_moves`): on a polar orbit the body a quarter turn past
      periapsis has no third component in the orbit plane's frame and a third component of
-     `1` in the reference frame.
+     `1` in the reference frame. A component is therefore a `coordinate`, not a `scalar`,
+     and is not carried to another frame as the squared radius is.
   5. **Sharding is licensed for a linear reduction, in one frame**: the resultant of a list
      of velocity increments, cut anywhere, reduced per shard and then changed of frame, is
      the resultant of the increments changed of frame one by one
@@ -354,6 +355,22 @@ theorem height_moves :
       InFrame.components]
   rw [hl]
   simp [inOrbitPlane, InFrame.components]
+
+/-! ### A coordinate does not travel as a scalar
+
+A component of a position is one number, like the squared radius, but it is a coordinate of
+its frame. The squared radius is carried to the reference frame unchanged; the perifocal
+height is refused, where it used to be accepted and arrive as a reference-frame scalar with
+no matrix applied. Heath Sanchez found that chain in review (pull request #142). -/
+
+noncomputable example : InFrame (reference polar) .scalar area ℝ :=
+  InFrame.toFrameScalar (InFrame.normSq hRadiusSq (inOrbitPlane polar 0 1))
+
+noncomputable example : InFrame (perifocal polar) .coordinate position ℝ :=
+  (inOrbitPlane polar 0 1).component 2
+
+#check_failure
+  (InFrame.toFrameScalar (g := reference polar) ((inOrbitPlane polar 0 1).component 2))
 
 /-! ## (1) The frame is in the type — a subset cannot change it -/
 

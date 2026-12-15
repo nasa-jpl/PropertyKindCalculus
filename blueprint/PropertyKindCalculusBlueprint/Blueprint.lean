@@ -1039,7 +1039,7 @@ behaves when the choice changes — so `Quantity k (Fin n → R)` does not recor
 choice was made at all.
 
 `InFrame f var k R` adds the two indices that do: the `Frame` the components were
-read in, and the `Variance` (scalar, vector, rank-2) whose transformation law they
+read in, and the `Variance` (scalar, coordinate, vector, rank-2) whose transformation law they
 obey. Three points make this an axis of its own rather than a second kind of unit:
 
   * *A frame change is dimension-blind.* A *unit* change acts through the
@@ -1068,7 +1068,9 @@ obey. Three points make this an axis of its own rather than a second kind of uni
   * *What survives is a theorem.* `dot_toFrameVector` proves the scalar product the
     same in every frame of an orthonormal kernel, and `component_not_invariant`
     exhibits a component that differs — stated with a witness so the first result
-    cannot be over-read. Together with the functoriality of the action
+    cannot be over-read. A component is one number and is not a scalar: its variance
+    is `coordinate`, and `toFrameScalar`, which carries a scalar to another frame
+    unchanged, does not accept it. Together with the functoriality of the action
     (`toFrameVector_self`, `toFrameVector_comp`) these are the frame twin of R17's
     unit round-trip.
 
@@ -1118,7 +1120,8 @@ Each answer is a checked fact of that module:
     the same number in both frames (`radiusSq_invariant`, `speedSq_invariant`). A
     component is not (`height_moves`): on a polar orbit, the body a quarter turn past
     periapsis has third component 0 in the orbit plane's frame and 1 in the reference
-    frame.
+    frame. The squared radius is carried to the reference frame as a scalar; the
+    perifocal height, a coordinate, is refused.
   * *Sharding is licensed for a linear reduction, in one frame.* A sum of velocity
     increments cut anywhere, reduced per shard and then changed of frame, is the sum of
     the increments changed of frame one by one (`resultant_append`,

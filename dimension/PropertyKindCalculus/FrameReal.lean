@@ -254,7 +254,7 @@ theorem quarterTurn_isOrthonormal (f g : φ) : (quarterTurn f g).IsOrthonormal :
 the base frame of the quarter-turn kernel has first component `1`; the *same quantity* read in
 its turned frame has first component `0`. This is not two vectors — it is one vector and two
 frames — which is exactly why a per-component discipline cannot be a metrological guarantee,
-and why `InFrame.component` lands at `scalar` variance with no invariance theorem attached. -/
+and why `InFrame.component` gives a `coordinate`, which `toFrameScalar` does not accept. -/
 theorem component_not_invariant (k : KindOfProperty) :
     ∃ x : InFrame (FrameLaws.quarterTurnBase ℝ) .vector k (Fin 2 → ℝ),
       (InFrame.toFrameVector (FrameLaws.quarterTurned ℝ) x).components 0 ≠ x.components 0 :=
