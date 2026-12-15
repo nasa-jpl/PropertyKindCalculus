@@ -1,4 +1,4 @@
-# Peer review
+| The `Review` library here (`review/`, a Lake package of its own) |# Peer review
 
 Everything a model states about its measurements is reviewed by a person, one item at a time, and
 this repository tracks which items have been read and whether they have changed since. The
@@ -65,9 +65,11 @@ an empty ledger every item is never reviewed.
 For this repository:
 
 ```sh
-lake build Review Dimension Iso80000
-lake env lean scripts/review-status.lean                       # the counts per category
-REVIEW_TABLE=pending lake env lean scripts/review-status.lean  # the table of what is left to review
+lake build Dimension Iso80000
+scripts/gen-package-overrides.sh --target review --exclude PropertyKindCalculus  # reuse the root's dependencies
+lake -d review build
+lake -d review env lean scripts/review-status.lean                       # the counts per category
+REVIEW_TABLE=pending lake -d review env lean scripts/review-status.lean  # the table of what is left to review
 ```
 
 The scope is every declaration under `PropertyKindCalculus` of the core library, the dimension
@@ -76,11 +78,18 @@ the kind it cites are two items: each is read from its own declaration. Nothing 
 
 ## In a client package
 
-A client requires this package, lists its items, and keeps its own ledger under its own
-`reviews/`. Either it names its items:
+The `Review` library is in `review/`, a Lake package of its own: it requires prov.lean, which is
+not publicly available yet, and the root package does not. A client requires both packages,
 
 ```lean
-import PropertyKindCalculus.Review
+require PropertyKindCalculusReview from git
+  "https://github.com/nasa-jpl/PropertyKindCalculus" @ "<rev>" / "review"
+```
+
+lists its items, and keeps its own ledger under its own `reviews/`. Either it names its items:
+
+```lean
+import PropertyKindCalculusReview
 open PropertyKindCalculus.Review
 
 def origin : Origin :=
@@ -95,8 +104,8 @@ or it reads them from the environment, as `scripts/review-status.lean` does, wit
 algebra edge declared under the namespace, located in the source directories the configuration
 names. A declaration that cannot be read as an item is returned as a warning.
 
-`tests/PropertyKindCalculus/Tests/Review.lean` is a complete small example: a two-slot contract
-through the three statuses, and the ledger file `tests/fixtures/review/sample.provn`.
+`review/tests/PropertyKindCalculusReviewTests.lean` is a complete small example: a two-slot
+contract through the three statuses, and the ledger file `review/tests/fixtures/review/sample.provn`.
 
 ## Recording a review
 

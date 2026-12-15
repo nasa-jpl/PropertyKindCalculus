@@ -16,7 +16,8 @@ sentence still compiles.
 Eight checks, each a predicate over a `Snapshot` of what was read, decided in `failures`:
 
 1. **Machine pins.** `blueprint/lean-toolchain` equals `lean-toolchain`, and every `inputRev` in
-   either `lake-manifest.json` shaped like a release tag (`vX.Y.Z`) names the pinned version,
+   the root, blueprint or review `lake-manifest.json` shaped like a release tag (`vX.Y.Z`) names the
+   pinned version,
    except for a package versioned on its own line (`ownVersionLine`: `prov`).
    The standalone linked-equations toolchain, Verso pins and lock revisions match the blueprint.
 2. **Curated prose sites.** Each `site` is a file, a sentence with `{VER}` for the pinned version,
@@ -1154,7 +1155,7 @@ def Snapshot.read (root : System.FilePath) : IO Snapshot := do
   let linkedToolchain := trim (← readReq root "linked-equations/lean-toolchain")
   let blueprintRequires := requireRevs (← readReq root "blueprint/lakefile.toml")
   let linkedRequires := requireRevs (← readReq root "linked-equations/lakefile.toml")
-  let manifests ← ["lake-manifest.json", "blueprint/lake-manifest.json"].mapM fun m => do
+  let manifests ← ["lake-manifest.json", "blueprint/lake-manifest.json", "review/lake-manifest.json"].mapM fun m => do
     match manifestRevs (← readReq root m) with
     | .ok revs => pure (m, revs)
     | .error e => throw <| IO.userError s!"{m}: {e}"

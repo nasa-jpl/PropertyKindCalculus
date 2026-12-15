@@ -7,7 +7,7 @@ direct specializations and algebra edges. What cannot be read is reported, not d
 
 module
 
-public import PropertyKindCalculus.Review.Item
+public import PropertyKindCalculusReview.Item
 public import PropertyKindCalculus.Interchange.Harvest
 
 set_option compiler.relaxedMetaCheck true

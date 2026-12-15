@@ -7,7 +7,7 @@ and `record` adds a review to one, so a reviewer writes a record in Lean and nev
 
 module
 
-public import PropertyKindCalculus.Review.Item
+public import PropertyKindCalculusReview.Item
 public import Prov.Review.Ledger
 public import Prov.N.Parse
 public import Prov.N.Print

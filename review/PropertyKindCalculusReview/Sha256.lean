@@ -3,7 +3,7 @@
 
 The digest of a review fingerprint (`Review.Item`): SHA-256 (FIPS 180-4) of a byte string, in
 lowercase hexadecimal. Plain Lean over `UInt32`, so a client computes a fingerprint with nothing
-but this library; the test vectors are in `Tests.Review`.
+but this library; the test vectors are in `PropertyKindCalculusReviewTests`.
 -/
 
 module

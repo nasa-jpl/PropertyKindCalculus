@@ -7,7 +7,7 @@ Reviewable items and their fingerprints (`Item`), the ledger files they are reco
 
 module
 
-public import PropertyKindCalculus.Review.Sha256
-public import PropertyKindCalculus.Review.Item
-public import PropertyKindCalculus.Review.Ledger
-public import PropertyKindCalculus.Review.Harvest
+public import PropertyKindCalculusReview.Sha256
+public import PropertyKindCalculusReview.Item
+public import PropertyKindCalculusReview.Ledger
+public import PropertyKindCalculusReview.Harvest

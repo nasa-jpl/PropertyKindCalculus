@@ -20,4 +20,5 @@
 /tools/sbvr/.lake
 # The review tools: a Lake package of its own (scripts/review.sh), and the checkout CI verifies.
 /tools/review/.lake
+/review/.lake
 /.review-head

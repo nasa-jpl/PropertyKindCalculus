@@ -8,7 +8,7 @@ and the fields of its definition, whose SHA-256 is its fingerprint (`REVIEW.md`)
 module
 
 public import PropertyKindCalculus.CertifiedIngest
-public import PropertyKindCalculus.Review.Sha256
+public import PropertyKindCalculusReview.Sha256
 public import Prov.Review.Record
 
 @[expose] public section Blanket
