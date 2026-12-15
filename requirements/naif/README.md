@@ -38,9 +38,32 @@ rotation dictionary, and the quaternion requirements use that entry.
 
 ## The tools
 
-The dictionaries were built with `terminology.lean` and the requirements were checked with
-`SBVR.lean`. Neither tool is public yet, so this directory holds the results of applying them and
-the repository's CI does not run them.
+Two tools were applied, both written in Lean 4 (toolchain `leanprover/lean4:v4.36.0`) and both in
+repositories of the Open-MBEE organization on GitHub that are not public yet. So this directory
+holds the results of applying them, and the repository's CI does not run them.
+
+| Tool | Repository and version | What it is |
+|---|---|---|
+| `dictionary` | `Open-MBEE/terminology.lean`, version 0.9.0, commit `e7a8bb2` | A command-line program that keeps a terminology dictionary in a directory: the documents, the proposed terms with their quotations, the decisions on them, and the vocabulary generated from the decisions |
+| `terminology-mcp` | the same | A server through which an AI assistant reads the documents of a dictionary and proposes terms. It writes `candidates.json` and never a decision |
+| `sbvr-check` | `Open-MBEE/SBVR.lean`, commit `3f73f5e` | A command-line program that checks vocabularies and rules written after the OMG standard Semantics of Business Vocabulary and Business Rules (SBVR), and reads sentences of SBVR Structured English against a vocabulary |
+
+The commands applied, in order:
+
+| Command | What it does | Reads | Writes |
+|---|---|---|---|
+| `dictionary init DIR FILE...` | Starts a dictionary | The document files | `source/`, and empty `corpus.json`, `dictionary.json`, `candidates.json`, `decisions.json` |
+| `dictionary extract DIR` | Reads the text of each document and records its SHA-256 | `source/` | `text/`, `corpus.json` |
+| `terminology-mcp`, tools `passage` and `find` | Give the assistant the text of a document, and the places where a phrase occurs | `text/` | nothing |
+| `terminology-mcp`, tool `propose` | Records a proposed term (a candidate). Refuses it unless each quotation occurs in the document it names | `text/` | `candidates.json` |
+| `dictionary check DIR` | Reports what the dictionary lacks: a quotation that is not in its document, two preferred terms for one concept, an entry with no definition that is not marked as undefined, and others. Exit status 1 when it reports anything | all files of `DIR` | nothing |
+| `dictionary emit DIR` | Writes the decided entries as an SBVR vocabulary | `decisions.json` | `vocabulary.yaml` |
+| `sbvr-check FILE.yaml` | Checks a requirement file: that every concept it uses is defined once, that every rule reads against the vocabulary, and that each vocabulary keeps the meaning of the ones it imports | `requirements.yaml`, the imported `vocabulary.yaml` | nothing |
+| `sbvr-check propose FILE.yaml VOCABULARY SENTENCE` | Reads one sentence of Structured English against a vocabulary. Accepts it and prints it back in normal form, or says which word has no term | the same | nothing |
+| `sbvr-check render FILE.yaml VOCABULARY` | Writes the vocabulary and its rules as Markdown | the same | `requirements.md` |
+
+One step used neither tool: each NAIF page was converted from HTML to plain text by removing the
+markup, with a short Python script that is not part of this repository.
 
 ## Sources
 
