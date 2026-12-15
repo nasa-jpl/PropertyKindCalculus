@@ -1,0 +1,5 @@
+{ "iri": "https://naif.jpl.nasa.gov/terminology/frame/",
+  "prefix": "frame",
+  "title": "NAIF reference frame terminology",
+  "version": "0.1.0",
+  "subjectField": "reference frame" }

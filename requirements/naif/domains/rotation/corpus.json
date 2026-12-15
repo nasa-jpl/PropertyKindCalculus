@@ -1,0 +1,37 @@
+{"documents":
+ [{"url": "https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html",
+   "title": "Rotations Required Reading",
+   "textSha256":
+   "008053ce37deae5d287057bd19b35874a228e0433ddc50a93603abcc22eb26da",
+   "text": "text/rotation.txt",
+   "sha256": "008053ce37deae5d287057bd19b35874a228e0433ddc50a93603abcc22eb26da",
+   "issuer":
+   "Navigation and Ancillary Information Facility (NAIF), Jet Propulsion Laboratory",
+   "id": "rotation",
+   "file": "source/rotation.txt",
+   "extractor": "none",
+   "date": "2017-03-09"},
+  {"url":
+   "https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/rotate_c.html",
+   "title": "CSPICE rotate_c: Generate a rotation matrix",
+   "textSha256":
+   "c5693156bc97a213b49bda18250b71afed73cea41ee175952de9b5fb51efc1d3",
+   "text": "text/rotate-c.txt",
+   "sha256": "c5693156bc97a213b49bda18250b71afed73cea41ee175952de9b5fb51efc1d3",
+   "issuer":
+   "Navigation and Ancillary Information Facility (NAIF), Jet Propulsion Laboratory",
+   "id": "rotate-c",
+   "file": "source/rotate_c.txt",
+   "extractor": "none"},
+  {"url":
+   "https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/eul2m_c.html",
+   "title": "CSPICE eul2m_c: Euler angles to matrix",
+   "textSha256":
+   "4d98e3908fcaa34d35e6d6551495d3c1db6997539aaef4412bb3044be619e374",
+   "text": "text/eul2m-c.txt",
+   "sha256": "4d98e3908fcaa34d35e6d6551495d3c1db6997539aaef4412bb3044be619e374",
+   "issuer":
+   "Navigation and Ancillary Information Facility (NAIF), Jet Propulsion Laboratory",
+   "id": "eul2m-c",
+   "file": "source/eul2m_c.txt",
+   "extractor": "none"}]}

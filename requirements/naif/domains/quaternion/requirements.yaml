@@ -1,0 +1,98 @@
+# The requirements on quaternions, a chain file of SBVR.lean written by hand beside the vocabulary
+# that `dictionary emit` wrote. It holds what the quaternion dictionary cannot hold: the verb
+# concepts that relate a quaternion to a rotation matrix, which is an entry of the rotation
+# dictionary, and the rules. Each rule restates a passage of NAIF's documents; `source` names the
+# document and the section, and the comment above the rule quotes the passage.
+imports:
+  - {file: vocabulary.yaml, vocabularies: ["NAIF quaternion terminology (en)"]}
+  - {file: ../rotation/requirements.yaml, vocabularies: ["NAIF rotation requirements"]}
+concepts:
+  # m2q_c, Particulars: "if the unit-length SPICE quaternion q represents M"
+  - {id: hasUnitLength, kind: characteristic, roles: [quaternion]}
+  # m2q_c, Particulars: "the SPICE quaternions representing M are", "the engineering quaternions representing M are"
+  - {id: representsMatrix, kind: verb, roles: [quaternion, rotation-matrix]}
+  # m2q_c, Particulars: "if a quaternion q represents a rotation matrix M, then -q represents M as well"
+  - {id: isNegativeOf, kind: verb, roles: [quaternion, quaternion]}
+  # m2q_c, Particulars: "There are different "styles" of quaternions"
+  - {id: isOfStyle, kind: verb, roles: [quaternion, quaternion-style]}
+  # qxq_c, Particulars: "Then the SPICE quaternion product is"
+  - {id: isQuaternionProductOf, kind: verb, roles: [spice-quaternion, spice-quaternion, spice-quaternion]}
+generalizes:
+  # m2q_c, Particulars: "A unit quaternion is a 4-dimensional vector"; that it is a quaternion is in the term
+  - {category: unit-quaternion, general: quaternion}
+vocabularies:
+  - name: NAIF quaternion requirements
+    namespace: "https://naif.jpl.nasa.gov/terminology/quaternion/requirements/"
+    includes: ["NAIF quaternion terminology (en)", "NAIF rotation requirements"]
+    wordings:
+      - {verb: hasUnitLength, template: [{role: quaternion}, {text: " has unit length"}]}
+      - {verb: representsMatrix, template: [{role: quaternion}, {text: " represents "}, {role: rotation-matrix}]}
+      - {verb: isNegativeOf, template: [{role: quaternion1}, {text: " is the negative of "}, {role: quaternion2}]}
+      - {verb: isOfStyle, template: [{role: quaternion}, {text: " is of "}, {role: quaternion-style}]}
+      - {verb: isQuaternionProductOf, template: [{role: spice-quaternion1}, {text: " is the SPICE quaternion product of "}, {role: spice-quaternion2}, {text: " and "}, {role: spice-quaternion3}]}
+      - {verb: "(scalar-part)(isPartOf)(quaternion)", template: [{role: quaternion}, {text: " has "}, {role: scalar-part}]}
+      - {verb: "(vector-part)(isPartOf)(quaternion)", template: [{role: quaternion}, {text: " has "}, {role: vector-part}]}
+    rules:
+      # "Two of the commonly used styles are - "SPICE" ... - "Engineering""
+      - id: spice-quaternion-is-of-spice-style
+        text: it is necessary that each SPICE quaternion is of SPICE style
+        source: "m2q_c, Particulars, Quaternion Styles"
+      - id: engineering-quaternion-is-of-engineering-style
+        text: it is necessary that each engineering quaternion is of Engineering style
+        source: "m2q_c, Particulars, Quaternion Styles"
+      # "Quaternion styles are characterized by - The order of quaternion elements - The quaternion
+      # multiplication formula - The convention for associating quaternions with rotation matrices"
+      - id: one-style-per-quaternion
+        text: it is necessary that each quaternion is of at most one quaternion style
+        source: "m2q_c, Particulars, Quaternion Styles"
+      - id: spice-quaternion-is-not-engineering-quaternion
+        text: it is necessary that no SPICE quaternion is an engineering quaternion
+        source: "m2q_c, Particulars, Quaternion Styles"
+      # "Given a SPICE quaternion Q = ( q0, q1, q2, q3 ) ... we can represent Q using "scalar +
+      # vector" notation as follows: s = q0 = cos(theta/2), v = ( q1, q2, q3 ) = sin(theta/2) * A"
+      - id: quaternion-has-one-scalar-part
+        text: it is necessary that each quaternion has exactly one scalar part
+        source: "m2q_c, Particulars, SPICE Quaternion Multiplication Formula"
+      - id: quaternion-has-one-vector-part
+        text: it is necessary that each quaternion has exactly one vector part
+        source: "m2q_c, Particulars, SPICE Quaternion Multiplication Formula"
+      # "A unit quaternion is a 4-dimensional vector for which the sum of the squares of the
+      # components is 1."
+      - id: unit-quaternion-has-unit-length
+        text: it is necessary that each unit quaternion has unit length
+        source: "m2q_c, Particulars"
+      # "Then if the unit-length SPICE quaternion q represents M, where q = (q0, q1, q2, q3) the
+      # elements of M are derived from the elements of q as follows"
+      - id: representing-spice-quaternion-has-unit-length
+        text: it is necessary that each SPICE quaternion, each rotation matrix, if the SPICE quaternion represents the rotation matrix, then the SPICE quaternion has unit length
+        source: "m2q_c, Particulars, Associating SPICE Quaternions with Rotation Matrices"
+      # "Every rotation is represented by a unique orthogonal matrix; this routine returns that
+      # unique rotation matrix corresponding to `q'."
+      - id: unit-spice-quaternion-represents-one-matrix
+        text: it is necessary that each SPICE quaternion, if the SPICE quaternion has unit length, then the SPICE quaternion represents exactly one rotation matrix
+        source: "q2m_c, Particulars"
+      # "For both styles of quaternions, if a quaternion q represents a rotation matrix M, then -q
+      # represents M as well."
+      - id: negative-represents-the-same-matrix
+        text: it is necessary that each quaternion1, each quaternion2, each rotation matrix, if the quaternion1 is the negative of the quaternion2 and the quaternion2 represents the rotation matrix, then the quaternion1 represents the rotation matrix
+        source: "m2q_c, Particulars, Relationship between SPICE and Engineering Quaternions"
+      # "Given an engineering quaternion QENG = ( q0, q1, q2, q3 ) the equivalent SPICE quaternion
+      # is QSPICE = ( q3, -q0, -q1, -q2 )"
+      - id: engineering-quaternion-has-one-equivalent
+        text: it is necessary that each engineering quaternion is equivalent to exactly one SPICE quaternion
+        source: "m2q_c, Particulars, Relationship between SPICE and Engineering Quaternions"
+      # "Then the SPICE quaternions representing M are ... while the engineering quaternions
+      # representing M are ...": the two displayed forms are related by the conversion above
+      - id: equivalent-quaternions-represent-the-same-matrix
+        text: it is necessary that each engineering quaternion, each SPICE quaternion, each rotation matrix, if the engineering quaternion is equivalent to the SPICE quaternion and the engineering quaternion represents the rotation matrix, then the SPICE quaternion represents the rotation matrix
+        source: "m2q_c, Particulars, Relationship between SPICE and Engineering Quaternions"
+      # "If `quat1' and `quat2' represent the rotation matrices `m1' and `m2' respectively, then the
+      # quaternion product quat1*quat1 represents the matrix product m1*m2". The page prints
+      # quat1*quat1; the rule reads it as quat1*quat2, which the formula above it and the example
+      # below it state.
+      - id: quaternion-product-represents-matrix-product
+        text: it is necessary that each SPICE quaternion1, each SPICE quaternion2, each SPICE quaternion3, each rotation matrix1, each rotation matrix2, each rotation matrix3, if the SPICE quaternion1 is the SPICE quaternion product of the SPICE quaternion2 and the SPICE quaternion3 and the SPICE quaternion2 represents the rotation matrix2 and the SPICE quaternion3 represents the rotation matrix3 and the rotation matrix1 is the matrix product of the rotation matrix2 and the rotation matrix3, then the SPICE quaternion1 represents the rotation matrix1
+        source: "qxq_c, Particulars"
+check:
+  - {child: NAIF quaternion requirements, parent: "NAIF quaternion terminology (en)"}
+  - {child: NAIF quaternion requirements, parent: "NAIF rotation requirements"}

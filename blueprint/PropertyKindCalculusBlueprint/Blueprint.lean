@@ -1038,6 +1038,13 @@ of a choice is not a property an array has — it is a property of how the array
 behaves when the choice changes — so `Quantity k (Fin n → R)` does not record that a
 choice was made at all.
 
+What a frame, a rotation between two frames and a quaternion mean is stated outside
+Lean, in `requirements/naif/` of the repository: three terminology dictionaries built
+from the documents of JPL's Navigation and Ancillary Information Facility (NAIF), and
+requirements in SBVR Structured English over their terms, each naming the NAIF passage
+it restates. They are the reference for R20. The declarations described below predate
+them and do not yet meet them; issue 143 of the repository tracks the redesign.
+
 `InFrame f var k R` adds the two indices that do: the `Frame` the components were
 read in, and the `Variance` (scalar, vector, rank-2) whose transformation law they
 obey. Three points make this an axis of its own rather than a second kind of unit:

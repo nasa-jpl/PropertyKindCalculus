@@ -106,7 +106,13 @@ what survives a change of frame is a theorem rather than a convention.
 
 The definitions are Mathlib-free (`Frame`), so a change of frame runs at `Float`; the laws
 need ring reasoning and so live over `ℝ` (`FrameReal`) — the same core/`QuantityReal` split
-`Quantity` uses. -/
+`Quantity` uses.
+
+What a frame, a rotation between two frames and a quaternion mean is stated outside Lean, in
+`requirements/naif/`: three terminology dictionaries built from NAIF's documents and
+requirements in SBVR Structured English over their terms, each naming the NAIF passage it
+restates. They are the reference for R20. The declarations below predate them and do not yet
+meet them (issue #143). -/
 
 attribute [requirement "R20" specifies "a coordinate frame: the choice components are read relative to"]
   Frame

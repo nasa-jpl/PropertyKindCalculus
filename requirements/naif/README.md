@@ -1,0 +1,160 @@
+# NAIF terminology and requirements for frames, rotations and quaternions
+
+This directory states what the frame model of PropertyKindCalculus is required to mean, before
+any Lean is written for it. It holds three terminology dictionaries built from documents of JPL's
+Navigation and Ancillary Information Facility (NAIF), and requirements written in SBVR Structured
+English over the terms of those dictionaries. Requirement R20 of the catalogue
+(`requirements/PropertyKindCalculus/Requirements/Catalogue.lean`) refers to them. The design issue
+is #143; this directory covers its stage 1, fixed rotations between frames.
+
+A requirement here is a sentence a reviewer can check against a passage of a NAIF document, without
+reading a proof. That is its purpose: a formalization can be consistent and pass every check and
+still be about the wrong thing, and a proof cannot show that.
+
+## What is here
+
+| Dictionary | Source documents | Entries | Entries with a quoted definition | Requirements |
+|---|---|---|---|---|
+| [`rotation`](domains/rotation/) | [Rotations Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/rotation.html), [CSPICE rotate_c: Generate a rotation matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/rotate_c.html), [CSPICE eul2m_c: Euler angles to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/eul2m_c.html) | 26 | 2 | [12](domains/rotation/requirements.md) |
+| [`quaternion`](domains/quaternion/) | [CSPICE q2m_c: Quaternion to matrix](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/q2m_c.html), [CSPICE m2q_c: Matrix to quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/m2q_c.html), [CSPICE qxq_c: Quaternion times quaternion](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/cspice/qxq_c.html) | 11 | 1 | [13](domains/quaternion/requirements.md) |
+| [`frame`](domains/frame/) | [Frames Required Reading](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html) | 26 | 3 | [16](domains/frame/requirements.md) |
+
+Each dictionary directory holds:
+
+| File | Content | Written by |
+|---|---|---|
+| `source/`, `text/` | The NAIF documents as plain text | NAIF; converted from the HTML pages |
+| `corpus.json` | Title, issuer, URL, date and SHA-256 of each document | `dictionary extract`, with the URL and title added |
+| `candidates.json` | Proposed terms, each designation and relation with the words quoted from a document | An assistant, through `terminology-mcp` |
+| `decisions.json` | The decision on each candidate, and the entry as decided | Draft by an assistant; the curator's review is pending |
+| `dictionary.json` | Name, IRI and version of the dictionary | `dictionary init` |
+| `vocabulary.yaml` | The dictionary as an SBVR vocabulary | `dictionary emit` |
+| `requirements.yaml` | Verb concepts and requirements, each with its NAIF section and the passage quoted above it | By hand |
+| `requirements.md` | The vocabulary and requirements as `sbvr-check` reads them | `sbvr-check render` |
+
+The requirement files form a chain: `quaternion` imports `rotation`, and `frame` imports
+`quaternion`. A term is defined in one dictionary only. "Rotation matrix" is an entry of the
+rotation dictionary, and the quaternion requirements use that entry.
+
+## The tools
+
+The dictionaries were built with `terminology.lean` and the requirements were checked with
+`SBVR.lean`. Neither tool is public yet, so this directory holds the results of applying them and
+the repository's CI does not run them.
+
+## Sources
+
+There are two kinds of source document.
+
+- **Required Reading.** NAIF publishes these for the CSPICE Toolkit at
+  <https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/>. Rotations and Frames Required Reading
+  are used here.
+- **Documents that state algebraic properties.** Required Reading does not state all of them.
+  The two styles of quaternion, the conversion between them and the product formula are in the
+  function pages `m2q_c`, `q2m_c` and `qxq_c`. The elementary rotation matrices and the order of
+  Euler rotations are in `rotate_c` and `eul2m_c`.
+
+A document from outside NAIF, for example on quaternion algebra, is added to a dictionary's corpus
+in the same way, with its own URL and hash. None has been added yet.
+
+Scope of issue #143 by stage. Only the stage 1 documents have been read for this directory; the
+other rows are a proposal to confirm when each stage starts.
+
+| Stage | Required Reading |
+|---|---|
+| 1. Fixed rotations | `rotation`, `frames` |
+| 2. Clocks, epochs, time-dependent frames | `time`, `sclk`, `ck`, `pck`, `frames`, `kernel`, `naif_ids` |
+| 3. States | `rotation`, `frames`, `spk` |
+| 4. Centers | `spk`, `abcorr`, `naif_ids`, `frames` |
+| 5. Interchange with NAIF kernels | `kernel`, `frames` |
+
+## How the dictionaries were built
+
+1. Each NAIF page was saved and converted to plain text, and `dictionary extract` recorded its
+   hash in `corpus.json`.
+2. Terms were proposed as candidates. The tool refuses a candidate unless every designation and
+   every relation quotes words that occur in the named document.
+3. A decision was drafted for each candidate: its preferred term, its admitted synonyms, and its
+   definition or the statement that the documents do not define it.
+4. `dictionary check` reported no findings for each dictionary, and `dictionary emit` wrote
+   `vocabulary.yaml`.
+
+Choices made in step 3:
+
+- **Terms that are not a prefix or suffix of another term.** The entry is "coordinate system
+  rotation", beside "vector rotation"; "coordinate axis", beside "rotation axis"; "rotation
+  matrix", beside "rotation".
+- **Two quaternion entries.** "SPICE quaternion" and "engineering quaternion" are separate
+  entries, and "quaternion" is their superordinate. NAIF says the styles differ in element order,
+  multiplication formula and association with rotation matrices.
+- **A reference system is not a reference frame.** The ICRS is an individual reference system and
+  the ICRF an individual reference frame that realizes it.
+- **Two names for one concept.** Frames Required Reading says "SPICE-style quaternion" and `m2q_c`
+  says "SPICE quaternion". The frame requirements admit the first as a synonym of the second.
+
+## How the requirements were written
+
+Each requirement restates one passage. The passage is quoted in a comment above the requirement and
+its `source` names the document and section. Every sentence was accepted by `sbvr-check propose`
+against the vocabulary, which means each word in it is a term of a dictionary, a verb concept of the
+requirement file, or a keyword of Structured English.
+
+Structured English states relations between concepts. It does not state an equation. So a
+requirement such as "the SPICE quaternion product represents the matrix product" is stated over the
+verb concepts "is the SPICE quaternion product of" and "is the matrix product of", and the formulas
+for those two products are left to Lean definitions that cite the same passage.
+
+| NAIF document and section | Dictionary | Requirements |
+|---|---|---|
+| Rotations Required Reading, Notation | `rotation` | `coordinate-rotation-has-one-axis`, `coordinate-rotation-has-one-angle`, `counterclockwise-is-positive`, `angle-in-radians` |
+| Rotations Required Reading, A word of warning | `rotation` | `coordinate-rotation-is-not-vector-rotation` |
+| Rotations Required Reading, Definition of rotation and orthogonal matrix | `rotation` | `rotation-matrix-is-orthogonal`, `rotation-matrix-represents-a-rotation` |
+| Rotations Required Reading, Validating a rotation matrix | `rotation` | `rotation-matrix-has-determinant-one`, `rotation-matrix-is-right-handed` |
+| Rotations Required Reading, Inverses of rotation matrices | `rotation` | `transpose-of-rotation-matrix` |
+| Rotations Required Reading, Composition of rotations | `rotation` | `product-of-rotation-matrices` |
+| eul2m_c, Detailed_Output | `rotation` | `euler-angle-has-one-axis` |
+| m2q_c, Particulars, Quaternion Styles | `quaternion` | `spice-quaternion-is-of-spice-style`, `engineering-quaternion-is-of-engineering-style`, `one-style-per-quaternion`, `spice-quaternion-is-not-engineering-quaternion` |
+| m2q_c, Particulars, SPICE Quaternion Multiplication Formula | `quaternion` | `quaternion-has-one-scalar-part`, `quaternion-has-one-vector-part` |
+| m2q_c, Particulars | `quaternion` | `unit-quaternion-has-unit-length` |
+| m2q_c, Particulars, Associating SPICE Quaternions with Rotation Matrices | `quaternion` | `representing-spice-quaternion-has-unit-length` |
+| q2m_c, Particulars | `quaternion` | `unit-spice-quaternion-represents-one-matrix` |
+| m2q_c, Particulars, Relationship between SPICE and Engineering Quaternions | `quaternion` | `negative-represents-the-same-matrix`, `engineering-quaternion-has-one-equivalent`, `equivalent-quaternions-represent-the-same-matrix` |
+| qxq_c, Particulars | `quaternion` | `quaternion-product-represents-matrix-product` |
+| Frames Required Reading, Specifying a New Frame | `frame` | `frame-has-one-name`, `frame-has-one-id-code`, `frame-has-one-class`, `frame-has-one-center` |
+| Frames Required Reading, Frame Classes | `frame` | `inertial-frame-is-not-fixed-offset-frame` |
+| Frames Required Reading, TK Frames | `frame` | `fixed-offset-frame-has-one-relative-frame`, `fixed-offset-frame-has-one-definition`, `one-matrix-from-tk-frame-to-relative-frame`, `definition-states-one-of-three-forms`, `matrix-form-excludes-quaternion-form`, `matrix-form-excludes-angle-form`, `quaternion-form-excludes-angle-form` |
+| Frames Required Reading, Defining a TK Frame Using Euler Angles | `frame` | `angle-form-states-three-angles`, `euler-angle-has-one-unit` |
+| Frames Required Reading, Defining a TK Frame Using a SPICE-style Quaternion | `frame` | `stated-quaternion-has-unit-length` |
+| Frames Required Reading, ICRF vs J2000 | `frame` | `icrf-realizes-icrs` |
+
+## What these requirements do not yet state
+
+- **Formulas.** The entries of `[w]_i`, the matrix of a quaternion, the quaternion product and the
+  conversion `(q0, q1, q2, q3)` to `(q3, -q0, -q1, -q2)` are quoted in comments and are not
+  requirements, for the reason given above.
+- **Order of Euler rotations.** `M = [angle_1]_axis_1 [angle_2]_axis_2 [angle_3]_axis_3` needs an
+  ordered sequence, which the vocabulary does not have.
+- **Angle units.** The seven units are entries. No requirement states how one converts to another;
+  Frames Required Reading names the units and does not give the factors.
+- **Engineering quaternion product.** NAIF gives the product formula for SPICE quaternions only.
+  A requirement on the engineering product needs another source.
+- **Converse of the sign rule.** NAIF says `q` and `-q` represent the same matrix. It does not say
+  that no other quaternion does.
+- **Numerical tolerance.** "Within a specified tolerance" is quoted and the tolerance is not
+  stated.
+- **Requirements that are not NAIF's.** That a record carries its frame definitions and that a
+  read checks them is a requirement of PropertyKindCalculus, not a restatement of NAIF, so it is
+  not in this directory.
+
+## Open points for review
+
+- **Curation.** `decisions.json` is a draft. `terminology.lean` reserves decisions to a person.
+- **Definitions.** Of 63 entries, 6 have a definition quoted from a document. The others are
+  recorded as not defined in the corpus, which is a first pass and not a finding about NAIF.
+- **A misprint in a source.** `qxq_c` prints "the quaternion product quat1*quat1 represents the
+  matrix product m1*m2". The requirement reads it as `quat1*quat2`.
+- **An example that is not a rotation.** The matrix in "Defining a TK Frame Using a Matrix" has
+  entries 0.4 and 0.6, so its columns do not have unit length. It illustrates the syntax of a
+  frame kernel and is not used as a numerical example here.
+- **Run records.** The provenance records the tools wrote under `runs/` are not committed, because
+  they contain paths of the machine the tools ran on.

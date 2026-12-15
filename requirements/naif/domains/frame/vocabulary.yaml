@@ -1,0 +1,101 @@
+# provenance:
+#   tool: dictionary 0.9.0
+#   arguments: emit -l en
+#   input: corpus.json sha256 f29f0bcb42ba900b83cd53ac09bc43b0ee2d2ff6d1e26c00a117ab3fa70cbc36
+#   input: candidates.json sha256 be4f7cd605dc6a00ac2027c11544fdbe2ed2fbfe1ab9497d1b2e175f79167080
+#   input: decisions.json sha256 7ec6b5c7d14e07324cb5310acfb3efe55a3243fc7cbc60df98779aaa378148e5
+#   input: dictionary.json sha256 2f176e6910e923ccb78b4c937c725a1923e99c4b32e002f2a5701d2a45557c6e
+concepts:
+  - {id: "reference-frame", kind: general}
+  - {id: "reference-system", kind: general}
+  - {id: "frame-origin", kind: general}
+  - {id: "frame-name", kind: general}
+  - {id: "frame-id-code", kind: general}
+  - {id: "frame-class", kind: general}
+  - {id: "inertial-frame", kind: general}
+  - {id: "pck-frame", kind: general}
+  - {id: "ck-frame", kind: general}
+  - {id: "fixed-offset-frame", kind: general}
+  - {id: "dynamic-frame", kind: general}
+  - {id: "switch-frame", kind: general}
+  - {id: "relative-frame", kind: role}
+  - {id: "frame-definition", kind: general}
+  - {id: "text-kernel", kind: general}
+  - {id: "angle-unit", kind: general}
+  - {id: "icrs", kind: individual}
+  - {id: "icrf", kind: individual}
+  - {id: "j2000", kind: individual}
+  - {id: "degrees", kind: individual}
+  - {id: "radians", kind: individual}
+  - {id: "arcseconds", kind: individual}
+  - {id: "arcminutes", kind: individual}
+  - {id: "hourangle", kind: individual}
+  - {id: "minuteangle", kind: individual}
+  - {id: "secondangle", kind: individual}
+  - {id: "(reference-frame)(isARealizationOf)(reference-system)", kind: verb, roles: ["reference-frame", "reference-system"]}
+  - {id: "(frame-origin)(isPartOf)(reference-frame)", kind: verb, roles: ["frame-origin", "reference-frame"]}
+  - {id: "(fixed-offset-frame)(isOffsetFrom)(relative-frame)", kind: verb, roles: ["fixed-offset-frame", "relative-frame"]}
+generalizes:
+  - {category: "inertial-frame", general: "reference-frame"}
+  - {category: "pck-frame", general: "reference-frame"}
+  - {category: "ck-frame", general: "reference-frame"}
+  - {category: "fixed-offset-frame", general: "reference-frame"}
+  - {category: "dynamic-frame", general: "reference-frame"}
+  - {category: "switch-frame", general: "reference-frame"}
+  - {category: "icrs", general: "reference-system"}
+  - {category: "icrf", general: "reference-frame"}
+  - {category: "j2000", general: "inertial-frame"}
+  - {category: "degrees", general: "angle-unit"}
+  - {category: "radians", general: "angle-unit"}
+  - {category: "arcseconds", general: "angle-unit"}
+  - {category: "arcminutes", general: "angle-unit"}
+  - {category: "hourangle", general: "angle-unit"}
+  - {category: "minuteangle", general: "angle-unit"}
+  - {category: "secondangle", general: "angle-unit"}
+vocabularies:
+  - name: "NAIF reference frame terminology (en)"
+    namespace: "https://naif.jpl.nasa.gov/terminology/frame/"
+    subjectField: "reference frame"
+    designations:
+      - {signifier: "reference frame", concept: "reference-frame"}
+      - {signifier: "frame", concept: "reference-frame", preferred: false}
+      - {signifier: "reference system", concept: "reference-system"}
+      - {signifier: "frame center", concept: "frame-origin"}
+      - {signifier: "frame origin", concept: "frame-origin", preferred: false}
+      - {signifier: "frame name", concept: "frame-name"}
+      - {signifier: "frame ID code", concept: "frame-id-code"}
+      - {signifier: "frame ID", concept: "frame-id-code", preferred: false}
+      - {signifier: "frame class", concept: "frame-class"}
+      - {signifier: "inertial frame", concept: "inertial-frame"}
+      - {signifier: "PCK frame", concept: "pck-frame"}
+      - {signifier: "CK frame", concept: "ck-frame"}
+      - {signifier: "fixed offset frame", concept: "fixed-offset-frame"}
+      - {signifier: "TK frame", concept: "fixed-offset-frame", preferred: false}
+      - {signifier: "Text Kernel frame", concept: "fixed-offset-frame", preferred: false}
+      - {signifier: "dynamic frame", concept: "dynamic-frame"}
+      - {signifier: "switch frame", concept: "switch-frame"}
+      - {signifier: "relative frame", concept: "relative-frame"}
+      - {signifier: "frame definition", concept: "frame-definition"}
+      - {signifier: "text kernel", concept: "text-kernel"}
+      - {signifier: "angle unit", concept: "angle-unit"}
+      - {signifier: "International Celestial Reference System", concept: "icrs"}
+      - {signifier: "ICRS", concept: "icrs", preferred: false}
+      - {signifier: "International Celestial Reference Frame", concept: "icrf"}
+      - {signifier: "ICRF", concept: "icrf", preferred: false}
+      - {signifier: "J2000", concept: "j2000"}
+      - {signifier: "EME2000", concept: "j2000", preferred: false}
+      - {signifier: "DEGREES", concept: "degrees"}
+      - {signifier: "RADIANS", concept: "radians"}
+      - {signifier: "ARCSECONDS", concept: "arcseconds"}
+      - {signifier: "ARCMINUTES", concept: "arcminutes"}
+      - {signifier: "HOURANGLE", concept: "hourangle"}
+      - {signifier: "MINUTEANGLE", concept: "minuteangle"}
+      - {signifier: "SECONDANGLE", concept: "secondangle"}
+    wordings:
+      - {verb: "(reference-frame)(isARealizationOf)(reference-system)", template: [{role: "reference-frame"}, {text: " is a realization of "}, {role: "reference-system"}]}
+      - {verb: "(frame-origin)(isPartOf)(reference-frame)", template: [{role: "frame-origin"}, {text: " is part of "}, {role: "reference-frame"}]}
+      - {verb: "(fixed-offset-frame)(isOffsetFrom)(relative-frame)", template: [{role: "fixed-offset-frame"}, {text: " is offset from "}, {role: "relative-frame"}]}
+    entries:
+      - {concept: "pck-frame", definition: "reference frame whose orientation with respect to inertial frames is supplied through either binary or text PCK files"}
+      - {concept: "ck-frame", definition: "reference frame whose orientation with respect to some other reference frame is supplied via a SPICE C-kernel"}
+      - {concept: "fixed-offset-frame", definition: "reference frame for which orientation is constant with respect to another frame and is specified as part of the frame definition stored in a text kernel", sources: ["frames, Frames Supported in SPICE"]}

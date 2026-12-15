@@ -1,0 +1,90 @@
+# provenance:
+#   tool: dictionary 0.9.0
+#   arguments: emit -l en
+#   input: corpus.json sha256 a12e0524aab67017c2c137dc0bad2b19f726806be58882d230902382f81f94cd
+#   input: candidates.json sha256 1eb12ca3f25bd1fe61c27fe609ac4e57e346cb80a53cec0bc8c5d948634a5c66
+#   input: decisions.json sha256 1f56d4cdf1c810c01b2b634a76ddc2b009b70c0083c24fba22329ee41874a305
+#   input: dictionary.json sha256 86783664a7268d1ff72256803eceee56b5a02fbed3bb547de1ab656d05d2ea4c
+concepts:
+  - {id: "matrix", kind: general}
+  - {id: "linear-mapping", kind: general}
+  - {id: "rotation", kind: general}
+  - {id: "orthogonal-matrix", kind: general}
+  - {id: "rotation-matrix", kind: general}
+  - {id: "transpose", kind: general}
+  - {id: "matrix-product", kind: general}
+  - {id: "coordinate-system", kind: general}
+  - {id: "coordinate-axis", kind: general}
+  - {id: "x-axis", kind: individual}
+  - {id: "y-axis", kind: individual}
+  - {id: "z-axis", kind: individual}
+  - {id: "angle", kind: general}
+  - {id: "rotation-angle", kind: general}
+  - {id: "radian", kind: general}
+  - {id: "vector-rotation", kind: general}
+  - {id: "right-hand-rule", kind: individual}
+  - {id: "counterclockwise-rotation", kind: general}
+  - {id: "rotation-axis", kind: general}
+  - {id: "euler-angle", kind: general}
+  - {id: "orthonormal-basis", kind: general}
+  - {id: "right-handed-basis", kind: general}
+  - {id: "determinant", kind: general}
+  - {id: "reflection", kind: general}
+  - {id: "tolerance", kind: general}
+  - {id: "coordinate-system-rotation", kind: general}
+  - {id: "(rotation-matrix)(represents)(rotation)", kind: verb, roles: ["rotation-matrix", "rotation"]}
+  - {id: "(coordinate-system-rotation)(isAbout)(coordinate-axis)", kind: verb, roles: ["coordinate-system-rotation", "coordinate-axis"]}
+  - {id: "(coordinate-system-rotation)(isBy)(rotation-angle)", kind: verb, roles: ["coordinate-system-rotation", "rotation-angle"]}
+  - {id: "(coordinate-system-rotation)(rotates)(coordinate-system)", kind: verb, roles: ["coordinate-system-rotation", "coordinate-system"]}
+generalizes:
+  - {category: "rotation", general: "linear-mapping"}
+  - {category: "orthogonal-matrix", general: "matrix"}
+  - {category: "rotation-matrix", general: "matrix"}
+  - {category: "x-axis", general: "coordinate-axis"}
+  - {category: "y-axis", general: "coordinate-axis"}
+  - {category: "z-axis", general: "coordinate-axis"}
+  - {category: "rotation-angle", general: "angle"}
+  - {category: "vector-rotation", general: "rotation"}
+  - {category: "counterclockwise-rotation", general: "rotation"}
+  - {category: "euler-angle", general: "rotation-angle"}
+  - {category: "coordinate-system-rotation", general: "rotation"}
+vocabularies:
+  - name: "NAIF rotation terminology (en)"
+    namespace: "https://naif.jpl.nasa.gov/terminology/rotation/"
+    subjectField: "rotation"
+    designations:
+      - {signifier: "matrix", concept: "matrix"}
+      - {signifier: "linear mapping", concept: "linear-mapping"}
+      - {signifier: "rotation", concept: "rotation"}
+      - {signifier: "orthogonal matrix", concept: "orthogonal-matrix"}
+      - {signifier: "rotation matrix", concept: "rotation-matrix"}
+      - {signifier: "transpose", concept: "transpose"}
+      - {signifier: "matrix product", concept: "matrix-product"}
+      - {signifier: "coordinate system", concept: "coordinate-system"}
+      - {signifier: "coordinate axis", concept: "coordinate-axis"}
+      - {signifier: "x-axis", concept: "x-axis"}
+      - {signifier: "y-axis", concept: "y-axis"}
+      - {signifier: "z-axis", concept: "z-axis"}
+      - {signifier: "angle", concept: "angle"}
+      - {signifier: "rotation angle", concept: "rotation-angle"}
+      - {signifier: "radian", concept: "radian"}
+      - {signifier: "vector rotation", concept: "vector-rotation"}
+      - {signifier: "right hand rule", concept: "right-hand-rule"}
+      - {signifier: "counterclockwise rotation", concept: "counterclockwise-rotation"}
+      - {signifier: "rotation axis", concept: "rotation-axis"}
+      - {signifier: "Euler angle", concept: "euler-angle"}
+      - {signifier: "orthonormal basis", concept: "orthonormal-basis"}
+      - {signifier: "right-handed basis", concept: "right-handed-basis"}
+      - {signifier: "determinant", concept: "determinant"}
+      - {signifier: "reflection", concept: "reflection"}
+      - {signifier: "tolerance", concept: "tolerance"}
+      - {signifier: "coordinate system rotation", concept: "coordinate-system-rotation"}
+      - {signifier: "coordinate rotation", concept: "coordinate-system-rotation", preferred: false}
+    wordings:
+      - {verb: "(rotation-matrix)(represents)(rotation)", template: [{role: "rotation-matrix"}, {text: " represents "}, {role: "rotation"}]}
+      - {verb: "(coordinate-system-rotation)(isAbout)(coordinate-axis)", template: [{role: "coordinate-system-rotation"}, {text: " is about "}, {role: "coordinate-axis"}]}
+      - {verb: "(coordinate-system-rotation)(isBy)(rotation-angle)", template: [{role: "coordinate-system-rotation"}, {text: " is by "}, {role: "rotation-angle"}]}
+      - {verb: "(coordinate-system-rotation)(rotates)(coordinate-system)", template: [{role: "coordinate-system-rotation"}, {text: " rotates "}, {role: "coordinate-system"}]}
+    entries:
+      - {concept: "orthogonal-matrix", definition: "matrix whose columns form an orthonormal set"}
+      - {concept: "rotation-matrix", definition: "3 by 3 matrix whose columns form an orthonormal set, and whose third column is the cross product of the first two"}

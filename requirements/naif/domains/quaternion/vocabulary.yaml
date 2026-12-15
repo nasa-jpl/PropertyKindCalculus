@@ -1,0 +1,51 @@
+# provenance:
+#   tool: dictionary 0.9.0
+#   arguments: emit -l en
+#   input: corpus.json sha256 a0508fbf567df2e04750b906f5442014e45f0568b4588cf1c4593aaaca482fc8
+#   input: candidates.json sha256 cb5afe578fcb41aa255a842e6d3e94e1670d39745843e5a81662b7d37acd1660
+#   input: decisions.json sha256 5c81a50a0a34fb3dd9f51700873cb92c90971405ae55a24b1c2ca647b69679ff
+#   input: dictionary.json sha256 baa69ab4bdab5e4ea632ff14f2087c764bfe45dd12e785b50cedf6c6f0501f8d
+concepts:
+  - {id: "vector", kind: general}
+  - {id: "quaternion", kind: general}
+  - {id: "unit-quaternion", kind: general}
+  - {id: "quaternion-style", kind: general}
+  - {id: "spice-quaternion-style", kind: individual}
+  - {id: "engineering-quaternion-style", kind: individual}
+  - {id: "spice-quaternion", kind: general}
+  - {id: "engineering-quaternion", kind: general}
+  - {id: "scalar-part", kind: general}
+  - {id: "vector-part", kind: general}
+  - {id: "quaternion-product", kind: general}
+  - {id: "(engineering-quaternion)(isEquivalentTo)(spice-quaternion)", kind: verb, roles: ["engineering-quaternion", "spice-quaternion"]}
+  - {id: "(scalar-part)(isPartOf)(quaternion)", kind: verb, roles: ["scalar-part", "quaternion"]}
+  - {id: "(vector-part)(isPartOf)(quaternion)", kind: verb, roles: ["vector-part", "quaternion"]}
+generalizes:
+  - {category: "unit-quaternion", general: "vector"}
+  - {category: "spice-quaternion-style", general: "quaternion-style"}
+  - {category: "engineering-quaternion-style", general: "quaternion-style"}
+  - {category: "spice-quaternion", general: "quaternion"}
+  - {category: "engineering-quaternion", general: "quaternion"}
+vocabularies:
+  - name: "NAIF quaternion terminology (en)"
+    namespace: "https://naif.jpl.nasa.gov/terminology/quaternion/"
+    subjectField: "quaternion"
+    designations:
+      - {signifier: "vector", concept: "vector"}
+      - {signifier: "quaternion", concept: "quaternion"}
+      - {signifier: "unit quaternion", concept: "unit-quaternion"}
+      - {signifier: "quaternion style", concept: "quaternion-style"}
+      - {signifier: "SPICE style", concept: "spice-quaternion-style"}
+      - {signifier: "Engineering style", concept: "engineering-quaternion-style"}
+      - {signifier: "SPICE quaternion", concept: "spice-quaternion"}
+      - {signifier: "engineering quaternion", concept: "engineering-quaternion"}
+      - {signifier: "scalar part", concept: "scalar-part"}
+      - {signifier: "vector part", concept: "vector-part"}
+      - {signifier: "SPICE quaternion product", concept: "quaternion-product"}
+      - {signifier: "quaternion product", concept: "quaternion-product", preferred: false}
+    wordings:
+      - {verb: "(engineering-quaternion)(isEquivalentTo)(spice-quaternion)", template: [{role: "engineering-quaternion"}, {text: " is equivalent to "}, {role: "spice-quaternion"}]}
+      - {verb: "(scalar-part)(isPartOf)(quaternion)", template: [{role: "scalar-part"}, {text: " is part of "}, {role: "quaternion"}]}
+      - {verb: "(vector-part)(isPartOf)(quaternion)", template: [{role: "vector-part"}, {text: " is part of "}, {role: "quaternion"}]}
+    entries:
+      - {concept: "unit-quaternion", definition: "4-dimensional vector for which the sum of the squares of the components is 1"}
