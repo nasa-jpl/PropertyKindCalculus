@@ -12,7 +12,7 @@ in three steps, each of which can go wrong:
 
 1. **Terms.** 63 terms were taken from NAIF's documents, each with the words of the document it
    rests on. A term has a definition only where a document gives one; 57 have none.
-2. **Relations.** 34 relations between terms were named ("a coordinate system rotation is about
+2. **Relations.** 33 relations between terms were named ("a coordinate system rotation is about
    a coordinate axis"), so that sentences can be built from them.
 3. **Requirements.** 48 one-sentence requirements were written over the terms and relations,
    each naming the NAIF passage it restates.
@@ -200,8 +200,7 @@ are what the Lean definitions will copy, and so are the most important items to 
 | QV-7 | *quaternion* is of *quaternion style* | m2q_c, Particulars: "There are different "styles" of quaternions" |
 | QV-8 | *SPICE quaternion* is the SPICE quaternion product of *SPICE quaternion* and *SPICE quaternion* | qxq_c, Particulars: "Then the SPICE quaternion product is" |
 | QV-9 | *quaternion* is the conjugate of *quaternion* | Rotations Required Reading, Quaternion arithmetic, Definitions: "We define the ``conjugate'' of the quaternion q = s + v as q* = s - v." |
-| QV-10 | *SPICE quaternion* represents *rotation* | Rotations Required Reading, Quaternions: "Unit quaternions may be associated with rotations in the following way: if a rotation R has unit vector n = (n1, n2, n3) as an axis and w as a rotation angle, then we represent R by Q = ( cos(w/2), sin(w/2) n1, sin(w/2) n2, sin(w/2) n3 )." |
-| QV-11 | *rotation* is represented by *SPICE quaternion* | Rotations Required Reading, Quaternions: "Unit quaternions may be associated with rotations in the following way: if a rotation R has unit vector n = (n1, n2, n3) as an axis and w as a rotation angle, then we represent R by Q = ( cos(w/2), sin(w/2) n1, sin(w/2) n2, sin(w/2) n3 )." |
+| QV-10 | *SPICE quaternion* represents *rotation*; also: *rotation* is represented by *SPICE quaternion* | Rotations Required Reading, Quaternions: "Unit quaternions may be associated with rotations in the following way: if a rotation R has unit vector n = (n1, n2, n3) as an axis and w as a rotation angle, then we represent R by Q = ( cos(w/2), sin(w/2) n1, sin(w/2) n2, sin(w/2) n3 )." |
 
 ### Quaternions: requirements
 
