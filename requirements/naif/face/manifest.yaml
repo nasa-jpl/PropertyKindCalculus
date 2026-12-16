@@ -1,0 +1,14 @@
+schemaVersion: 1
+name: naif-frames
+description: "Stage 1 of the NAIF case study: what supports today, and what still defeats, the claim that the frame model of PropertyKindCalculus means what NAIF's documents state about fixed rotations between frames."
+idCounters:
+  CLAIM: 4
+  STRATEGY: 4
+  EVIDENCE: 7
+  DEFEATER: 4
+  ASSUMPTION: 2
+  REQUIREMENT: 8
+formalizations:
+  - id: sbvr
+    label: SBVR
+    bindingFile: ac_sbvr.yaml

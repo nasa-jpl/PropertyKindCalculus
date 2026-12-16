@@ -1,0 +1,698 @@
+context:
+  symbols: []
+ontology: ""
+nodes:
+  - id: CLAIM-001
+    kind: CLAIM
+    title: The stage 1 frame model of PropertyKindCalculus means what NAIF's
+      documents state about fixed rotations between frames
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: STRATEGY-001
+    kind: STRATEGY
+    title: "Argue over the three stages: terms, requirements, Lean model"
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: CLAIM-002
+    kind: CLAIM
+    title: Each term of the rotation, quaternion and frame dictionaries is a term of
+      a NAIF document, in NAIF's sense
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: CLAIM-003
+    kind: CLAIM
+    title: Each of the 48 requirements restates a passage of a NAIF document
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: CLAIM-004
+    kind: CLAIM
+    title: The Lean frame model satisfies the 48 requirements
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: STRATEGY-002
+    kind: STRATEGY
+    title: Argue from the quotations and the dictionary checks
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: EVIDENCE-001
+    kind: EVIDENCE
+    title: Each designation and relation of the 63 dictionary entries quotes words
+      that occur in a NAIF document
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: EVIDENCE-002
+    kind: EVIDENCE
+    title: dictionary check reports no finding on the three dictionaries
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: DEFEATER-001
+    kind: DEFEATER
+    title: "The decisions on the terms are a draft: no curator has reviewed them"
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: DEFEATER-002
+    kind: DEFEATER
+    title: 57 of the 63 dictionary entries have no definition quoted from a document
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: EVIDENCE-003
+    kind: EVIDENCE
+    title: "requirements/naif/README.md, Open points for review: Curation,
+      Definitions"
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: STRATEGY-003
+    kind: STRATEGY
+    title: Argue from the cited passages and the Structured English checks
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: EVIDENCE-004
+    kind: EVIDENCE
+    title: Each requirement names its NAIF document and section and quotes the
+      passage it restates
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: EVIDENCE-005
+    kind: EVIDENCE
+    title: "sbvr-check accepts the three requirement files: every sentence reads
+      against its vocabulary"
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: ASSUMPTION-001
+    kind: ASSUMPTION
+    title: The quaternions of Rotations Required Reading are of SPICE style
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: ASSUMPTION-002
+    kind: ASSUMPTION
+    title: The product quat1*quat1 printed in qxq_c is a misprint of quat1*quat2
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: DEFEATER-003
+    kind: DEFEATER
+    title: NAIF's experts have not finished their review of the terms and the
+      requirements
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: EVIDENCE-006
+    kind: EVIDENCE
+    title: "No review by NAIF's experts is recorded: the review package for them
+      (pull request 146) is not merged"
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: STRATEGY-004
+    kind: STRATEGY
+    title: Argue over the work packages A to D, two requirements of each
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: REQUIREMENT-001
+    kind: REQUIREMENT
+    title: it is necessary that each rotation matrix is an orthogonal matrix
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: REQUIREMENT-002
+    kind: REQUIREMENT
+    title: it is necessary that each matrix, each rotation matrix1, each rotation
+      matrix2, if the matrix is the matrix product of the rotation matrix1 and
+      the rotation matrix2, then the matrix is a rotation matrix
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: REQUIREMENT-003
+    kind: REQUIREMENT
+    title: it is necessary that each coordinate system rotation, each rotation
+      angle, if the coordinate system rotation is by the rotation angle, then
+      the rotation angle is measured in RADIANS
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: REQUIREMENT-004
+    kind: REQUIREMENT
+    title: it is necessary that each Euler angle is about exactly one coordinate axis
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: REQUIREMENT-005
+    kind: REQUIREMENT
+    title: it is necessary that each SPICE quaternion, if the SPICE quaternion has
+      unit length, then the SPICE quaternion represents exactly one rotation
+      matrix
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: REQUIREMENT-006
+    kind: REQUIREMENT
+    title: it is necessary that each SPICE quaternion1, each SPICE quaternion2, each
+      SPICE quaternion3, each rotation matrix1, each rotation matrix2, each
+      rotation matrix3, if the SPICE quaternion1 is the SPICE quaternion product
+      of the SPICE quaternion2 and the SPICE quaternion3 and the SPICE
+      quaternion2 represents the rotation matrix2 and the SPICE quaternion3
+      represents the rotation matrix3 and the rotation matrix1 is the matrix
+      product of the rotation matrix2 and the rotation matrix3, then the SPICE
+      quaternion1 represents the rotation matrix1
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: REQUIREMENT-007
+    kind: REQUIREMENT
+    title: it is necessary that each frame definition states exactly one rotation
+      matrix or states exactly one SPICE-style quaternion or states some Euler
+      angle
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: REQUIREMENT-008
+    kind: REQUIREMENT
+    title: it is necessary that each frame definition, each SPICE-style quaternion,
+      if the frame definition states the SPICE-style quaternion, then the
+      SPICE-style quaternion has unit length
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: DEFEATER-004
+    kind: DEFEATER
+    title: No Lean declaration specifies or proves a requirement of requirements/naif
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+  - id: EVIDENCE-007
+    kind: EVIDENCE
+    title: "requirements/naif/README.md, From terms to Lean names: none of these
+      types exists on main"
+    label: ""
+    description: ""
+    content: ""
+    formula: "True"
+    weight: 100
+    low: 0
+    high: 1
+    target_defeater: ""
+    evidence: []
+    justification: ""
+    placeholder: false
+    type: ""
+    provenance: ""
+edges:
+  - id: E-1-mxqeqmfm
+    source: STRATEGY-001
+    target: CLAIM-001
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-2-mxqeqmgf
+    source: CLAIM-002
+    target: STRATEGY-001
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-3-mxqeqmha
+    source: CLAIM-003
+    target: STRATEGY-001
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-4-mxqeqmi2
+    source: CLAIM-004
+    target: STRATEGY-001
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-5-mxqeqmiu
+    source: STRATEGY-002
+    target: CLAIM-002
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-6-mxqeqmjp
+    source: EVIDENCE-001
+    target: STRATEGY-002
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-7-mxqeqmkj
+    source: EVIDENCE-002
+    target: STRATEGY-002
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-8-mxqeqmlk
+    source: DEFEATER-001
+    target: STRATEGY-002
+    is_attack: true
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-9-mxqeqmmp
+    source: DEFEATER-002
+    target: STRATEGY-002
+    is_attack: true
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-10-mxqeqmnq
+    source: EVIDENCE-003
+    target: DEFEATER-001
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-11-mxqeqmoi
+    source: EVIDENCE-003
+    target: DEFEATER-002
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-12-mxqeqmpc
+    source: STRATEGY-003
+    target: CLAIM-003
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-13-mxqeqmq8
+    source: EVIDENCE-004
+    target: STRATEGY-003
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-14-mxqeqmr5
+    source: EVIDENCE-005
+    target: STRATEGY-003
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-15-mxqeqms2
+    source: ASSUMPTION-001
+    target: STRATEGY-003
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-16-mxqeqmsz
+    source: ASSUMPTION-002
+    target: STRATEGY-003
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-17-mxqeqmtv
+    source: DEFEATER-003
+    target: STRATEGY-003
+    is_attack: true
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-18-mxqeqmv7
+    source: EVIDENCE-006
+    target: DEFEATER-003
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-19-mxqeqmw5
+    source: STRATEGY-004
+    target: CLAIM-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-20-mxqeqmya
+    source: REQUIREMENT-001
+    target: STRATEGY-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-21-mxqeqmzr
+    source: REQUIREMENT-002
+    target: STRATEGY-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-22-mxqeqn0n
+    source: REQUIREMENT-003
+    target: STRATEGY-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-23-mxqeqn1p
+    source: REQUIREMENT-004
+    target: STRATEGY-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-24-mxqeqn2p
+    source: REQUIREMENT-005
+    target: STRATEGY-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-25-mxqeqn3o
+    source: REQUIREMENT-006
+    target: STRATEGY-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-26-mxqeqn4u
+    source: REQUIREMENT-007
+    target: STRATEGY-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-27-mxqeqn5v
+    source: REQUIREMENT-008
+    target: STRATEGY-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-28-mxqeqn6u
+    source: DEFEATER-004
+    target: STRATEGY-004
+    is_attack: true
+    attack_kind: undercut
+    description: ""
+    weight: 1
+  - id: E-29-mxqeqn82
+    source: EVIDENCE-007
+    target: DEFEATER-004
+    is_attack: false
+    attack_kind: undercut
+    description: ""
+    weight: 1

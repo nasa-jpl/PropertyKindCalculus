@@ -1,0 +1,306 @@
+case: ac_graph.yaml
+bindings: ac_sbvr.yaml
+chain: sbvr/chain.yaml
+vocabulary: NAIF frame case
+formulations:
+  -
+    node: REQUIREMENT-001
+    file: sbvr/statements.yaml
+    identifier: rotation-matrix-is-orthogonal
+    vocabulary: NAIF frame case
+    statement: it is necessary that each rotation matrix is an orthogonal matrix
+    canonical: it is necessary that each rotation matrix is an orthogonal matrix
+    modality: necessity
+    link: content
+    formulation:
+      necessity:
+        quant: each
+        var: rotation-matrix
+        over: rotation-matrix
+        body:
+          instance: rotation-matrix
+          of: orthogonal-matrix
+  -
+    node: REQUIREMENT-002
+    file: sbvr/statements.yaml
+    identifier: product-of-rotation-matrices
+    vocabulary: NAIF frame case
+    statement: "it is necessary that each matrix, each rotation matrix1, each rotation matrix2, if the matrix is the matrix product of the rotation matrix1 and the rotation matrix2, then the matrix is a rotation matrix"
+    canonical: "it is necessary that each matrix, each rotation matrix1, each rotation matrix2, if the matrix is the matrix product of the rotation matrix1 and the rotation matrix2, then the matrix is a rotation matrix"
+    modality: necessity
+    link: content
+    formulation:
+      necessity:
+        quant: each
+        var: matrix
+        over: matrix
+        body:
+          quant: each
+          var: rotation-matrix#1
+          over: rotation-matrix
+          body:
+            quant: each
+            var: rotation-matrix#2
+            over: rotation-matrix
+            body:
+              implies:
+                -
+                  atomic: isMatrixProductOf
+                  bind:
+                    -
+                      role: 1
+                      var: matrix
+                    -
+                      role: 2
+                      var: rotation-matrix#1
+                    -
+                      role: 3
+                      var: rotation-matrix#2
+                -
+                  instance: matrix
+                  of: rotation-matrix
+  -
+    node: REQUIREMENT-003
+    file: sbvr/statements.yaml
+    identifier: coordinate-rotation-angle-in-radians
+    vocabulary: NAIF frame case
+    statement: "it is necessary that each coordinate system rotation, each rotation angle, if the coordinate system rotation is by the rotation angle, then the rotation angle is measured in RADIANS"
+    canonical: "it is necessary that each coordinate system rotation, each rotation angle, if the coordinate system rotation is by the rotation angle, then is measured in RADIANS"
+    modality: necessity
+    link: content
+    formulation:
+      necessity:
+        quant: each
+        var: coordinate-system-rotation
+        over: coordinate-system-rotation
+        body:
+          quant: each
+          var: rotation-angle
+          over: rotation-angle
+          body:
+            implies:
+              -
+                atomic: (coordinate-system-rotation)(isBy)(rotation-angle)
+                args:
+                  - coordinate-system-rotation
+                  - rotation-angle
+              -
+                quant: each
+                var: radians
+                over: radians
+                body:
+                  atomic: isMeasuredIn
+                  args:
+                    - rotation-angle
+                    - radians
+  -
+    node: REQUIREMENT-004
+    file: sbvr/statements.yaml
+    identifier: euler-angle-has-one-axis
+    vocabulary: NAIF frame case
+    statement: it is necessary that each Euler angle is about exactly one coordinate axis
+    canonical: it is necessary that each Euler angle is about exactly one coordinate axis
+    modality: necessity
+    link: content
+    formulation:
+      necessity:
+        quant: each
+        var: euler-angle
+        over: euler-angle
+        body:
+          quant:
+            exactly: 1
+          var: coordinate-axis
+          over: coordinate-axis
+          body:
+            atomic: eulerAngleIsAbout
+            args:
+              - euler-angle
+              - coordinate-axis
+  -
+    node: REQUIREMENT-005
+    file: sbvr/statements.yaml
+    identifier: unit-spice-quaternion-represents-one-matrix
+    vocabulary: NAIF frame case
+    statement: "it is necessary that each SPICE quaternion, if the SPICE quaternion has unit length, then the SPICE quaternion represents exactly one rotation matrix"
+    canonical: "it is necessary that each SPICE quaternion if the SPICE quaternion has unit length, then represents exactly one rotation matrix"
+    modality: necessity
+    link: content
+    formulation:
+      necessity:
+        quant: each
+        var: spice-quaternion
+        over: spice-quaternion
+        body:
+          implies:
+            -
+              atomic: hasUnitLength
+              args:
+                - spice-quaternion
+            -
+              quant:
+                exactly: 1
+              var: rotation-matrix
+              over: rotation-matrix
+              body:
+                atomic: representsMatrix
+                args:
+                  - spice-quaternion
+                  - rotation-matrix
+  -
+    node: REQUIREMENT-006
+    file: sbvr/statements.yaml
+    identifier: quaternion-product-represents-matrix-product
+    vocabulary: NAIF frame case
+    statement: "it is necessary that each SPICE quaternion1, each SPICE quaternion2, each SPICE quaternion3, each rotation matrix1, each rotation matrix2, each rotation matrix3, if the SPICE quaternion1 is the SPICE quaternion product of the SPICE quaternion2 and the SPICE quaternion3 and the SPICE quaternion2 represents the rotation matrix2 and the SPICE quaternion3 represents the rotation matrix3 and the rotation matrix1 is the matrix product of the rotation matrix2 and the rotation matrix3, then the SPICE quaternion1 represents the rotation matrix1"
+    canonical: "it is necessary that each SPICE quaternion1, each SPICE quaternion2, each SPICE quaternion3, each rotation matrix1, each rotation matrix2, each rotation matrix3, if the SPICE quaternion1 is the SPICE quaternion product of the SPICE quaternion2 and the SPICE quaternion3 and the SPICE quaternion2 represents the rotation matrix2 and the SPICE quaternion3 represents the rotation matrix3 and the rotation matrix1 is the matrix product of the rotation matrix2 and the rotation matrix3, then the SPICE quaternion1 represents the rotation matrix1"
+    modality: necessity
+    link: content
+    formulation:
+      necessity:
+        quant: each
+        var: spice-quaternion#1
+        over: spice-quaternion
+        body:
+          quant: each
+          var: spice-quaternion#2
+          over: spice-quaternion
+          body:
+            quant: each
+            var: spice-quaternion#3
+            over: spice-quaternion
+            body:
+              quant: each
+              var: rotation-matrix#1
+              over: rotation-matrix
+              body:
+                quant: each
+                var: rotation-matrix#2
+                over: rotation-matrix
+                body:
+                  quant: each
+                  var: rotation-matrix#3
+                  over: rotation-matrix
+                  body:
+                    implies:
+                      -
+                        and:
+                          -
+                            and:
+                              -
+                                and:
+                                  -
+                                    atomic: isQuaternionProductOf
+                                    bind:
+                                      -
+                                        role: 1
+                                        var: spice-quaternion#1
+                                      -
+                                        role: 2
+                                        var: spice-quaternion#2
+                                      -
+                                        role: 3
+                                        var: spice-quaternion#3
+                                  -
+                                    atomic: representsMatrix
+                                    args:
+                                      - spice-quaternion#2
+                                      - rotation-matrix#2
+                              -
+                                atomic: representsMatrix
+                                args:
+                                  - spice-quaternion#3
+                                  - rotation-matrix#3
+                          -
+                            atomic: isMatrixProductOf
+                            bind:
+                              -
+                                role: 1
+                                var: rotation-matrix#1
+                              -
+                                role: 2
+                                var: rotation-matrix#2
+                              -
+                                role: 3
+                                var: rotation-matrix#3
+                      -
+                        atomic: representsMatrix
+                        args:
+                          - spice-quaternion#1
+                          - rotation-matrix#1
+  -
+    node: REQUIREMENT-007
+    file: sbvr/statements.yaml
+    identifier: definition-states-one-of-three-forms
+    vocabulary: NAIF frame case
+    statement: it is necessary that each frame definition states exactly one rotation matrix or states exactly one SPICE-style quaternion or states some Euler angle
+    canonical: it is necessary that each frame definition states exactly one rotation matrix or states exactly one SPICE quaternion or states some Euler angle
+    modality: necessity
+    link: content
+    formulation:
+      necessity:
+        quant: each
+        var: frame-definition
+        over: frame-definition
+        body:
+          or:
+            -
+              or:
+                -
+                  quant:
+                    exactly: 1
+                  var: rotation-matrix
+                  over: rotation-matrix
+                  body:
+                    atomic: statesMatrix
+                    args:
+                      - frame-definition
+                      - rotation-matrix
+                -
+                  quant:
+                    exactly: 1
+                  var: spice-quaternion
+                  over: spice-quaternion
+                  body:
+                    atomic: statesQuaternion
+                    args:
+                      - frame-definition
+                      - spice-quaternion
+            -
+              quant: some
+              var: euler-angle
+              over: euler-angle
+              body:
+                atomic: statesEulerAngle
+                args:
+                  - frame-definition
+                  - euler-angle
+  -
+    node: REQUIREMENT-008
+    file: sbvr/statements.yaml
+    identifier: stated-quaternion-has-unit-length
+    vocabulary: NAIF frame case
+    statement: "it is necessary that each frame definition, each SPICE-style quaternion, if the frame definition states the SPICE-style quaternion, then the SPICE-style quaternion has unit length"
+    canonical: "it is necessary that each frame definition, each SPICE quaternion, if the frame definition states the SPICE quaternion, then has unit length"
+    modality: necessity
+    link: content
+    formulation:
+      necessity:
+        quant: each
+        var: frame-definition
+        over: frame-definition
+        body:
+          quant: each
+          var: spice-quaternion
+          over: spice-quaternion
+          body:
+            implies:
+              -
+                atomic: statesQuaternion
+                args:
+                  - frame-definition
+                  - spice-quaternion
+              -
+                atomic: hasUnitLength
+                args:
+                  - spice-quaternion

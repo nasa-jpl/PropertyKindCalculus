@@ -1,0 +1,28 @@
+bindings:
+  __case__:
+    file: sbvr/chain.yaml
+    identifier: NAIF frame case
+  REQUIREMENT-001:
+    file: sbvr/statements.yaml
+    identifier: rotation-matrix-is-orthogonal
+  REQUIREMENT-002:
+    file: sbvr/statements.yaml
+    identifier: product-of-rotation-matrices
+  REQUIREMENT-003:
+    file: sbvr/statements.yaml
+    identifier: coordinate-rotation-angle-in-radians
+  REQUIREMENT-004:
+    file: sbvr/statements.yaml
+    identifier: euler-angle-has-one-axis
+  REQUIREMENT-005:
+    file: sbvr/statements.yaml
+    identifier: unit-spice-quaternion-represents-one-matrix
+  REQUIREMENT-006:
+    file: sbvr/statements.yaml
+    identifier: quaternion-product-represents-matrix-product
+  REQUIREMENT-007:
+    file: sbvr/statements.yaml
+    identifier: definition-states-one-of-three-forms
+  REQUIREMENT-008:
+    file: sbvr/statements.yaml
+    identifier: stated-quaternion-has-unit-length
