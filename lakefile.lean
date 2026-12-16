@@ -287,6 +287,7 @@ lean_lib «Dimension» where
     .one `PropertyKindCalculus.QuantityReal,
     .one `PropertyKindCalculus.Observable,
     .one `PropertyKindCalculus.FrameReal,
+    .one `PropertyKindCalculus.QuaternionReal,
     .one `PropertyKindCalculus.BoundsReal,
     .one `PropertyKindCalculus.CompositeReal,
     .one `PropertyKindCalculus.UnitReal,

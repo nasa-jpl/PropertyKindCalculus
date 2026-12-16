@@ -31,6 +31,7 @@ public import PropertyKindCalculus.AggregationLaws
 meta import PropertyKindCalculus.AggregationLaws
 public import PropertyKindCalculus.FrameReal
 meta import PropertyKindCalculus.FrameReal
+public import PropertyKindCalculus.Requirements.RotationAnnotations
 public import PropertyKindCalculus.DimensionExamples.UnitConversion
 meta import PropertyKindCalculus.DimensionExamples.UnitConversion
 public import PropertyKindCalculus.DimensionExamples.Frames

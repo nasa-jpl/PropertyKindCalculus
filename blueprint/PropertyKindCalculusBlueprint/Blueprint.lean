@@ -95,6 +95,10 @@ def sysmlComparisonTable : DocTable := mdTable true
    "proved theorems (preorder, homomorphism, monotonicity)"]
   ]
 
+-- The traceability table elaborates as one term with five cells per evidence link.
+-- Give this document room for the R20 links without changing the library limits.
+set_option maxRecDepth 32768
+
 #doc (Manual) "A Property Kind Calculus for Metrology: proving quantity and unit laws in Lean, from ISO/IEC 80000 to measurement uncertainty" =>
 %%%
 shortTitle := "A Property Kind Calculus for Measurement Metrology"
