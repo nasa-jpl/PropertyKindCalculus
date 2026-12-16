@@ -1,6 +1,6 @@
 /-
 `paradigm.tape_m` — the **tape recording monad** `TapeM α` and the elementwise recorders the tape
-carrier is built on, over TorchLean's CPU tape `Tape (SomeTensor α)`.
+carrier is built on, over TorchLean's CPU tape `Tape (Tape.Value α)`.
 
 TorchLean records every operator through one entry, `Tape.apply`, from its operator table
 (`TorchLean.Op`). This module names the elementwise fragment the kernels use (`add`/`sub`/`mul`/
@@ -24,10 +24,10 @@ open TorchLean
 namespace PropertyKindCalculus.Paradigm
 
 /-- The CPU autograd tape over the scalar `α`. -/
-abbrev CpuTape (α : Type) [Storage α] : Type := Tape (SomeTensor α)
+abbrev CpuTape (α : Type) [Storage α] : Type := Tape (Tape.Value α)
 
 /-- A node of a CPU tape. -/
-abbrev CpuNode (α : Type) [Storage α] : Type := Tape.Node (SomeTensor α)
+abbrev CpuNode (α : Type) [Storage α] : Type := Tape.Node (Tape.Value α)
 
 namespace CpuTape
 
@@ -55,14 +55,14 @@ def sub (t : CpuTape α) (a b : Nat) : Result (CpuTape α × Nat) :=
 def mul (t : CpuTape α) (a b : Nat) : Result (CpuTape α × Nat) :=
   binary t "mul" (Op.mul (s := s)) a b
 def div (t : CpuTape α) (a b : Nat) : Result (CpuTape α × Nat) :=
-  binary t "div" (Op.div (s := s)) a b
-/-- Real power with a run-time exponent (`Op.powValue`): both operands are parents of the node. -/
+  binary t "div" (Op.div (s := s) .none) a b
+/-- Real power with a live exponent (`Op.pow (exponent := .live)`): both operands are parents of the node. -/
 def pow (t : CpuTape α) (a b : Nat) : Result (CpuTape α × Nat) :=
-  binary t "pow" (Op.powValue (s := s)) a b
+  binary t "pow" (Op.pow (s := s) (exponent := .live)) a b
 def min (t : CpuTape α) (a b : Nat) : Result (CpuTape α × Nat) :=
-  binary t "min" (Op.min (s := s)) a b
+  binary t "min" (Op.minimum (s := s)) a b
 def max (t : CpuTape α) (a b : Nat) : Result (CpuTape α × Nat) :=
-  binary t "max" (Op.max (s := s)) a b
+  binary t "max" (Op.maximum (s := s)) a b
 def fmin (t : CpuTape α) (a b : Nat) : Result (CpuTape α × Nat) :=
   binary t "fmin" (Op.fmin (s := s)) a b
 def fmax (t : CpuTape α) (a b : Nat) : Result (CpuTape α × Nat) :=
@@ -79,7 +79,7 @@ def log (t : CpuTape α) (x : Nat) : Result (CpuTape α × Nat) :=
 /-- Append a leaf holding the tensor `x`. -/
 def leaf (t : CpuTape α) (x : Tensor α s) (name : Option String := none)
     (requiresGrad : Bool := true) : CpuTape α × Nat :=
-  Tape.leaf t (SomeTensor.ofTensor x) name requiresGrad
+  Tape.leaf t (Tape.Value.ofTensor x) name requiresGrad
 
 end CpuTape
 

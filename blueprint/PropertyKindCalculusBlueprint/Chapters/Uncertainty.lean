@@ -665,7 +665,7 @@ on the pinned toolchain, a structure over core's `Float.Model` — `examples.tap
 not the float32 this verdict is about, so the certified check is *stated* on the
 *computable* `IEEE32Exec` word, FloatLib's `ExecFloat.Binary 8 23` (and the runtime `Float32` carrier is then proved to compute exactly
 this verdict — the next node). There the ULP is genuinely computed from a bit pattern (`ulpExp?`, matching
-the spec `ulp₃₂` whenever it answers — `none` on NaNs and infinities), and the kernel's absorption test `absorbs s δ` — the float32 sum is unchanged —
+the spec `ulp₃₂` whenever it answers — `none` on NaNs and infinities), and the kernel's absorption test `isAddAbsorbed s δ` — the float32 sum is unchanged —
 *certifies* the specification: the exact real sum rounds back under $`\mathrm{round}_{32}`. So the
 computed adequacy verdict is provably the specified {uses "thm_uq_adequacy_verdict"}[A3] one, on the
 finite fragment. The residual `Float32 ↔ IEEE32Exec` step is a FloatLib theorem over Lean's logical
@@ -675,9 +675,9 @@ agree with that logical model — the irreducible hardware trust boundary.
 
 :::proof "thm_uq_exec_bridge"
 Realized over `ℝ`/`IEEE32Exec` (Stage 3.3, `Adequacy.ExecBridge`). `exec_verdict_sound` is TorchLean's
-`round_add_eq_left_of_absorbs` read at `round₃₂` (a 3-line corollary of the
+`roundAt_add_eq_left_of_isAddAbsorbed` read at `round₃₂` (a 3-line corollary of the
 `ExecFloat.Binary.toReal_add_eq_roundAt` op-level refinement of FloatLib, since FloatLib's `Model.roundAt binary32` *is* `round₃₂`):
-when `absorbs s δ` fires and the sum is finite, `round₃₂(\mathrm{toReal}\,s + \mathrm{toReal}\,δ) =
+when `isAddAbsorbed s δ` fires and the sum is finite, `round₃₂(\mathrm{toReal}\,s + \mathrm{toReal}\,δ) =
 \mathrm{toReal}\,s`. It uses no ULP query. The executable ULP is a separate result of the same module:
 `ulpExp?` with `bpow_eq_ulp_of_ulpExp?_eq_some` (an answer equals `ulp₃₂`; the query answers on exactly
 the finite fragment). Sorry-free (`[propext, Classical.choice, Quot.sound]`); the executable side is
@@ -689,7 +689,7 @@ axiom profile. The binary64 `Adequacy` carrier stays the illustrative mirror (it
 :::theorem "thm_uq_runtime32" (parent := "uncertainty") (lean := "PropertyKindCalculus.Uncertainty.Adequacy32.add_flag_sound") (tags := "capstone, proved")
 *The runtime adequacy carrier is certified (Stage 3.3, closed from the runtime side).* `Adequacy32`
 is the write-once adequacy carrier with `Float32` magnitudes and uncertainties, and its swamping test
-is `absorbs`-shaped: the at-risk uncertainty $`δ`, added to the binary32 sum $`v`, leaves it
+is `isAddAbsorbed`-shaped: the at-risk uncertainty $`δ`, added to the binary32 sum $`v`, leaves it
 bit-for-bit unchanged (`absorbed v δ`). When that flag fires on finite operands, the exact real sum
 rounds back under $`\mathrm{round}_{32}`: $`\mathrm{round}_{32}(v + δ) = v`. So a verdict a model
 run *emits* — not a verdict on a model of the runtime — is the specified
@@ -717,7 +717,7 @@ Three theorems composed, each from a library the repo already depends on. Core 4
 structure over `Float32.Model`, so the runtime bit equality is `Float32` equality (`Float32.toBits_inj`,
 Batteries). FloatLib's native bridge carries a finite `Float32` sum to the `ExecFloat.Binary 8 23`
 sum (`ExecFloat.Binary.ofFloat32_add_of_isFinite`), so `absorbed v δ` *is* TorchLean's
-`absorbs (ofFloat32 v) (ofFloat32 δ)` (`Adequacy32.absorbs_of_absorbed`), and finiteness transfers
+`isAddAbsorbed (ofFloat32 v) (ofFloat32 δ)` (`Adequacy32.absorbs_of_absorbed`), and finiteness transfers
 (`isFinite_ofFloat32`, via `Model.isFinite_toModel`). `exec_verdict_sound` then reads the absorbed
 model sum as $`\mathrm{round}_{32}` of the exact real sum. `add_absorptions` ties the flag to the
 report the carrier's `+` emits. Sorry-free, `[propext, Classical.choice, Quot.sound]` guarded; the flag
@@ -1139,7 +1139,7 @@ direct-simulation closure.
   collapses to zero), tied back to the self-contained `FLX 24` fact — with `#print axioms` confirming
   no `sorryAx`.
 - `PropertyKindCalculus.UncertaintyExamples.AdequacyExecBridge` — the Stage-3.3 executable↔spec
-  bridge: the ULP query `ulpExp?` and absorption test `absorbs` *run* on concrete float32 bit
+  bridge: the ULP query `ulpExp?` and absorption test `isAddAbsorbed` *run* on concrete float32 bit
   patterns (`#guard`: at $`2^{25}` the ULP is `4`, so a perturbation of `1` is absorbed and `4` is
   not; at $`10^8` the ULP is `8`, so `1` is absorbed and `8` is not), while `exec_verdict` *proves*
   that whenever the kernel reports absorption the exact real sum rounds back under $`\mathrm{round}_{32}`

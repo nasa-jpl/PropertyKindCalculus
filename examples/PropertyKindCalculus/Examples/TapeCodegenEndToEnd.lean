@@ -65,9 +65,9 @@ stays here is the one fact about a *constant scalar leaf* the bridge below needs
 
 /-- `nodeScalar` of a constant scalar leaf is its fill value. -/
 theorem nodeScalar_scalarLeaf (x : Float) :
-    nodeScalar (Tape.Node.leaf (SomeTensor.ofTensor (Tensor.full Shape.scalar x))) = x := by
-  simp [nodeScalar, Tape.Node.leaf, Tensor.full, Tensor.Rep.ofFlatFn,
-    TorchLean.Storage.toArray_ofFn, SomeTensor.ofTensor]
+    nodeScalar (Tape.Node.leaf (Tape.Value.ofTensor (Tensor.full Shape.scalar x))) = x := by
+  simp [nodeScalar, Tape.Node.leaf, Tensor.full, Tensor.ofFlatFn, Tape.Value.toSomeTensor,
+    TorchLean.Storage.toArray_ofFn, Tape.Value.ofTensor, SomeTensor.ofTensor]
 
 /-! ## The combined codegen-faithfulness bridge -/
 
@@ -117,7 +117,7 @@ theorem Faithful_const (env : String → Float) (x : Float) :
   case ev =>
     show evalTape env (t.addNode _).1 = _
     rw [evalTape_addNode, hev]
-    have hleaf : stepVal env vals (Tape.Node.leaf (SomeTensor.ofTensor (Tensor.full S x))) =
+    have hleaf : stepVal env vals (Tape.Node.leaf (Tape.Value.ofTensor (Tensor.full S x))) =
         .ok x := by
       simp only [stepVal, Tape.Node.leaf, Array.isEmpty_empty, ite_true, pure, Except.pure]
       exact congrArg Except.ok (nodeScalar_scalarLeaf x)
@@ -132,7 +132,7 @@ theorem tapeAdd_addNode (tt : CpuTape Float) (idA idB : Nat) {va vb : T}
     (hA : tt.requireValue (s := S) idA = .ok va) (hB : tt.requireValue (s := S) idB = .ok vb) :
     ∃ nd : CpuNode Float, CpuTape.add (s := S) tt idA idB = .ok ((tt.addNode nd).1, tt.size) ∧
       nd.name = some "add" ∧ nd.parents = #[idA, idB] ∧
-      nd.value = SomeTensor.ofTensor (va + vb) := by
+      nd.value = Tape.Value.ofTensor (va + vb) := by
   obtain ⟨nd, hrun, hn, hp, hv⟩ :=
     binary_node tt "add" (Op.add (s := S)) idA idB rfl Op.rule?_add rfl hA hB
   exact ⟨nd, hrun, hn, hp rfl, hv⟩
@@ -141,7 +141,7 @@ theorem tapeSub_addNode (tt : CpuTape Float) (idA idB : Nat) {va vb : T}
     (hA : tt.requireValue (s := S) idA = .ok va) (hB : tt.requireValue (s := S) idB = .ok vb) :
     ∃ nd : CpuNode Float, CpuTape.sub (s := S) tt idA idB = .ok ((tt.addNode nd).1, tt.size) ∧
       nd.name = some "sub" ∧ nd.parents = #[idA, idB] ∧
-      nd.value = SomeTensor.ofTensor (va - vb) := by
+      nd.value = Tape.Value.ofTensor (va - vb) := by
   obtain ⟨nd, hrun, hn, hp, hv⟩ :=
     binary_node tt "sub" (Op.sub (s := S)) idA idB rfl Op.rule?_sub rfl hA hB
   exact ⟨nd, hrun, hn, hp rfl, hv⟩
@@ -150,7 +150,7 @@ theorem tapeMul_addNode (tt : CpuTape Float) (idA idB : Nat) {va vb : T}
     (hA : tt.requireValue (s := S) idA = .ok va) (hB : tt.requireValue (s := S) idB = .ok vb) :
     ∃ nd : CpuNode Float, CpuTape.mul (s := S) tt idA idB = .ok ((tt.addNode nd).1, tt.size) ∧
       nd.name = some "mul" ∧ nd.parents = #[idA, idB] ∧
-      nd.value = SomeTensor.ofTensor (va * vb) := by
+      nd.value = Tape.Value.ofTensor (va * vb) := by
   obtain ⟨nd, hrun, hn, hp, hv⟩ :=
     binary_node tt "mul" (Op.mul (s := S)) idA idB rfl Op.rule?_mul rfl hA hB
   exact ⟨nd, hrun, hn, hp rfl, hv⟩
@@ -159,7 +159,7 @@ theorem tapeExp_addNode (tt : CpuTape Float) (xId : Nat) {vx : T}
     (hx : tt.requireValue (s := S) xId = .ok vx) :
     ∃ nd : CpuNode Float, CpuTape.exp (s := S) tt xId = .ok ((tt.addNode nd).1, tt.size) ∧
       nd.name = some "exp" ∧ nd.parents = #[xId] ∧
-      nd.value = SomeTensor.ofTensor (Tensor.exp vx) := by
+      nd.value = Tape.Value.ofTensor (Tensor.exp vx) := by
   obtain ⟨nd, hrun, hn, hp, hv⟩ :=
     unary_node tt "exp" (Op.exp (s := S)) xId rfl Op.rule?_exp rfl hx
   exact ⟨nd, hrun, hn, hp rfl, hv⟩
@@ -175,7 +175,7 @@ theorem Faithful_bin (env : String → Float) (top : Nat → Nat → TapeM Float
        tt.requireValue (s := S) idA = .ok va → tt.requireValue (s := S) idB = .ok vb →
        ∃ nd : CpuNode Float, (top idA idB).run tt = .ok (tt.size, (tt.addNode nd).1) ∧
          nd.name = some nm ∧ nd.parents = #[idA, idB] ∧
-         nd.value = SomeTensor.ofTensor (sop va vb))
+         nd.value = Tape.Value.ofTensor (sop va vb))
     (hcop : ∀ a b : Float, cOp nm [a, b] = .ok (fop a b))
     {a b : TB} {va vb : T} {xa xb : Float}
     (ha : Faithful env a va xa) (hb : Faithful env b vb xb) :
@@ -223,7 +223,7 @@ theorem Faithful_un (env : String → Float) (top : Nat → TapeM Float Nat) (nm
        tt.requireValue (s := S) xId = .ok vx →
        ∃ nd : CpuNode Float, (top xId).run tt = .ok (tt.size, (tt.addNode nd).1) ∧
          nd.name = some nm ∧ nd.parents = #[xId] ∧
-         nd.value = SomeTensor.ofTensor (sop vx))
+         nd.value = Tape.Value.ofTensor (sop vx))
     (hcop : ∀ a : Float, cOp nm [a] = .ok (fop a))
     {a : TB} {vx : T} {xx : Float} (ha : Faithful env a vx xx) :
     Faithful env (TapeBuilder.un top a) (sop vx) (fop xx) := by
@@ -499,7 +499,7 @@ def cseStoredPreserved (t : CpuTape Float) : Bool :=
   let (t', remap) := cseCompact t
   (List.range t.size).all (fun id =>
     match t.getValue? id, t'.getValue? (remap.getD id id) with
-    | some a, some b => (TorchLean.Storage.toArray a.tensor.buffer).toList.map Float.toBits == (TorchLean.Storage.toArray b.tensor.buffer).toList.map Float.toBits
+    | some a, some b => (TorchLean.Storage.toArray a.toSomeTensor.tensor.buffer).toList.map Float.toBits == (TorchLean.Storage.toArray b.toSomeTensor.tensor.buffer).toList.map Float.toBits
     | _, _ => false)
 
 /-- `cseCompact` preserves the recorded AVS `resJac` tape's stored values bit-for-bit — the docstring's

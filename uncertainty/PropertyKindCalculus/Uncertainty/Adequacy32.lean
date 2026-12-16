@@ -8,10 +8,10 @@ its verdict to `round₃₂`. This carrier computes in `Float32` itself. On the 
 `Float32` is `structure Float32 where toModel : Float32.Model` with `+`, `-`, `isFinite`, `toBits`
 defined through core's IEEE binary32 model, and FloatLib's native bridge
 (`ExecFloat.Binary.ofFloat32_add_of_isFinite`) carries a finite `Float32` sum to the
-`ExecFloat.Binary 8 23` sum — the executable model TorchLean's `absorbs`/`round_add_eq_left_of_absorbs`
+`ExecFloat.Binary 8 23` sum — the executable model TorchLean's `isAddAbsorbed`/`roundAt_add_eq_left_of_isAddAbsorbed`
 and `ExecBridge.exec_verdict_sound` are stated over.
 
-The swamping test is therefore `absorbs`-shaped — *the at-risk uncertainty added to the sum leaves
+The swamping test is therefore `isAddAbsorbed`-shaped — *the at-risk uncertainty added to the sum leaves
 the sum unchanged* — so `add_flag_sound` is a theorem, not a mapping: when the flag fires on finite
 operands, the exact real sum rounds back under `round₃₂`. No `log2`/`exp2` (the `opaque` externs)
 appear. What stays trusted is exactly what FloatLib names: the compiled `lean_float32_*` primitives
@@ -61,8 +61,8 @@ def mapVal (f : Float32 → Float32) (a : Adequacy32) : Adequacy32 := { a with v
 /-- The at-risk uncertainty at an addition: the smaller-magnitude operand's. -/
 def riskUnc (a b : Adequacy32) : Float32 := if a.value.abs ≤ b.value.abs then a.unc else b.unc
 
-/-- **The swamping test**, `absorbs`-shaped: a positive at-risk uncertainty that, added to the
-binary32 sum, leaves it *bit-for-bit* unchanged — the same equality TorchLean's `absorbs` decides
+/-- **The swamping test**, `isAddAbsorbed`-shaped: a positive at-risk uncertainty that, added to the
+binary32 sum, leaves it *bit-for-bit* unchanged — the same equality TorchLean's `isAddAbsorbed` decides
 on the model (so `−0 + δ = δ` is never a hit, and NaN never equals itself). -/
 def absorbed (v δ : Float32) : Bool := decide (0.0 < δ) && ((v + δ).toBits == v.toBits)
 
@@ -134,14 +134,14 @@ instance : NumCarrier Adequacy32 := {}
 
 The chain, each step a theorem: core's `Float32` *is* `Float32.Model` (`Float32.toBits_inj`,
 Batteries) → FloatLib's native bridge takes a finite `Float32` sum to the `ExecFloat.Binary 8 23`
-sum (`ofFloat32_add_of_isFinite`) → TorchLean's `round_add_eq_left_of_absorbs`, re-exposed as
+sum (`ofFloat32_add_of_isFinite`) → TorchLean's `roundAt_add_eq_left_of_isAddAbsorbed`, re-exposed as
 `ExecBridge.exec_verdict_sound`, reads the absorbed sum as `round₃₂` of the exact real sum. -/
 
 open FloatLib.Floats (ExecFloat)
 open FloatLib.Floats.ExecFloat.Binary (toModel isFinite ofFloat32_add_of_isFinite
   toModel_ofFloat32)
 open FloatLib.Floats.Formats.BinaryInterchange (Model FloatFormat)
-open TorchLean.IEEE754 (absorbs)
+open TorchLean.IEEE754 (isAddAbsorbed)
 open PropertyKindCalculus.Fp32 (round32)
 
 /-- A `Float32` read into the binary32 executable model. -/
@@ -169,9 +169,9 @@ theorem pos_of_absorbed {v δ : Float32} (h : absorbed v δ = true) : 0.0 < δ :
   of_decide_eq_true ((Bool.and_eq_true _ _).mp h).1
 
 /-- **The runtime flag is TorchLean's model verdict**: on finite operands, `absorbed v δ` is
-`absorbs (ofFloat32 v) (ofFloat32 δ)`. -/
+`isAddAbsorbed (ofFloat32 v) (ofFloat32 δ)`. -/
 theorem absorbs_of_absorbed {v δ : Float32} (hv : v.isFinite = true) (hδ : δ.isFinite = true)
-    (h : absorbed v δ = true) : absorbs (ofFloat32 v) (ofFloat32 δ) = true := by
+    (h : absorbed v δ = true) : isAddAbsorbed (ofFloat32 v) (ofFloat32 δ) = true := by
   have h2 : ExecFloat.add (ofFloat32 v) (ofFloat32 δ) = ofFloat32 v := by
     rw [add_ofFloat32 hv hδ, add_eq_of_absorbed h]
   exact decide_eq_true h2

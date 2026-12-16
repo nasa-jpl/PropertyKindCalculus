@@ -58,7 +58,7 @@ def main : IO UInt32 := do
   -- that does not say which it measured is a line nobody can compare. A build with no bridge, or
   -- a CUDA SDK with no visible device, is refused here with exit `2` — distinct from `1`, a
   -- parity failure — rather than left to the first device op's panic.
-  match ← TorchLean.LibTorch.Buffer.RuntimeStatus.query with
+  match ← TorchLean.LibTorch.RuntimeStatus.query with
   | .notLinked =>
     IO.eprintln "CANNOT RUN — this build links no LibTorch bridge (TorchLean's default backend). \
 Build with `-K libtorch=true -K libtorch_home=<CPU-only SDK>` (scripts/libtorch-cpu-sdk.sh) \

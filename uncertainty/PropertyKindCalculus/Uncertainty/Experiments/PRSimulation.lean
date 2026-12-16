@@ -48,19 +48,19 @@ abbrev RTape  := Tape (SomeTensor ℝ)
 abbrev RNode  := Tape.Node (SomeTensor ℝ)
 abbrev Res    := Result
 /-- A P graph: lawful real nodes over the trivial environment. -/
-abbrev PGraph (Γ ss : List Shape) := Tape.Graph (α := ℝ) Unit Γ ss
+abbrev PGraph (Γ : List Shape) (ss : SnocList Shape) := Tape.Graph (α := ℝ) Unit Γ ss
 @[reducible] def mkAny {s : Shape} (t : Tensor ℝ s) : Any := SomeTensor.ofTensor t
 
 /-! ## §1. The forward simulation relation -/
 
 /-- The value P assigns to context slot `i`, shape-erased. -/
-def ctxSlotValue {Γ ss : List Shape} (g : PGraph Γ ss) (xV : CtxVec Γ)
+def ctxSlotValue {Γ : List Shape} {ss : SnocList Shape} (g : PGraph Γ ss) (xV : CtxVec Γ)
     (i : Fin (Γ ++ ss).length) : Any :=
   mkAny (Tensor.ofVec (s := (Γ ++ ss).get i)
     (CtxVec.getBlock (Γ := Γ ++ ss) i (g.toData.evalVec () xV)))
 
 /-- The tape stores, slot by slot, the values of `evalVec`. -/
-def ForwardSim {Γ ss : List Shape} (g : PGraph Γ ss) (xV : CtxVec Γ) (t : RTape) : Prop :=
+def ForwardSim {Γ : List Shape} {ss : SnocList Shape} (g : PGraph Γ ss) (xV : CtxVec Γ) (t : RTape) : Prop :=
   t.nodes.size = (Γ ++ ss).length ∧
   ∀ i : Fin (Γ ++ ss).length, t.getValue? i.val = some (ctxSlotValue g xV i)
 
@@ -72,12 +72,12 @@ theorem toAnyArray_getElem? {ss : List Shape} (xs : TensorPack ℝ ss) (i : Fin 
   exact congrArg some (TensorPack.get_erase xs i)
 
 /-- The lowered tape forward-simulates its graph. -/
-theorem forwardSim_toTape {Γ ss : List Shape} (g : PGraph Γ ss) (x : TensorPack ℝ Γ) :
+theorem forwardSim_toTape {Γ : List Shape} {ss : SnocList Shape} (g : PGraph Γ ss) (x : TensorPack ℝ Γ) :
     ForwardSim g (TensorPack.toVec x) (GraphData.toTape g.toData x ()).1 := by
   have hsize := GraphData.toTape_nodes_size g.toData x ()
   have hvals := GraphData.toTape_values_eq g.toData x ()
   have hctx := GraphData.toTape_ctx_eq_eval g.toData x ()
-  refine ⟨by simp [hsize], ?_⟩
+  refine ⟨by simp [hsize, SnocList.length_toList], ?_⟩
   intro i
   have hread : (GraphData.toTape g.toData x ()).1.getValue? i.val
       = (TensorPack.erase (g.toData.eval x ()))[i.val]? := by
@@ -97,7 +97,7 @@ def ArrCorr {Γ' : List Shape} (v : CtxVec Γ') (arr : Array Any) : Prop :=
     arr[i.val]? = some (mkAny (Tensor.ofVec (s := Γ'.get i) (CtxVec.getBlock (Γ := Γ') i v)))
 
 /-- The `Γ`-prefix of an erased pack is the erased `Γ`-part. -/
-theorem toAnyArray_extract_takeLeft {Γ ss : List Shape} (w : TensorPack ℝ (Γ ++ ss)) :
+theorem toAnyArray_extract_takeLeft {Γ : List Shape} {ss : SnocList Shape} (w : TensorPack ℝ (Γ ++ ss)) :
     (TensorPack.erase w).extract 0 Γ.length = TensorPack.erase (Pack.split (ss₁ := Γ) w).1 := by
   have hlist : ∀ (Γ' : List Shape) (w' : TensorPack ℝ (Γ' ++ ss)),
       (TensorPack.erase (Pack.split (ss₁ := Γ') w').1).toList
@@ -121,9 +121,9 @@ theorem arrCorr_toVec {Γ : List Shape} (u : TensorPack ℝ Γ) :
 
 /-- Pointwise endpoint: on the lowered tape the dense reverse pass succeeds and its `Γ`-prefix
     realises `(fderiv ℝ evalVec x)† seed`. -/
-theorem direct_PR_soundness_compiled_at {Γ ss : List Shape}
+theorem direct_PR_soundness_compiled_at {Γ : List Shape} {ss : SnocList Shape}
     (g : PGraph Γ ss) (x : TensorPack ℝ Γ)
-    (hg : RealGraph.FDerivCorrectAt (Γ := Γ) g.toData () (TensorPack.toVec x))
+    (hg : GraphData.FDerivCorrectAt (Γ := Γ) g.toData () (TensorPack.toVec x))
     (seed : TensorPack ℝ (Γ ++ ss)) :
     ∃ out : Array Any,
       Tape.backwardDenseFrom (t := (GraphData.toTape g.toData x ()).1)
@@ -136,8 +136,8 @@ theorem direct_PR_soundness_compiled_at {Γ ss : List Shape}
   exact arrCorr_toVec _
 
 /-- The endpoint for an everywhere-differentiable graph. -/
-theorem direct_PR_soundness_compiled {Γ ss : List Shape}
-    (g : PGraph Γ ss) (hg : RealGraph.FDerivCorrect (Γ := Γ) g.toData ())
+theorem direct_PR_soundness_compiled {Γ : List Shape} {ss : SnocList Shape}
+    (g : PGraph Γ ss) (hg : GraphData.FDerivCorrect (Γ := Γ) g.toData ())
     (x : TensorPack ℝ Γ) (seed : TensorPack ℝ (Γ ++ ss)) :
     ∃ out : Array Any,
       Tape.backwardDenseFrom (t := (GraphData.toTape g.toData x ()).1)
@@ -152,12 +152,13 @@ def AccShapeAligned (t : RTape) (acc : Array Any) : Prop :=
     t.getNode? i = some node → acc[i]? = some g → g.shape = node.value.shape
 
 /-- Backward closures are *shape-total*: fed a cotangent of the node's own shape (which is what
-    `backwardDenseFromStep` always passes), the closure succeeds, and every contribution targets
-    an existing node at that node's shape. -/
+    `backwardDenseFromStep` always passes), the closure succeeds, its parent positions resolve
+    (`Node.contributions`), and every resolved contribution targets an existing node at that
+    node's shape. -/
 def BackwardShapeWF (t : RTape) : Prop :=
   ∀ (i : Nat) (node : RNode), t.getNode? i = some node →
     ∀ d : Tensor ℝ node.value.shape,
-      ∃ contribs, node.backward ⟨node.value.shape, d⟩ = .ok contribs ∧
+      ∃ contribs, node.contributions i ⟨node.value.shape, d⟩ = .ok contribs ∧
         ∀ pc ∈ contribs, ∃ pnode : RNode,
           t.getNode? pc.1 = some pnode ∧ pc.2.shape = pnode.value.shape
 
@@ -271,7 +272,8 @@ theorem backwardDenseFromStep_ok (t : RTape) (hwf : BackwardShapeWF t)
   set node := t.nodes[id]'hid with hnode_def
   by_cases hreq : node.requiresGrad = false
   · refine ⟨acc, ?_, hsize, hslots⟩
-    simp [Tape.backwardDenseFromStep, hnode, hreq,
+    rw [Tape.backwardDenseFromStep_eq]
+    simp [hnode, hreq,
       bind, Except.bind, pure, Except.pure]
   · have hreq' : node.requiresGrad = true := by
       cases hb : node.requiresGrad
@@ -288,7 +290,8 @@ theorem backwardDenseFromStep_ok (t : RTape) (hwf : BackwardShapeWF t)
     refine ⟨acc', ?_, hacc'⟩
     simp only [SomeTensor.cast] at hbackward
     have hfold' : Array.foldlM (fun x y => Tape.addGradAll t x y.1 y.2) acc contribs = .ok acc' := hfold
-    simp [Tape.backwardDenseFromStep, hnode, hreq', hg, hshape,
+    rw [Tape.backwardDenseFromStep_eq]
+    simp [hnode, hreq', hg, hshape,
       SomeTensor.cast, hbackward, hfold', bind, Except.bind, pure, Except.pure]
 
 /-- The reverse loop over the first `n` ids succeeds and preserves the invariant. -/
@@ -303,7 +306,8 @@ theorem backwardDenseFromLoop_ok (t : RTape) (hwf : BackwardShapeWF t) :
       obtain ⟨out, hloop, hout⟩ :=
         backwardDenseFromLoop_ok t hwf n (Nat.le_of_succ_le hn) acc' hacc'
       exact ⟨out, by
-        simp [Tape.backwardDenseFromLoop, hstep, hloop,
+        rw [Tape.backwardDenseFromLoop_succ]
+        simp [hstep, hloop,
           bind, Except.bind], hout⟩
 
 /-! ## §3. Partiality: R returns `.ok` under `BackwardShapeWF`
@@ -313,7 +317,7 @@ success needs `BackwardShapeWF`. R never inspects values, so `.ok` is independen
 differentiability. -/
 
 /-- `ForwardSim` + a seed realising some cotangent context give the fold invariant. -/
-theorem accShapeAligned_of_sim {Γ ss : List Shape} {g : PGraph Γ ss} {xV : CtxVec Γ}
+theorem accShapeAligned_of_sim {Γ : List Shape} {ss : SnocList Shape} {g : PGraph Γ ss} {xV : CtxVec Γ}
     {t : RTape} (hsim : ForwardSim g xV t)
     {seedFull : CtxVec (Γ ++ ss)} {seedArr : Array Any}
     (hseed : ArrCorr seedFull seedArr) :
@@ -345,7 +349,7 @@ theorem accShapeAligned_of_sim {Γ ss : List Shape} {g : PGraph Γ ss} {xV : Ctx
     closures, from any seed realising a cotangent context.  (Original obligation, CLOSED with
     the `BackwardShapeWF` refinement; the invariant on the output comes for free.) -/
 theorem backwardDenseFrom_ok
-    {Γ ss : List Shape} (g : PGraph Γ ss) (xV : CtxVec Γ)
+    {Γ : List Shape} {ss : SnocList Shape} (g : PGraph Γ ss) (xV : CtxVec Γ)
     (t : RTape) (hsim : ForwardSim g xV t) (hwf : BackwardShapeWF t)
     (seedFull : CtxVec (Γ ++ ss)) (seedArr : Array Any) (hseed : ArrCorr seedFull seedArr) :
     ∃ out : Array Any, Tape.backwardDenseFrom (t := t) seedArr = .ok out ∧
@@ -367,7 +371,7 @@ theorem backwardShapeWF_empty : BackwardShapeWF ((Tape.empty : RTape)) := by
     `BackwardShapeWF` (old closures never see the new id; targets persist under push). -/
 theorem backwardShapeWF_addNode (t : RTape) (hwf : BackwardShapeWF t) (node : RNode)
     (hnode : ∀ d : Tensor ℝ node.value.shape,
-      ∃ contribs, node.backward ⟨node.value.shape, d⟩ = .ok contribs ∧
+      ∃ contribs, node.contributions t.nodes.size ⟨node.value.shape, d⟩ = .ok contribs ∧
         ∀ pc ∈ contribs, ∃ pnode : RNode,
           t.getNode? pc.1 = some pnode ∧ pc.2.shape = pnode.value.shape) :
     BackwardShapeWF (t.addNode node).1 := by
@@ -417,7 +421,7 @@ theorem backwardShapeWF_addNode (t : RTape) (hwf : BackwardShapeWF t) (node : RN
 /-- Leaves are shape-total (their closure returns no contributions). -/
 theorem backwardShapeWF_leaf {s : Shape} (t : RTape) (hwf : BackwardShapeWF t)
     (v : Tensor ℝ s) (name : Option String) (rg : Bool) :
-    BackwardShapeWF (CpuTape.leaf t v name rg).1 := by
-  exact backwardShapeWF_addNode t hwf _ (fun d => ⟨#[], rfl, by simp⟩)
+    BackwardShapeWF (Tape.leaf t (mkAny v) name rg).1 := by
+  exact backwardShapeWF_addNode t hwf _ (fun d => ⟨#[], Tape.Node.contributions_leaf _ _ _ _ _, by simp⟩)
 
 end PRSim

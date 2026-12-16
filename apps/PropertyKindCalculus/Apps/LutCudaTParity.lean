@@ -163,7 +163,7 @@ def check (tbl : LutTable) (ps : Array (Float × Float)) (label : String) (got :
 
 /-- Whether a LibTorch bridge with a CUDA device is linked. -/
 def cudaLinked : IO Bool := do
-  match ← TorchLean.LibTorch.Buffer.RuntimeStatus.query with
+  match ← TorchLean.LibTorch.RuntimeStatus.query with
   | .nativeAvailable => do
     match ← TorchLean.LibTorch.deviceKind with
     | .cuda => pure true
@@ -360,7 +360,7 @@ def runExtrema (dir : System.FilePath) (cc : Bool) : IO Nat := do
         for p in [0:n] do
           bad := bad + (← report "C stub" p j ((ofHex8? words[j * n + p]!).getD 0.0))
     IO.println s!"extrema C stub: {ids.length * n} outputs compared with the stated expectations."
-  if (← TorchLean.LibTorch.Buffer.RuntimeStatus.query) matches .nativeAvailable then
+  if (← TorchLean.LibTorch.RuntimeStatus.query) matches .nativeAvailable then
     let s : Shape := [pairs.size]
     let a : CudaCarrier.CudaT s := .ofFloatArray ⟨pairs.map (·.1)⟩
     let b : CudaCarrier.CudaT s := .ofFloatArray ⟨pairs.map (·.2)⟩
@@ -527,7 +527,7 @@ def runPower (dir : System.FilePath) (cc : Bool) (julia : Option String) : IO Na
             | some v => bad := bad + (← report label f32 p j v)
             | none => IO.eprintln s!"Julia power: unreadable result {words[base + p * k + j]!}"; bad := bad + 1
       IO.println s!"power Julia: {2 * k * n} outputs compared with the stated expectations."
-  if (← TorchLean.LibTorch.Buffer.RuntimeStatus.query) matches .nativeAvailable then
+  if (← TorchLean.LibTorch.RuntimeStatus.query) matches .nativeAvailable then
     -- Each probe alone, a batch shorter than any vector block, then all of them four times over
     -- in one batch, whose first copy is clear of the scalar remainder at any vector width.
     -- Values are compared; which ATen code path produced them is not observable from here.

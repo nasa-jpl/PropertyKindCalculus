@@ -260,14 +260,14 @@ instead (`checkScalarLeaves`). A `TapeBuilder.const` leaf stores one element, so
 — the AVS and LM-step `#guard`s run `gen` and so decide it. -/
 def ScalarLeaves (t : CpuTape Float) : Prop :=
   ∀ id nd, t.getNode? id = some nd → nd.parents.isEmpty = true → nd.name = none →
-    (TorchLean.Storage.toArray nd.value.tensor.buffer).size = 1
+    (TorchLean.Storage.toArray nd.value.toSomeTensor.tensor.buffer).size = 1
 
 def checkScalarLeaves (t : CpuTape Float) : Except String Unit :=
   if (List.range t.size).all (fun id =>
       match t.nodes[id]? with
       | some nd =>
           !(nd.parents.isEmpty && nd.name.isNone) ||
-            (TorchLean.Storage.toArray nd.value.tensor.buffer).size == 1
+            (TorchLean.Storage.toArray nd.value.toSomeTensor.tensor.buffer).size == 1
       | none => true) then .ok ()
   else .error "tape_codegen: a constant leaf does not store exactly one scalar"
 

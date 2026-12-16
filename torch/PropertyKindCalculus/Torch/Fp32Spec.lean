@@ -16,16 +16,18 @@ them. A `module` file, like the TorchLean and FloatLib modules it imports.
 
 module
 
-public import TorchLean.Verify.Floats.FP32
+public import TorchLean.Verify.Floats.Rounded
 public import FloatLib.Floats.Formats.BinaryInterchange.Analysis.Sterbenz
 
 @[expose] public section Blanket
 
 open FloatLib.Numerics FloatLib.Floats.Formats.Flocq
 open FloatLib.Floats.Formats.BinaryInterchange (Model FloatFormat)
-open TorchLean (FP32)
 
 namespace PropertyKindCalculus.Fp32
+
+/-- Rounded-real binary32 arithmetic: TorchLean's `Rounded` at `FloatFormat.binary32`. -/
+abbrev FP32 : Type := TorchLean.Rounded FloatFormat.binary32
 
 /-- The binary32 exponent grid: 24 bits of precision with gradual underflow down to `2^-149`
 (`fltExp (-149) 24`) and no upper exponent bound; overflow belongs to the executable word. -/

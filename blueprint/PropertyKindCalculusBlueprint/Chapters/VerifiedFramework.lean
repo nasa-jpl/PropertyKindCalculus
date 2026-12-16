@@ -217,7 +217,7 @@ Every theorem cited here depends on `propext`, `Classical.choice` and `Quot.soun
   * the harvest's reading of the source, which the bisimulation cross-checks rather than trusts
 *
   * Printed program to device
-  * for a table fetch, TorchLean's `CUDA.denotes_emit`: the generated CUDA source denotes the kernel expression `Program.of` certified against its Lean source
+  * for a table fetch, TorchLean's `Kernel.CUDA.denotes_emit`: the generated CUDA source denotes the kernel expression `Program.of` certified against its Lean source
   * the host compiler with contraction and reassociation disabled; the host's IEEE conformance; `exp` and `log` from glibc, libdevice or Julia's `Base.Math`, checked by the parity executables to an ulp bound
 :::
 
@@ -288,7 +288,7 @@ preserved by leaves, constants, `+ - * /`, `^`, `min`, `max`, `fmin`, `fmax`, `e
 `sqrt` and the table fetch; the tactic `tape_shares` closes it for a concrete model.
 :::
 
-:::theorem "vf_thm_kernel_denotes" (parent := "verified_framework") (lean := "TorchLean.CUDA.denotes_emit") (tags := "proved") (effort := "medium")
+:::theorem "vf_thm_kernel_denotes" (parent := "verified_framework") (lean := "TorchLean.Kernel.CUDA.denotes_emit") (tags := "proved") (effort := "medium")
 *The framework's own link.* TorchLean's CUDA emitter: if emission of a kernel expression
 succeeds, the generated source denotes the expression for any arithmetic and for buffer
 contents read through bounds-checked loads. `Program.of` pairs each expression with a proof that
@@ -306,7 +306,7 @@ The demands above were met partly by TorchLean as it stands and partly by change
 it. The ledger has one row per topic and lists every pull request this work opened on
 `lean-dojo/TorchLean` for that topic, each with its state on 2026-11-27. _Merged_ means merged
 into TorchLean's `main`. _Open_ means under review upstream: the calculus reaches an open
-contribution through the `combined` branch of this work's fork, which is TorchLean's `main` with
+contribution through the `combined-next` branch of this work's fork, which is TorchLean's `main` with
 the open branches merged on top, and which the calculus pins. _Closed_ means closed without a
 merge, and the row says why and which pull request, if any, took the topic up again.
 

@@ -34,36 +34,38 @@ def progMulExp (x0T x1T : Tensor ℝ Shape.scalar) : TapeM ℝ Nat := do
   TapeM.exp (s := Shape.scalar) m
 
 /-- Index of the `mul` output in the context extended by the first node. -/
-def ixm : Idx ((Γ2 ++ []) ++ [Shape.scalar]) Shape.scalar := ⟨⟨2, by decide⟩, rfl⟩
+def ixm : Idx (Γ2 ++ [Shape.scalar]ₛ) Shape.scalar := ⟨⟨2, by decide⟩, rfl⟩
 
 /-- The `exp` node reading the `mul` output. -/
-def expMulNode : Tape.LawfulNode (α := ℝ) Unit ((Γ2 ++ []) ++ [Shape.scalar]) Shape.scalar :=
+def expMulNode : Tape.LawfulNode (α := ℝ) Unit (Γ2 ++ [Shape.scalar]ₛ) Shape.scalar :=
   Tape.LawfulNode.ofArm (Op.exp (s := Shape.scalar)) rfl (ixm, ())
-    (Arm.adj_of_cert₁ fun xs δ => Op.exp_backward_eq_adjoint xs.1 δ)
+    (Op.Rule.adjoint_of_cert (ins := [.value _]) Prod.fst
+      (fun xs δ => Op.exp_backward_eq_adjoint xs.1 δ)
+      (fun _ _ _ => dot_inner₁ _ _))
 
 /-- The two-node graph the program records: `exp (mul x₀ x₁)`. -/
-def mulExpGraph : PRSim.PGraph Γ2 [Shape.scalar, Shape.scalar] :=
+def mulExpGraph : PRSim.PGraph Γ2 [Shape.scalar, Shape.scalar]ₛ :=
   .snoc prodGraph expMulNode
 
 /-- A successful run of `progMulExp` from the empty tape is an eager build of `mulExpGraph`. -/
 theorem progMulExp_run_eagerBuilds (x0T x1T : Tensor ℝ Shape.scalar)
-    {idF : Nat} {t' : PRSim.RTape}
-    (h : (progMulExp x0T x1T).run (Tape.empty : PRSim.RTape) = .ok (idF, t')) :
+    {idF : Nat} {t' : PRSim.VTape}
+    (h : (progMulExp x0T x1T).run (Tape.empty : PRSim.VTape) = .ok (idF, t')) :
     PRSim.EagerBuilds mulExpGraph (.cons x0T (.cons x1T .nil)) t' := by
   have hnil := PRSim.EagerBuilds.nil (Γ := Γ2) (.cons x0T (.cons x1T .nil))
   -- The run is the two pure steps, on the tape of the two leaves.
   simp only [progMulExp, TapeM.run, StateT.run, bind, StateT.bind, TapeM.leaf, TapeM.mul,
     TapeM.exp, TapeM.record, pure, Except.pure, Except.bind] at h
   obtain ⟨t3, hmul', -, -⟩ := TapeFaithful.mul_value
-    (Tape.addLeaves (t := (Tape.empty : PRSim.RTape)) (.cons x0T (.cons x1T .nil))) 0 1
+    (PRSim.addLeaves (Tape.empty : PRSim.VTape) (.cons x0T (.cons x1T .nil))) 0 1
     (hnil.inv.requireValue ix0) (hnil.inv.requireValue ix1)
   have hmul : CpuTape.mul (s := Shape.scalar)
-      (Tape.addLeaves (t := (Tape.empty : PRSim.RTape)) (.cons x0T (.cons x1T .nil))) 0 1
+      (PRSim.addLeaves (Tape.empty : PRSim.VTape) (.cons x0T (.cons x1T .nil))) 0 1
         = .ok (t3, 2) := hmul'
   have hmul2 : CpuTape.mul (s := Shape.scalar)
-      (CpuTape.leaf (CpuTape.leaf (Tape.empty : PRSim.RTape) x0T).1 x1T).1
-      (CpuTape.leaf (Tape.empty : PRSim.RTape) x0T).2
-      (CpuTape.leaf (CpuTape.leaf (Tape.empty : PRSim.RTape) x0T).1 x1T).2 = .ok (t3, 2) := hmul
+      (CpuTape.leaf (CpuTape.leaf (Tape.empty : PRSim.VTape) x0T).1 x1T).1
+      (CpuTape.leaf (Tape.empty : PRSim.VTape) x0T).2
+      (CpuTape.leaf (CpuTape.leaf (Tape.empty : PRSim.VTape) x0T).1 x1T).2 = .ok (t3, 2) := hmul
   rw [hmul2] at h
   cases hexp : CpuTape.exp (s := Shape.scalar) t3 2 with
   | error e => simp [Except.map, hexp] at h
@@ -73,21 +75,25 @@ theorem progMulExp_run_eagerBuilds (x0T x1T : Tensor ℝ Shape.scalar)
     obtain ⟨-, rfl⟩ := h
     have hb := PRSim.EagerBuilds.unary (id := id4) (name := "exp")
       (op := Op.exp (s := Shape.scalar)) rfl ixm
-      (Arm.adj_of_cert₁ fun xs δ => Op.exp_backward_eq_adjoint xs.1 δ)
+      (Op.Rule.adjoint_of_cert (ins := [.value _]) Prod.fst
+      (fun xs δ => Op.exp_backward_eq_adjoint xs.1 δ)
+      (fun _ _ _ => dot_inner₁ _ _))
       (eagerBuilds_prod _ t3 2 hmul) hexp
     exact hb (PRSim.aliasOf_eq_none rfl _) rfl
 
 /-- Differentiability witness for the two-node graph. -/
-def mulExpCorrect : RealGraph.FDerivCorrect (Γ := Γ2) mulExpGraph.toData () :=
-  ⟨prodCorrect, Tape.RealNode.FDerivCorrect.ofArm₁
-    (cert := fun x δ => Op.exp_backward_eq_adjoint x δ)⟩
+def mulExpCorrect : GraphData.FDerivCorrect (Γ := Γ2) mulExpGraph.toData () :=
+  ⟨prodCorrect, NodeData.FDerivCorrect.ofArm (CtxVec.getTensorCLM ixm)
+    (fun v δ => Op.exp_backward_eq_adjoint v δ)
+    (hpullback := fun _ _ _ => dot_inner₁ _ _)⟩
 
 /-- The fderiv endpoint holds on the tape the monadic program recorded. -/
-example (x0T x1T : Tensor ℝ Shape.scalar) {idF : Nat} {t' : PRSim.RTape}
-    (h : (progMulExp x0T x1T).run (Tape.empty : PRSim.RTape) = .ok (idF, t'))
-    (seed : TensorPack ℝ (Γ2 ++ [Shape.scalar, Shape.scalar])) :
+example (x0T x1T : Tensor ℝ Shape.scalar) {idF : Nat} {t' : PRSim.VTape}
+    (h : (progMulExp x0T x1T).run (Tape.empty : PRSim.VTape) = .ok (idF, t'))
+    (seed : TensorPack ℝ (Γ2 ++ [Shape.scalar, Shape.scalar]ₛ)) :
     ∃ out : Array PRSim.Any,
-      Tape.backwardDenseFrom (t := t') (grads0 := TensorPack.erase seed) = .ok out ∧
+      Tape.backwardDenseFrom (t := t') (grads0 := PRSim.liftPack seed) =
+        .ok (out.map Tape.Value.tensor) ∧
       PRSim.ArrCorr
         ((fderiv ℝ (mulExpGraph.toData.evalVec ())
             (TensorPack.toVec (Γ := Γ2) (.cons x0T (.cons x1T .nil)))).adjoint

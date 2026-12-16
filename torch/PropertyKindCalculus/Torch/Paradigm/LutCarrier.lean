@@ -36,9 +36,9 @@ its two products separately: a flat segment can return a neighbour of its sample
 (`a = b = 13100647/65536`, `f = 55/64`), and `a = 4194299`, `b = −6990499`, `f = 3/8` gives `0`
 for the exact `−0.25`. `(a + f·h) + f·h` with `h = b/2 − a/2` gives `0.25` for the exact `0.5` at
 `a = 2²³`, `b = −(2²³ − 1)`, `f = 1/2`. The device kernel is therefore a binary64 kernel on
-binary32 buffers, a capability of the pinned TorchLean revision (`NicolasRouquette/TorchLean`,
-branch `combined`, commit `ea452371e7c15697085ae630ec74452d2d2fca27`): it reads `float`, computes
-in `double` and writes `float`.
+binary32 buffers (`Kernel.Launch.ofStored .binary32 .binary64`, in the pinned TorchLean revision,
+`NicolasRouquette/TorchLean` branch `combined-next`): it reads `float`, computes in `double` and
+writes `float`.
 
 INSTANCES.
 * `Float` — `LutTable.refFetch`, the fp64 reference/oracle (the `evalTapeT` denotation).
@@ -146,7 +146,7 @@ def TapeBuilder.lutFetchM {s : Shape} (tbl : LutTable) (l u : TapeBuilder s) : T
     let v := Tensor.zipWith (fun a b => tbl.refFetch a b) lVal uVal
     let (t', id) := Tape.addNode t
       { name := some tbl.nodeName
-      , value := SomeTensor.ofTensor v
+      , value := Tape.Value.ofTensor v
       , requiresGrad := false
       , parents := #[lId, uId]
       , backward := fun _ => .ok #[] }
@@ -207,8 +207,10 @@ def CudaCarrier.CudaT.lutFetchIO {s : Shape} (tbl : LutTable)
     FloatArray.push
   let table ← Buffer.ofFloatArrayIO fa
   let p := tbl.program
-  let out ← Kernel.runBuffers .binary64 Float.toBits
-    p.expression #[layer.buf, u.buf, table] (Shape.size s).toUInt64 (storage := .binary32)
+  let launch ← IO.ofExcept <| (Kernel.Launch.ofStored .binary32 .binary64
+    (fun x => x.toBits.toNat) 3 p.expression).mapError IO.userError
+  let out ← IO.ofExcept <| (launch.runBuffers #[layer.buf, u.buf, table]
+    (Shape.size s).toUInt64).mapError IO.userError
   return ⟨out⟩
 
 

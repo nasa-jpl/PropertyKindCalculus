@@ -180,7 +180,7 @@ deriving Repr
 /-- Check 2: the curated prose sites. -/
 def sites : List Site := [
   ⟨"README.md", "`leanprover/lean4:v{VER}`", 1⟩,
-  ⟨"UNCERTAINTY.md", "PKC is pinned `v{VER}` (Mathlib v{VER}, TorchLean `combined`)", 1⟩,
+  ⟨"UNCERTAINTY.md", "PKC is pinned `v{VER}` (Mathlib v{VER}, TorchLean `combined-next`)", 1⟩,
   ⟨"lakefile.lean", "Mathlib `v{VER}` pin", 1⟩,
   ⟨"lakefile.lean", "doc-gen4 v{VER}", 1⟩,
   ⟨"blueprint/lakefile.toml", "on the v{VER} toolchain", 1⟩,

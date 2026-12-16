@@ -17,6 +17,10 @@ module proves it for the tape a program actually records, one `Tape.apply` at a 
 Each recorded operator carries two hypotheses about its rule: no alias applies at its parents
 (`min x x` and `max x x` record one parent, which is a different node), and the rule emits its
 contributions in port order.
+
+The eager tape is `Tape (Tape.Value ℝ)` (`VTape`): its values are tensors or data, and its dense
+gradients are `liftPack` of a typed context. The lowered tape of `PRSimulation.lean` stays
+`Tape (SomeTensor ℝ)`.
 -/
 
 module
@@ -26,97 +30,380 @@ public import PropertyKindCalculus.Uncertainty.Experiments.PRSimulation
 @[expose] public noncomputable section Blanket
 
 open TorchLean TorchLean.Tensor TorchLean.Tape PropertyKindCalculus.Paradigm
+open TorchLean.TypedGraph.GraphM (ResolvedArgs)
 
 namespace PRSim
 
-/-- Context addition is associative (through vectorization). -/
-theorem tensorPack_add_assoc {Γ' : List Shape} (a b c : TensorPack ℝ Γ') :
-    TensorPack.add (TensorPack.add a b) c = TensorPack.add a (TensorPack.add b c) := by
-  have h : TensorPack.toVec (TensorPack.add (TensorPack.add a b) c)
-      = TensorPack.toVec (TensorPack.add a (TensorPack.add b c)) := by
-    simp only [TensorPack.toVec_add, add_assoc]
-  simpa using congrArg (TensorPack.ofVec (Γ := Γ')) h
+/-- The eager CPU tape over `ℝ`, with its nodes and values. -/
+abbrev VAny   := Tape.Value ℝ
+abbrev VTape  := Tape (Tape.Value ℝ)
+abbrev VNode  := Tape.Node (Tape.Value ℝ)
+
+/-- A typed tensor as a value of the eager tape. -/
+@[reducible] def mkVal {s : Shape} (t : Tensor ℝ s) : VAny := .tensor (mkAny t)
+
+/-- A typed context as an array of eager-tape values. -/
+def liftPack {ss : List Shape} (w : TensorPack ℝ ss) : Array VAny :=
+  (TensorPack.erase w).map Tape.Value.tensor
+
+@[simp] theorem size_liftPack {ss : List Shape} (w : TensorPack ℝ ss) :
+    (liftPack w).size = ss.length := by simp [liftPack]
+
+theorem liftPack_snoc {ss : List Shape} {τ : Shape} (w : TensorPack ℝ ss) (y : Tensor ℝ τ) :
+    liftPack (Pack.snoc w y) = (liftPack w).push (mkVal y) := by
+  simp [liftPack, mkVal, mkAny]
+
+theorem liftPack_getElem? {ss : List Shape} (w : TensorPack ℝ ss) (i : Fin ss.length) :
+    (liftPack w)[i.val]? = some (mkVal (Pack.get w i)) := by
+  rw [liftPack, Array.getElem?_map, toAnyArray_getElem?]
+  rfl
+
+/-- `liftPack` is injective, so a result stated through it determines the context. -/
+theorem liftPack_injective {ss : List Shape} {a b : TensorPack ℝ ss}
+    (h : liftPack a = liftPack b) : TensorPack.erase a = TensorPack.erase b := by
+  apply Array.ext'
+  have := congrArg Array.toList h
+  simp only [liftPack, Array.toList_map] at this
+  exact List.map_injective_iff.mpr (fun _ _ h => Tape.Value.tensor.inj h) this
+
+/-! ## The reverse pass of a tape extended by one node -/
+
+section Push
+
+variable {V : Type}
+
+/-- Appending a node keeps the nodes at existing ids. -/
+theorem getNode?_addNode_of_lt (t : Tape V) (nd : Tape.Node V) {id : Nat}
+    (hid : id < t.nodes.size) : (t.addNode nd).1.getNode? id = t.getNode? id := by
+  simp [Tape.getNode?, Tape.addNode, Array.getElem?_push_lt hid, Array.getElem?_eq_getElem hid]
+
+variable [GradValue V]
+
+/-- `addGradAll` without the bounds proof of its update. -/
+theorem addGradAll_eq (t : Tape V) (grads : Array V) (id : Nat) (g : V) :
+    Tape.addGradAll t grads id g =
+      match t.getNode? id with
+      | none => .error "autograd: invalid parent id during backward"
+      | some node =>
+        if node.requiresGrad = false then .ok grads
+        else if h : GradValue.shape g = GradValue.shape node.value then
+          (GradValue.check g node.value).bind fun _ =>
+            match grads[id]? with
+            | none => .error "autograd: internal error (gradient array out of bounds)"
+            | some existing =>
+              if hex : GradValue.shape existing = GradValue.shape node.value then
+                (GradValue.add (GradValue.retag existing node.value hex)
+                  (GradValue.retag g node.value h)).map fun s => grads.setIfInBounds id s
+              else .error "autograd: gradient array has wrong shape for node"
+        else .error "autograd: gradient contribution has wrong shape for parent" := by
+  unfold Tape.addGradAll
+  cases t.getNode? id with
+  | none => rfl
+  | some node =>
+    simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+    split
+    · rfl
+    · split
+      · rename_i hshape
+        cases GradValue.check g node.value with
+        | error e => rfl
+        | ok u =>
+          dsimp only
+          split
+          · rename_i hget; simp [hget]
+          · rename_i existing hget
+            simp only [hget]
+            split
+            · rename_i hex
+              generalize GradValue.add (GradValue.retag existing node.value hex)
+                (GradValue.retag g node.value hshape) = r
+              cases r with
+              | error e => rfl
+              | ok s =>
+                have hid : id < grads.size := (Array.getElem?_eq_some_iff.mp hget).1
+                simp [Except.map, Array.setIfInBounds, hid]
+            · rfl
+      · rfl
+
+/-- A successful `addGradAll` keeps the size of the gradient array. -/
+theorem addGradAll_size {t : Tape V} {grads grads' : Array V} {id : Nat} {g : V}
+    (h : Tape.addGradAll t grads id g = .ok grads') : grads'.size = grads.size := by
+  rw [addGradAll_eq] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h; rfl
+    · split at h
+      · cases hc : GradValue.check g _ with
+        | error e => rw [hc] at h; cases h
+        | ok u =>
+          rw [hc] at h
+          dsimp only [Except.bind] at h
+          split at h
+          · cases h
+          · split at h
+            · rename_i existing _ hex
+              generalize GradValue.add (GradValue.retag existing _ hex) _ = r at h
+              cases r with
+              | error e => cases h
+              | ok s => cases h; simp
+            · cases h
+      · cases h
+
+/-- A successful fold of `addGradAll` keeps the size of the gradient array. -/
+theorem foldlM_addGradAll_size (t : Tape V) :
+    ∀ (cs : List (Nat × V)) {acc acc' : Array V},
+      cs.foldlM (fun acc2 (pid, pg) => Tape.addGradAll (t := t) acc2 pid pg) acc = .ok acc' →
+      acc'.size = acc.size
+  | [], _, _, h => by cases h; rfl
+  | (pid, pg) :: tl, acc, acc', h => by
+      cases hret : Tape.addGradAll (t := t) acc pid pg with
+      | error e => simp [List.foldlM, hret, Result.bind_error] at h
+      | ok acc1 =>
+        simp only [List.foldlM, hret, Result.bind_ok] at h
+        exact (foldlM_addGradAll_size t tl h).trans (addGradAll_size hret)
+
+/-- A successful reverse step keeps the size of the gradient array. -/
+theorem backwardDenseFromStep_size {t : Tape V} {acc acc' : Array V} {id : Nat}
+    (h : Tape.backwardDenseFromStep (t := t) acc id = .ok acc') : acc'.size = acc.size := by
+  rw [Tape.backwardDenseFromStep_eq] at h
+  cases hn : t.getNode? id with
+  | none => rw [hn] at h; cases h
+  | some node =>
+    rw [hn] at h
+    simp only [bind, Except.bind, pure, Except.pure] at h
+    split at h
+    · cases h; rfl
+    · cases hg : acc[id]? with
+      | none => rw [hg] at h; cases h
+      | some g =>
+        rw [hg] at h
+        dsimp only at h
+        split at h
+        · rename_i hshape
+          cases hc : GradValue.check g node.value with
+          | error e => rw [hc] at h; cases h
+          | ok u =>
+            rw [hc] at h
+            dsimp only at h
+            cases hb : node.contributions id (GradValue.retag g node.value hshape) with
+            | error e => rw [hb] at h; cases h
+            | ok cs =>
+              rw [hb] at h
+              dsimp only at h
+              rw [← Array.foldlM_toList] at h
+              exact foldlM_addGradAll_size t _ h
+        · cases h
+
+/-- `addGradAll` into the prefix range commutes with pushing an unused last slot. -/
+theorem addGradAll_addNode_push (t : Tape V) (nd : Tape.Node V) (v : V) (acc : Array V)
+    (hacc : acc.size = t.nodes.size) (pid : Nat) (pg : V) (hpid : pid < t.nodes.size) :
+    Tape.addGradAll (t := (t.addNode nd).1) (acc.push v) pid pg =
+      Except.map (fun a => a.push v) (Tape.addGradAll (t := t) acc pid pg) := by
+  have hpidAcc : pid < acc.size := by simpa [hacc] using hpid
+  have hnodePrev : Tape.getNode? (t := t) pid = some (t.nodes[pid]'hpid) := by
+    simp [Tape.getNode?, Array.getElem?_eq_getElem hpid]
+  have hnodeNext : Tape.getNode? (t := (t.addNode nd).1) pid = some (t.nodes[pid]'hpid) := by
+    rw [getNode?_addNode_of_lt t nd hpid, hnodePrev]
+  have hgetPrev : acc[pid]? = some (acc[pid]'hpidAcc) := Array.getElem?_eq_getElem hpidAcc
+  have hgetNext : (acc.push v)[pid]? = some (acc[pid]'hpidAcc) := Array.getElem?_push_lt hpidAcc
+  generalize t.nodes[pid]'hpid = nodeAt at hnodePrev hnodeNext
+  rw [addGradAll_eq, addGradAll_eq]
+  simp only [hnodePrev, hnodeNext, hgetPrev, hgetNext]
+  by_cases hreq : nodeAt.requiresGrad = false
+  · simp [hreq, Except.map]
+  · simp only [ite_eq_right hreq]
+    by_cases hshape : GradValue.shape pg = GradValue.shape nodeAt.value
+    · simp only [dite_eq_left hshape]
+      cases GradValue.check pg nodeAt.value with
+      | error e => rfl
+      | ok u =>
+        dsimp only [Except.bind]
+        by_cases hex : GradValue.shape acc[pid] = GradValue.shape nodeAt.value
+        · simp only [dite_eq_left hex]
+          generalize GradValue.add (GradValue.retag acc[pid] nodeAt.value hex)
+              (GradValue.retag pg nodeAt.value hshape) = r
+          cases r with
+          | error e => rfl
+          | ok s => simp [Except.map, Array.setIfInBounds, hpidAcc, Array.set_push,
+              Nat.lt_succ_of_lt hpidAcc]
+        · simp [hex, Except.map]
+    · simp [hshape, Except.map]
+
+/-- Folding `addGradAll` over contributions into the prefix range commutes with the push. -/
+theorem foldlM_addGradAll_addNode_push (t : Tape V) (nd : Tape.Node V) (v : V) :
+    ∀ (cs : List (Nat × V)) (acc : Array V), acc.size = t.nodes.size →
+      (∀ {pid : Nat} {pg : V}, (pid, pg) ∈ cs → pid < t.nodes.size) →
+      cs.foldlM (fun acc2 (pid, pg) => Tape.addGradAll (t := (t.addNode nd).1) acc2 pid pg)
+          (acc.push v) =
+        Except.map (fun a => a.push v)
+          (cs.foldlM (fun acc2 (pid, pg) => Tape.addGradAll (t := t) acc2 pid pg) acc)
+  | [], acc, _, _ => rfl
+  | (pid, pg) :: tl, acc, hacc, hpids => by
+      have hpid : pid < t.nodes.size := hpids (List.mem_cons_self ..)
+      have hhead := addGradAll_addNode_push t nd v acc hacc pid pg hpid
+      cases hret : Tape.addGradAll (t := t) acc pid pg with
+      | error e =>
+          rw [hret] at hhead
+          simp only [Except.map] at hhead
+          simp [List.foldlM, hret, hhead, Result.bind_error, Except.map]
+      | ok acc1 =>
+          rw [hret] at hhead
+          simp only [Except.map] at hhead
+          simp only [List.foldlM, hret, hhead, Result.bind_ok]
+          exact foldlM_addGradAll_addNode_push t nd v tl acc1
+            ((addGradAll_size hret).trans hacc)
+            (fun hmem => hpids (List.mem_cons_of_mem _ hmem))
+
+/-- A reverse step at a prefix node commutes with the push. -/
+theorem backwardDenseFromStep_addNode_push (t : Tape V) (nd : Tape.Node V) (v : V) {id : Nat}
+    (hid : id < t.nodes.size) (acc : Array V) (hacc : acc.size = t.nodes.size) :
+    Tape.backwardDenseFromStep (t := (t.addNode nd).1) (acc.push v) id =
+      Except.map (fun a => a.push v) (Tape.backwardDenseFromStep (t := t) acc id) := by
+  have hnodePrev : Tape.getNode? (t := t) id = some (t.nodes[id]'hid) := by
+    simp [Tape.getNode?, Array.getElem?_eq_getElem hid]
+  have hnodeNext : Tape.getNode? (t := (t.addNode nd).1) id = some (t.nodes[id]'hid) := by
+    rw [getNode?_addNode_of_lt t nd hid, hnodePrev]
+  have hidAcc : id < acc.size := by simpa [hacc] using hid
+  have hgetAcc : acc[id]? = some (acc[id]'hidAcc) := Array.getElem?_eq_getElem hidAcc
+  have hgetAccPush : (acc.push v)[id]? = some (acc[id]'hidAcc) := Array.getElem?_push_lt hidAcc
+  generalize t.nodes[id]'hid = nodeAt at hnodePrev hnodeNext
+  rw [Tape.backwardDenseFromStep_eq, Tape.backwardDenseFromStep_eq]
+  simp only [hnodePrev, hnodeNext, hgetAcc, hgetAccPush, Bind.bind, Except.bind, Pure.pure,
+    Except.pure]
+  cases hreq : nodeAt.requiresGrad with
+  | false => simp [Except.map]
+  | true =>
+    simp only [Bool.true_eq_false, ite_false]
+    by_cases hshape : GradValue.shape (acc[id]'hidAcc) = GradValue.shape nodeAt.value
+    · simp only [dite_eq_left hshape]
+      cases GradValue.check acc[id] nodeAt.value with
+      | error e => rfl
+      | ok u =>
+        dsimp only
+        cases hback : nodeAt.contributions id (GradValue.retag acc[id] nodeAt.value hshape) with
+        | error e => rfl
+        | ok contribs =>
+          have hfold := foldlM_addGradAll_addNode_push t nd v contribs.toList acc hacc
+            (fun hmem => Nat.lt_trans
+              (Tape.Node.mem_contributions hback (by simpa using hmem)).1 hid)
+          simp only [Array.foldlM_toList] at hfold
+          exact hfold
+    · simp [hshape, Except.map, throw, throwThe, MonadExceptOf.throw]
+
+/-- The reverse loop over the prefix range commutes with the push. -/
+theorem backwardDenseFromLoop_addNode_push (t : Tape V) (nd : Tape.Node V) (v : V) :
+    ∀ (m : Nat), m ≤ t.nodes.size → ∀ (acc : Array V), acc.size = t.nodes.size →
+      Tape.backwardDenseFromLoop (t := (t.addNode nd).1) m (acc.push v) =
+        Except.map (fun a => a.push v) (Tape.backwardDenseFromLoop (t := t) m acc)
+  | 0, _, _, _ => rfl
+  | m + 1, hm, acc, hacc => by
+      rw [Tape.backwardDenseFromLoop_succ, Tape.backwardDenseFromLoop_succ,
+        backwardDenseFromStep_addNode_push t nd v (Nat.lt_of_succ_le hm) acc hacc]
+      cases hstep : Tape.backwardDenseFromStep (t := t) acc m with
+      | error e => rfl
+      | ok acc1 =>
+        exact backwardDenseFromLoop_addNode_push t nd v m (Nat.le_of_succ_le hm) acc1
+          ((backwardDenseFromStep_size hstep).trans hacc)
+
+end Push
+
+/-- Context addition is associative. -/
+theorem tensorPack_add_assoc : ∀ {Γ' : List Shape} (a b c : TensorPack ℝ Γ'),
+    TensorPack.add (TensorPack.add a b) c = TensorPack.add a (TensorPack.add b c)
+  | [], .nil, .nil, .nil => rfl
+  | s :: Γ', .cons x xs, .cons y ys, .cons z zs => by
+      show (Pack.cons (x + y + z) (TensorPack.add (TensorPack.add xs ys) zs) : TensorPack ℝ (s :: Γ')) =
+        Pack.cons (x + (y + z)) (TensorPack.add xs (TensorPack.add ys zs))
+      rw [tensorPack_add_assoc xs ys zs]
+      congr 1
+      apply Tensor.ext
+      intro i
+      simp [Tensor.add_def, add_assoc]
 
 /-- The reverse step at a freshly appended node whose contributions fold to a context addition. -/
 theorem backwardDenseFromStep_addNode {ss : List Shape} {τ : Shape}
-    (t : RTape) (nd : RNode) (seedPrev contrib : TensorPack ℝ ss) (seedOut : Tensor ℝ τ)
+    (t : VTape) (nd : VNode) (seedPrev contrib : TensorPack ℝ ss) (seedOut : Tensor ℝ τ)
     (hsize : t.nodes.size = ss.length)
-    (hreqNd : nd.requiresGrad = true) (hshape : nd.value.shape = τ)
-    {cs : Array (Nat × Any)}
-    (hback : nd.backward (mkAny seedOut) = .ok cs)
-    (hlt : ∀ {pid : Nat} {pg : Any}, (pid, pg) ∈ cs → pid < t.nodes.size)
+    (hreqNd : nd.requiresGrad = true) {y : Tensor ℝ τ} (hval : nd.value = mkVal y)
+    {cs : Array (Nat × VAny)}
+    (hback : nd.contributions t.nodes.size (mkVal seedOut) = .ok cs)
     (hfold : cs.foldlM (fun acc2 (pid, pg) => Tape.addGradAll (t := t) acc2 pid pg)
-        (TensorPack.erase seedPrev) = .ok (TensorPack.erase (TensorPack.add seedPrev contrib))) :
+        (liftPack seedPrev) = .ok (liftPack (TensorPack.add seedPrev contrib))) :
     Tape.backwardDenseFromStep (t := (t.addNode nd).1)
-        ((TensorPack.erase seedPrev).push (mkAny seedOut)) t.nodes.size =
-      .ok ((TensorPack.erase (TensorPack.add seedPrev contrib)).push (mkAny seedOut)) := by
-  have hsizeArr : (TensorPack.erase seedPrev).size = t.nodes.size := by
-    rw [TensorPack.size_erase, hsize]
+        ((liftPack seedPrev).push (mkVal seedOut)) t.nodes.size =
+      .ok ((liftPack (TensorPack.add seedPrev contrib)).push (mkVal seedOut)) := by
+  have hsizeArr : (liftPack seedPrev).size = t.nodes.size := by rw [size_liftPack, hsize]
   have hnodeLast : Tape.getNode? (t := (t.addNode nd).1) t.nodes.size = some nd := by
     simp [Tape.getNode?, Tape.addNode]
-  have haccLast : ((TensorPack.erase seedPrev).push (mkAny seedOut))[t.nodes.size]?
-      = some (mkAny seedOut) := by
+  have haccLast : ((liftPack seedPrev).push (mkVal seedOut))[t.nodes.size]?
+      = some (mkVal seedOut) := by
     rw [← hsizeArr, Array.getElem?_push, ite_eq_left rfl]
-  have hshapeNode : (mkAny seedOut).shape = nd.value.shape := hshape.symm
   have hfoldLast :
       cs.foldlM (fun acc2 (pid, pg) => Tape.addGradAll (t := (t.addNode nd).1) acc2 pid pg)
-        ((TensorPack.erase seedPrev).push (mkAny seedOut)) =
-      .ok ((TensorPack.erase (TensorPack.add seedPrev contrib)).push (mkAny seedOut)) := by
+        ((liftPack seedPrev).push (mkVal seedOut)) =
+      .ok ((liftPack (TensorPack.add seedPrev contrib)).push (mkVal seedOut)) := by
     rw [← Array.foldlM_toList] at hfold ⊢
-    rw [foldlM_addGradAll_addNode_push t nd (mkAny seedOut) cs.toList _ hsizeArr
-      (fun h => hlt (by simpa using h)), hfold]
+    rw [foldlM_addGradAll_addNode_push t nd (mkVal seedOut) cs.toList _ hsizeArr
+      (fun h => (Tape.Node.mem_contributions hback (by simpa using h)).1), hfold]
     rfl
-  subst hshape
-  simp only [GradValue.shape_someTensor, GradValue.retag_someTensor, GradValue.check_someTensor,
-      Tape.backwardDenseFromStep, hnodeLast, haccLast, hreqNd, Result.pure_eq_ok, Result.bind_ok,
-      Bool.true_eq_false, ite_false]
-  rw [dite_eq_left hshapeNode, SomeTensor.ofTensor_cast, hback, Result.bind_ok]
+  rw [Tape.backwardDenseFromStep_eq]
+  simp only [hnodeLast, haccLast, hreqNd, bind, Except.bind, pure, Except.pure,
+    Bool.true_eq_false, ite_false]
+  have hshape : GradValue.shape (mkVal seedOut) = GradValue.shape nd.value := by rw [hval]; rfl
+  rw [dite_eq_left hshape]
+  have hcheck : GradValue.check (mkVal seedOut) nd.value = .ok () := by rw [hval]; rfl
+  have hretag : GradValue.retag (mkVal seedOut) nd.value hshape = mkVal seedOut := by
+    obtain ⟨nm, val, own, rg, ps, ws, bk⟩ := nd
+    dsimp only at hval
+    subst hval
+    rfl
+  rw [hcheck, hretag]
+  dsimp only
+  rw [hback]
   exact hfoldLast
 
 /-- **Inductive step of the eager link**, for any appended node whose contributions fold to the
     context addition of `vjp`. -/
 theorem backwardDenseFrom_addNode {ss : List Shape} {τ : Shape}
-    (t : RTape) (nd : RNode) (vjp : Tensor ℝ τ → TensorPack ℝ ss)
+    (t : VTape) (nd : VNode) (vjp : Tensor ℝ τ → TensorPack ℝ ss)
     (bp : TensorPack ℝ ss → TensorPack ℝ ss)
     (hsize : t.nodes.size = ss.length)
-    (hreqNd : nd.requiresGrad = true) (hshape : nd.value.shape = τ)
-    (hpids : BackwardPidsLt t)
+    (hreqNd : nd.requiresGrad = true) {y : Tensor ℝ τ} (hval : nd.value = mkVal y)
     (hbp : ∀ s : TensorPack ℝ ss,
-      Tape.backwardDenseFrom (t := t) (TensorPack.erase s) = .ok (TensorPack.erase (bp s)))
+      Tape.backwardDenseFrom (t := t) (liftPack s) = .ok (liftPack (bp s)))
     (hnd : ∀ (seedPrev : TensorPack ℝ ss) (seedOut : Tensor ℝ τ), ∃ cs,
-      nd.backward (mkAny seedOut) = .ok cs ∧
-      (∀ {pid : Nat} {pg : Any}, (pid, pg) ∈ cs → pid < t.nodes.size) ∧
+      nd.contributions t.nodes.size (mkVal seedOut) = .ok cs ∧
       cs.foldlM (fun acc2 (pid, pg) => Tape.addGradAll (t := t) acc2 pid pg)
-        (TensorPack.erase seedPrev) =
-          .ok (TensorPack.erase (TensorPack.add seedPrev (vjp seedOut))))
+        (liftPack seedPrev) =
+          .ok (liftPack (TensorPack.add seedPrev (vjp seedOut))))
     (seedPrev : TensorPack ℝ ss) (seedOut : Tensor ℝ τ) :
     Tape.backwardDenseFrom (t := (t.addNode nd).1)
-        (TensorPack.erase (Pack.snoc seedPrev seedOut)) =
-      .ok (TensorPack.erase (Pack.snoc (bp (TensorPack.add seedPrev (vjp seedOut))) seedOut)) := by
-  obtain ⟨cs, hback, hlt, hfold⟩ := hnd seedPrev seedOut
+        (liftPack (Pack.snoc seedPrev seedOut)) =
+      .ok (liftPack (Pack.snoc (bp (TensorPack.add seedPrev (vjp seedOut))) seedOut)) := by
+  obtain ⟨cs, hback, hfold⟩ := hnd seedPrev seedOut
   have hstepLast := backwardDenseFromStep_addNode t nd seedPrev (vjp seedOut) seedOut hsize
-    hreqNd hshape hback hlt hfold
+    hreqNd hval hback hfold
   generalize hsp : TensorPack.add seedPrev (vjp seedOut) = seedPrev' at hstepLast ⊢
   have htNextSize : (t.addNode nd).1.nodes.size = t.nodes.size + 1 := by simp [Tape.addNode]
-  have hsizeCheck : (TensorPack.erase (Pack.snoc seedPrev seedOut)).size
+  have hsizeCheck : (liftPack (Pack.snoc seedPrev seedOut)).size
       = (t.addNode nd).1.nodes.size := by
-    simp [htNextSize, hsize, TensorPack.size_erase]
-  have hsizePrev' : (TensorPack.erase seedPrev').size = t.nodes.size := by
-    simp [hsize, TensorPack.size_erase]
-  have hloopPrev : Tape.backwardDenseFromLoop (t := t) t.nodes.size (TensorPack.erase seedPrev')
-      = .ok (TensorPack.erase (bp seedPrev')) := by
+    simp [htNextSize, hsize]
+  have hsizePrev' : (liftPack seedPrev').size = t.nodes.size := by simp [hsize]
+  have hloopPrev : Tape.backwardDenseFromLoop (t := t) t.nodes.size (liftPack seedPrev')
+      = .ok (liftPack (bp seedPrev')) := by
     have h := hbp seedPrev'
     unfold Tape.backwardDenseFrom at h
     rwa [ite_eq_left hsizePrev'] at h
   have hloopFinal : Tape.backwardDenseFromLoop (t := (t.addNode nd).1) t.nodes.size
-        ((TensorPack.erase seedPrev').push (mkAny seedOut)) =
-      .ok ((TensorPack.erase (bp seedPrev')).push (mkAny seedOut)) := by
-    rw [backwardDenseFromLoop_addNode_push t nd (mkAny seedOut) hpids t.nodes.size le_rfl _
+        ((liftPack seedPrev').push (mkVal seedOut)) =
+      .ok ((liftPack (bp seedPrev')).push (mkVal seedOut)) := by
+    rw [backwardDenseFromLoop_addNode_push t nd (mkVal seedOut) t.nodes.size le_rfl _
       hsizePrev', hloopPrev]
     rfl
   unfold Tape.backwardDenseFrom
-  rw [ite_eq_left hsizeCheck, htNextSize, TensorPack.erase_snoc,
-    Tape.backwardDenseFromLoop, hstepLast, Result.bind_ok, hloopFinal, TensorPack.erase_snoc]
+  rw [ite_eq_left hsizeCheck, htNextSize, liftPack_snoc,
+    Tape.backwardDenseFromLoop_succ, hstepLast, Result.bind_ok, hloopFinal, liftPack_snoc]
 
 /-- The shape-erased *list* view of a typed context. -/
 def toAnyList : {Γ' : List Shape} → TensorPack ℝ Γ' → List Any
@@ -132,10 +419,10 @@ def toAnyList : {Γ' : List Shape} → TensorPack ℝ Γ' → List Any
 
 /-- Adding the zero context changes nothing. -/
 theorem tensorPack_add_zero :
-    ∀ {Γ' : List Shape} (w : TensorPack ℝ Γ'), TensorPack.add w TensorPack.zero = w
+    ∀ {Γ' : List Shape} (w : TensorPack ℝ Γ'), TensorPack.add w (TensorPack.fill 0) = w
   | [], .nil => rfl
   | s :: Γ', .cons x xs => by
-      show Pack.cons (x + Tensor.full s (0 : ℝ)) (TensorPack.add xs TensorPack.zero) = _
+      show Pack.cons (x + Tensor.full s (0 : ℝ)) (TensorPack.add xs (TensorPack.fill 0)) = _
       rw [tensorPack_add_zero xs]
       simp
 
@@ -143,11 +430,11 @@ theorem tensorPack_add_zero :
 theorem toAnyList_add_single :
     ∀ {Γ' : List Shape} {s : Shape} (w : TensorPack ℝ Γ') (c : Idx Γ' s) (u : Tensor ℝ s),
       toAnyList (TensorPack.add w (TensorPack.single c u))
-        = (toAnyList w).set c.i.val
-            (mkAny (Pack.get w c.i + Tensor.castShape u c.h.symm))
+        = (toAnyList w).set c.pos.val
+            (mkAny (Pack.get w c.pos + Tensor.castShape u c.get_eq.symm))
   | s0 :: Γ', s, .cons x xs, ⟨⟨0, h0⟩, h⟩, u => by
       show toAnyList (Pack.cons (x + (Tensor.castShape u h.symm : Tensor ℝ s0))
-              (TensorPack.add xs TensorPack.zero))
+              (TensorPack.add xs (TensorPack.fill 0)))
           = (mkAny x :: toAnyList xs).set 0 (mkAny (x + (Tensor.castShape u h.symm : Tensor ℝ s0)))
       rw [tensorPack_add_zero]
       rfl
@@ -162,215 +449,284 @@ theorem toAnyList_add_single :
       rw [toAnyList_add_single xs ⟨⟨j, Nat.lt_of_succ_lt_succ hj⟩, by simpa using h⟩ u]
       rfl
 
-/-- **The sparse accumulate**: one `addGradAll` at slot `c` of an erased context performs the
-    one-hot context addition, when the node at `c` is live and carries the slot's shape. -/
-theorem addGradAll_erase_single {Γ' : List Shape} {s : Shape} (t : RTape)
-    (c : Idx Γ' s) (u : Tensor ℝ s) (node : RNode)
-    (hn : t.getNode? c.i.val = some node) (hrg : node.requiresGrad = true)
-    (hs : node.value.shape = Γ'.get c.i) (w : TensorPack ℝ Γ') :
-    Tape.addGradAll (t := t) (TensorPack.erase w) c.i.val (mkAny u)
-      = .ok (TensorPack.erase (TensorPack.add w (TensorPack.single c u))) := by
+/-- **The sparse accumulate**: one `addGradAll` at slot `c` of a context performs the one-hot
+    context addition, when the node at `c` is live and holds a tensor of the slot's shape. -/
+theorem addGradAll_erase_single {Γ' : List Shape} {s : Shape} (t : VTape)
+    (c : Idx Γ' s) (u : Tensor ℝ s) (node : VNode)
+    (hn : t.getNode? c.pos.val = some node) (hrg : node.requiresGrad = true)
+    {v : Tensor ℝ (Γ'.get c.pos)} (hs : node.value = mkVal v) (w : TensorPack ℝ Γ') :
+    Tape.addGradAll (t := t) (liftPack w) c.pos.val (mkVal u)
+      = .ok (liftPack (TensorPack.add w (TensorPack.single c u))) := by
   obtain ⟨i, h⟩ := c
   subst h
-  obtain ⟨nm, ⟨vs, vt⟩, own, rg, ps, cl, bk⟩ := node
-  have hs' : vs = Γ'.get i := hs
-  subst hs'
-  have hrg' : rg = true := hrg
-  subst hrg'
-  have hlt : i.val < (TensorPack.erase w).size := by simp
-  have harr : (TensorPack.erase w)[i.val]? = some (mkAny (Pack.get w i)) :=
-    toAnyArray_getElem? w i
-  have hres : TensorPack.erase (TensorPack.add w (TensorPack.single ⟨i, rfl⟩ u))
-      = (TensorPack.erase w).set i.val (mkAny (Pack.get w i + u)) hlt := by
+  obtain ⟨nm, val, own, rg, ps, ws, bk⟩ := node
+  dsimp only at hs hrg
+  subst hs hrg
+  have harr : (liftPack w)[i.val]? = some (mkVal (Pack.get w i)) := liftPack_getElem? w i
+  have hres : liftPack (TensorPack.add w (TensorPack.single ⟨i, rfl⟩ u))
+      = (liftPack w).setIfInBounds i.val (mkVal (Pack.get w i + u)) := by
     apply Array.ext'
-    simp [toAnyList_add_single]
-  rw [hres]
-  simp only [Tape.addGradAll, hn, bind, Except.bind, pure, Except.pure, Bool.true_eq_false,
-    ↓reduceIte, GradValue.shape_someTensor, GradValue.retag_someTensor,
-    GradValue.check_someTensor, GradValue.add_someTensor, mkAny, SomeTensor.ofTensor, ↓reduceDIte]
-  split
-  · next hnone => rw [harr] at hnone; cases hnone
-  · next existing hsome =>
-    rw [harr] at hsome
-    cases hsome
-    simp [mkAny, SomeTensor.add, SomeTensor.cast, SomeTensor.ofTensor]
-
+    simp [liftPack, toAnyList_add_single, List.map_set, mkVal]
+  rw [hres, addGradAll_eq]
+  simp only [hn, harr, Bool.true_eq_false, ↓reduceIte]
+  have hshape : GradValue.shape (mkVal u) = GradValue.shape (mkVal v) := rfl
+  have hex : GradValue.shape (mkVal (Pack.get w i)) = GradValue.shape (mkVal v) := rfl
+  rw [dite_eq_left hshape]
+  show Except.bind (Except.ok ()) _ = _
+  dsimp only [Except.bind]
+  rw [dite_eq_left hex]
+  show Except.map _ (Tape.Value.tensor <$> SomeTensor.add (mkAny (Pack.get w i)) (mkAny u)) = _
+  simp [mkAny, SomeTensor.add, SomeTensor.ofTensor, Except.map, mkVal]
+  rfl
 
 /-- What the reverse-pass induction carries about a tape recording the context `ctx`. -/
-structure TapeInv {ss : List Shape} (t : RTape) (ctx : TensorPack ℝ ss)
+structure TapeInv {ss : List Shape} (t : VTape) (ctx : TensorPack ℝ ss)
     (bp : TensorPack ℝ ss → TensorPack ℝ ss) : Prop where
   size : t.nodes.size = ss.length
   req : ∀ i (hi : i < t.nodes.size), (t.nodes[i]'hi).requiresGrad = true
-  vals : t.nodes.map (fun n => n.value) = TensorPack.erase ctx
-  pids : BackwardPidsLt t
+  vals : t.nodes.map (fun n => n.value) = liftPack ctx
   bp_eq : ∀ s : TensorPack ℝ ss,
-    Tape.backwardDenseFrom (t := t) (TensorPack.erase s) = .ok (TensorPack.erase (bp s))
+    Tape.backwardDenseFrom (t := t) (liftPack s) = .ok (liftPack (bp s))
 
 /-- Appending a live node whose contributions fold to the context addition of `vjp` keeps the
     invariant, with the `snoc` reverse program. -/
-theorem TapeInv.addNode {ss : List Shape} {τ : Shape} {t : RTape} {ctx : TensorPack ℝ ss}
+theorem TapeInv.addNode {ss : List Shape} {τ : Shape} {t : VTape} {ctx : TensorPack ℝ ss}
     {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp)
-    (nd : RNode) (y : Tensor ℝ τ) (vjp : Tensor ℝ τ → TensorPack ℝ ss)
-    (hreqNd : nd.requiresGrad = true) (hval : nd.value = mkAny y)
-    (hlt : ∀ (d : Any) (cs : Array (Nat × Any)), nd.backward d = .ok cs →
-      ∀ {pid : Nat} {pg : Any}, (pid, pg) ∈ cs → pid < t.nodes.size)
+    (nd : VNode) (y : Tensor ℝ τ) (vjp : Tensor ℝ τ → TensorPack ℝ ss)
+    (hreqNd : nd.requiresGrad = true) (hval : nd.value = mkVal y)
     (hnd : ∀ (seedPrev : TensorPack ℝ ss) (seedOut : Tensor ℝ τ), ∃ cs,
-      nd.backward (mkAny seedOut) = .ok cs ∧
+      nd.contributions t.nodes.size (mkVal seedOut) = .ok cs ∧
       cs.foldlM (fun acc2 (pid, pg) => Tape.addGradAll (t := t) acc2 pid pg)
-        (TensorPack.erase seedPrev) =
-          .ok (TensorPack.erase (TensorPack.add seedPrev (vjp seedOut)))) :
+        (liftPack seedPrev) =
+          .ok (liftPack (TensorPack.add seedPrev (vjp seedOut)))) :
     TapeInv (t.addNode nd).1 (Pack.snoc ctx y)
       (fun seed => Pack.snoc
         (bp (TensorPack.add (Pack.unsnoc seed).1 (vjp (Pack.unsnoc seed).2)))
         (Pack.unsnoc seed).2) := by
   have hnodes : (t.addNode nd).1.nodes = t.nodes.push nd := by simp [Tape.addNode]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · simp [hnodes, h.size]
   · intro i hi
     simp only [hnodes, Array.getElem_push]
     split
     · exact h.req i _
     · exact hreqNd
-  · simp [hnodes, h.vals, hval, TensorPack.erase_snoc, mkAny]
-  · intro id n hn d cs hback pid pg hmem
-    by_cases hid : id < t.nodes.size
-    · have hn' : t.getNode? id = some n := by
-        simpa [Tape.getNode?, hnodes, Array.getElem?_push, Nat.ne_of_lt hid] using hn
-      exact h.pids id n hn' d cs hback hmem
-    · have hsz : id < t.nodes.size + 1 := by
-        have := lt_of_getNode?_eq_some hn
-        simpa [hnodes] using this
-      have hidEq : id = t.nodes.size := by omega
-      subst hidEq
-      have hn' : n = nd := by
-        simpa [Tape.getNode?, hnodes] using hn.symm
-      subst hn'
-      exact hlt d cs hback hmem
+  · simp [hnodes, h.vals, hval, liftPack_snoc]
   · intro s
     have hs : s = Pack.snoc (Pack.unsnoc s).1 (Pack.unsnoc s).2 := (Pack.snoc_unsnoc s).symm
     conv_lhs => rw [hs]
-    exact backwardDenseFrom_addNode t nd vjp bp h.size hreqNd (by rw [hval]; rfl) h.pids h.bp_eq
-      (fun sp so => by
-        obtain ⟨cs, hb, hf⟩ := hnd sp so
-        exact ⟨cs, hb, fun hm => hlt _ cs hb hm, hf⟩) _ _
+    exact backwardDenseFrom_addNode t nd vjp bp h.size hreqNd hval h.bp_eq hnd _ _
 
+/-- The invariant transported along an equation of shape lists. -/
+theorem TapeInv.cast {ss ss' : List Shape} (e : ss = ss') {t : VTape} {ctx : TensorPack ℝ ss}
+    {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp) :
+    TapeInv t (Pack.cast e ctx) (fun s => Pack.cast e (bp (Pack.cast e.symm s))) := by
+  subst e
+  simpa using h
+
+/-- The reverse program may be replaced by an equal one. -/
+theorem TapeInv.congr {ss : List Shape} {t : VTape} {ctx ctx' : TensorPack ℝ ss}
+    {bp bp' : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp)
+    (hctx : ctx = ctx') (hbp : ∀ s, bp s = bp' s) : TapeInv t ctx' bp' := by
+  subst hctx
+  obtain rfl : bp = bp' := funext hbp
+  exact h
+
+/-- Appending a leaf keeps the invariant: the leaf's cotangent stays where the seed puts it. -/
+theorem TapeInv.leaf {ss : List Shape} {τ : Shape} {t : VTape} {ctx : TensorPack ℝ ss}
+    {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp) (y : Tensor ℝ τ)
+    (name : Option String) :
+    TapeInv (CpuTape.leaf t y name).1 (Pack.snoc ctx y)
+      (fun seed => Pack.snoc (bp (Pack.unsnoc seed).1) (Pack.unsnoc seed).2) := by
+  refine (h.addNode (Tape.Node.leaf (mkVal y) name true) y (fun _ => TensorPack.fill 0) rfl rfl
+    (fun sp so => ⟨#[], Tape.Node.contributions_leaf _ _ _ _ _, ?_⟩)).congr rfl
+    (fun s => by simp only [tensorPack_add_zero])
+  rw [tensorPack_add_zero]
+  rfl
+
+/-- The empty tape satisfies the invariant of the empty context. -/
+theorem tapeInv_empty : TapeInv (Tape.empty : VTape) (Pack.nil : TensorPack ℝ []) id :=
+  ⟨rfl, fun i hi => absurd hi (by simp [Tape.empty]), by simp [Tape.empty, liftPack, TensorPack.erase],
+    fun s => by
+      cases s
+      unfold Tape.backwardDenseFrom
+      rw [ite_eq_left (by simp [Tape.empty])]
+      rfl⟩
+
+/-- Record every tensor of `x` as a leaf of the eager tape, in order. -/
+def addLeaves (t : VTape) : {Γ : List Shape} → TensorPack ℝ Γ → VTape
+  | [], .nil => t
+  | _ :: _, .cons x xs => addLeaves (CpuTape.leaf t x).1 xs
+
+/-- `addLeaves` appends one leaf per tensor. -/
+theorem addLeaves_nodes : ∀ {Γ : List Shape} (t : VTape) (x : TensorPack ℝ Γ),
+    (addLeaves t x).nodes = t.nodes ++ (liftPack x).map (fun v => Tape.Node.leaf v none true)
+  | [], t, .nil => by simp [addLeaves, liftPack, TensorPack.erase]
+  | _ :: _, t, .cons x xs => by
+      rw [addLeaves, addLeaves_nodes]
+      simp [CpuTape.leaf, Tape.leaf, Tape.addNode, liftPack, TensorPack.erase_cons]
+
+/-- On a tape of leaves the reverse loop returns the seed. -/
+theorem backwardDenseFromLoop_leaves {Γ : List Shape} (t : VTape) (x s : TensorPack ℝ Γ)
+    (hnodes : t.nodes = (liftPack x).map (fun v => Tape.Node.leaf v none true)) :
+    ∀ m, m ≤ Γ.length →
+      Tape.backwardDenseFromLoop (t := t) m (liftPack s) = .ok (liftPack s)
+  | 0, _ => rfl
+  | m + 1, hm => by
+      have hnode : t.getNode? m =
+          some (Tape.Node.leaf (mkVal (Pack.get x ⟨m, hm⟩)) none true) := by
+        have := liftPack_getElem? x ⟨m, hm⟩
+        simp only at this
+        simp [Tape.getNode?, hnodes, Array.getElem?_map, this]
+      have hacc : (liftPack s)[m]? = some (mkVal (Pack.get s ⟨m, hm⟩)) :=
+        liftPack_getElem? s ⟨m, hm⟩
+      have hstep : Tape.backwardDenseFromStep (t := t) (liftPack s) m = .ok (liftPack s) := by
+        rw [Tape.backwardDenseFromStep_eq]
+        simp only [hnode, hacc, bind, Except.bind, pure, Except.pure]
+        have hshape : GradValue.shape (mkVal (Pack.get s ⟨m, hm⟩)) = GradValue.shape
+            (Tape.Node.leaf (mkVal (Pack.get x ⟨m, hm⟩)) none true).value := rfl
+        rw [ite_eq_right (show ¬ ((Tape.Node.leaf (mkVal (Pack.get x ⟨m, hm⟩)) none
+          true).requiresGrad = false) by simp [Tape.Node.leaf]), dite_eq_left hshape]
+        simp only [Tape.Node.contributions_leaf]
+        rfl
+      rw [Tape.backwardDenseFromLoop_succ, hstep]
+      exact backwardDenseFromLoop_leaves t x s hnodes m (Nat.le_of_succ_le hm)
 
 /-- The leaves of `x` satisfy the invariant with the identity reverse program. -/
 theorem tapeInv_leaves {Γ : List Shape} (x : TensorPack ℝ Γ) :
-    TapeInv (Tape.addLeaves (t := (Tape.empty : RTape)) x) x id := by
-  have h1 := Tape.GraphData.toTape_nodes_size (Δ := Unit) (.nil : GraphData ℝ Unit Γ []) x ()
-  have h2 := Tape.GraphData.requiresGrad_toTape (Δ := Unit) (.nil : GraphData ℝ Unit Γ []) x ()
-  have h4 := Tape.GraphData.backwardPidsLt_toTape (Δ := Unit) (.nil : GraphData ℝ Unit Γ []) x ()
-  refine ⟨by simpa [GraphData.toTape] using h1, h2, ?_, h4, ?_⟩
-  · simp [Tape.addLeaves_values, Tape.empty]
+    TapeInv (addLeaves (Tape.empty : VTape) x) x id := by
+  have hnodes : (addLeaves (Tape.empty : VTape) x).nodes =
+      (liftPack x).map (fun v => Tape.Node.leaf v none true) := by
+    simp [addLeaves_nodes, Tape.empty]
+  have hsize : (addLeaves (Tape.empty : VTape) x).nodes.size = Γ.length := by simp [hnodes]
+  refine ⟨hsize, ?_, ?_, ?_⟩
+  · intro i hi
+    simp [hnodes, Tape.Node.leaf]
+  · simp [hnodes, Tape.Node.leaf, Function.comp_def]
   · intro s
-    exact Tape.backwardDenseFrom_addLeaves_empty x s
-
+    unfold Tape.backwardDenseFrom
+    rw [ite_eq_left (by simp [hsize]), hsize]
+    exact backwardDenseFromLoop_leaves _ x s hnodes _ le_rfl
 
 /-- **One recorded operator.** A successful `Tape.apply` of a one-output operator without an
     alias keeps the invariant, once its emitted contributions fold to the addition of `vjp`. -/
-theorem TapeInv.apply {ss : List Shape} {τ : Shape} {ins : List Port} {t t' : RTape}
+theorem TapeInv.apply {ss : List Shape} {τ : Shape} {ins : List Port} {t t' : VTape}
     {ctx : TensorPack ℝ ss} {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp)
-    {name : String} {op : Op ins [.value τ]} {args : Tape.Args ℝ ins}
-    {o : Tape.Outs ℝ [.value τ]} {rule : Op.Rule ℝ ins [.value τ]} {xs : Values ℝ ins}
+    {name : String} {op : Op ins [.value τ]} {args : Tape.Args (Tensor ℝ ·) ins}
+    {o : Tape.Outs [.value τ]} {rule : Op.Rule ℝ ins [.value τ]} {xs : Port.Values ℝ ins}
     (hop : Tape.apply t name op args = .ok (t', o))
     (hspec : op.rule? (α := ℝ) = some rule) (hxs : Tape.Args.read t ins args = .ok xs)
-    (halias : Tape.aliasOf rule (Tape.Args.ids ins args) = none)
+    (halias : Tape.aliasOf rule (Port.Args.refs id ins args) = none)
     (hflag : ((List.finRange ins.length).any fun i =>
-      Flags.get ins (Tape.Args.flags t ins args) i) = true)
+      Port.Flags.isSet ins (Tape.Args.flags t ins args) i) = true)
     (vjp : Tensor ℝ τ → TensorPack ℝ ss)
     (hfold : ∀ (seedPrev : TensorPack ℝ ss) (seedOut : Tensor ℝ τ),
-      (Tape.emit rule (Tape.Args.ids ins args)
-          (Tangents.select ins (Tape.Args.flags t ins args)
+      (Tape.emit rule (Port.Args.refs id ins args)
+          (Port.Tangents.select ins (Tape.Args.flags t ins args)
             (rule.backward xs (seedOut, ())))).foldlM
         (fun acc2 (pid, pg) => Tape.addGradAll (t := t) acc2 pid pg)
-        (TensorPack.erase seedPrev) =
-          .ok (TensorPack.erase (TensorPack.add seedPrev (vjp seedOut)))) :
+        (liftPack seedPrev) =
+          .ok (liftPack (TensorPack.add seedPrev (vjp seedOut)))) :
     TapeInv t' (Pack.snoc ctx (rule.forward xs).1)
       (fun seed => Pack.snoc
         (bp (TensorPack.add (Pack.unsnoc seed).1 (vjp (Pack.unsnoc seed).2)))
         (Pack.unsnoc seed).2) := by
-  have hy : Tape.Values.value? [.value τ] (rule.forward xs)
-      = some (mkAny (rule.forward xs).1) := rfl
-  obtain ⟨-, -, ht⟩ := Tape.record_eq_ok (Tape.apply_eq_record hop hspec hxs)
-  rw [Tape.prepared_value, hy, Tape.prepared_of_aliasOf_eq_none halias] at ht
+  have ht : t' = (t.addNode (Tape.recordedNode name rule (Port.Args.refs id ins args)
+      (Tape.Args.reads ins args).toArray (Tape.Args.flags t ins args)
+      (Tape.prepared rule (Port.Args.refs id ins args) xs (Tape.Args.flags t ins args))
+      (mkAny (rule.forward xs).1))).1 := by
+    rw [Tape.apply_tape hop hspec hxs]
+    rfl
   subst ht
-  refine h.addNode _ _ vjp hflag rfl ?_ ?_
-  · intro d cs hback pid pg hmem
-    simp only [Tape.recordedNode, bind, Except.bind] at hback
-    cases hs : Tape.seed d [Port.value τ] with
-    | error e => rw [hs] at hback; cases hback
-    | ok gs =>
-      rw [hs] at hback
-      cases hback
-      obtain ⟨n, hn⟩ := Tape.exists_getNode?_of_read_eq_ok ins args xs hxs _ (pid, pg)
-        (Tape.mem_contributions_of_mem_emit (Array.mem_toList_iff.mpr hmem))
-      exact lt_of_getNode?_eq_some hn
-  · intro sp so
-    refine ⟨_, ?_, hfold sp so⟩
-    simp [Tape.recordedNode, Tape.seed, Tape.requireGrad, mkAny, SomeTensor.ofTensor,
-      SomeTensor.cast, bind, Except.bind, pure, Except.pure]
-    exact congrArg _ (rule.prepare_eq _ _ _)
+  refine h.addNode _ _ vjp hflag rfl (fun sp so => ⟨_, ?_, hfold sp so⟩)
+  rw [show t.nodes.size = t.size from rfl, Tape.recordedNode_contributions hxs,
+    Tape.prepared_of_aliasOf_eq_none halias]
+  simp [Tape.seed, Tape.seedAt, Tape.requireGrad, List.TProd.mapM, mkAny,
+    SomeTensor.ofTensor, SomeTensor.cast, bind, Except.bind, pure, Except.pure, Except.map]
+  exact congrArg _ (rule.prepare_eq _ _ _)
 
-
-/-- Under the invariant, slot `idx` of the tape stores the context entry. -/
-theorem TapeInv.getNode? {ss : List Shape} {t : RTape} {ctx : TensorPack ℝ ss}
+/-- Under the invariant, slot `i` of the tape stores the context entry. -/
+theorem TapeInv.getNode? {ss : List Shape} {t : VTape} {ctx : TensorPack ℝ ss}
     {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp) (i : Fin ss.length) :
-    ∃ node : RNode, t.getNode? i.val = some node ∧ node.requiresGrad = true ∧
-      node.value = mkAny (Pack.get ctx i) := by
+    ∃ node : VNode, t.getNode? i.val = some node ∧ node.requiresGrad = true ∧
+      node.value = mkVal (Pack.get ctx i) := by
   have hi : i.val < t.nodes.size := by rw [h.size]; exact i.isLt
   refine ⟨t.nodes[i.val], by simp [Tape.getNode?, hi], h.req _ hi, ?_⟩
   have hv := congrArg (fun a => a[i.val]?) h.vals
-  simp only [Array.getElem?_map, toAnyArray_getElem?] at hv
+  simp only [Array.getElem?_map, liftPack_getElem?] at hv
   simpa [hi] using hv
 
 /-- Under the invariant, a value port reads the context entry. -/
-theorem TapeInv.requireValue {ss : List Shape} {s : Shape} {t : RTape} {ctx : TensorPack ℝ ss}
+theorem TapeInv.requireValue {ss : List Shape} {s : Shape} {t : VTape} {ctx : TensorPack ℝ ss}
     {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp) (idx : Idx ss s) :
-    Tape.requireValue (s := s) t idx.i.val = .ok (TensorPack.getIdx ctx idx) := by
-  obtain ⟨node, hn, -, hv⟩ := h.getNode? idx.i
+    Tape.requireValue (s := s) t idx.pos.val = .ok (TensorPack.getIdx ctx idx) := by
+  obtain ⟨node, hn, -, hv⟩ := h.getNode? idx.pos
   obtain ⟨i, hi⟩ := idx
   subst hi
   simp [Tape.requireValue, Tape.getValue?, hn, hv, mkAny, SomeTensor.ofTensor, SomeTensor.cast,
     TensorPack.getIdx]
+  rfl
 
 /-- Under the invariant, every parent needs a gradient. -/
-theorem TapeInv.flag {ss : List Shape} {t : RTape} {ctx : TensorPack ℝ ss}
+theorem TapeInv.flag {ss : List Shape} {t : VTape} {ctx : TensorPack ℝ ss}
     {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp) (i : Fin ss.length) :
     (t.getNode? i.val).any (·.requiresGrad) = true := by
   obtain ⟨node, hn, hr, -⟩ := h.getNode? i
   simp [hn, hr]
 
 /-- Under the invariant, one accumulate at `idx` is the one-hot context addition. -/
-theorem TapeInv.addGradAll {ss : List Shape} {s : Shape} {t : RTape} {ctx : TensorPack ℝ ss}
+theorem TapeInv.addGradAll {ss : List Shape} {s : Shape} {t : VTape} {ctx : TensorPack ℝ ss}
     {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp) (idx : Idx ss s)
     (u : Tensor ℝ s) (w : TensorPack ℝ ss) :
-    Tape.addGradAll (t := t) (TensorPack.erase w) idx.i.val (mkAny u)
-      = .ok (TensorPack.erase (TensorPack.add w (TensorPack.single idx u))) := by
-  obtain ⟨node, hn, hr, hv⟩ := h.getNode? idx.i
-  exact addGradAll_erase_single t idx u node hn hr (by rw [hv]; rfl) w
+    Tape.addGradAll (t := t) (liftPack w) idx.pos.val (mkVal u)
+      = .ok (liftPack (TensorPack.add w (TensorPack.single idx u))) := by
+  obtain ⟨node, hn, hr, hv⟩ := h.getNode? idx.pos
+  exact addGradAll_erase_single t idx u node hn hr hv w
+
+/-- The dense VJP of a one-input arm scatters its input gradient at the argument's slot. -/
+theorem dense_emit_unary {ss : List Shape} {σ : Shape} (idx : Idx ss σ) (g : Tensor ℝ σ) :
+    (ResolvedArgs.emit (ins := [.value σ]) (List.finRange 1) ((idx, ()) : ResolvedArgs ℝ Unit ss [.value σ])
+      (Port.Tangents.select [.value σ] (Port.Flags.all _) (g, ()))).dense ()
+      = TensorPack.single idx g := by
+  simp [ResolvedArgs.emit, ResolvedArgs.contributions, ResolvedArgs.contribution?,
+    Port.Tangents.select, Port.select, Port.Flags.all, List.finRange, List.TProd.zipWith,
+    List.TProd.toList, Tape.Contributions.dense_single]
+
+/-- The dense VJP of a two-input arm adds its input gradients at the arguments' slots. -/
+theorem dense_emit_binary {ss : List Shape} {σ₁ σ₂ : Shape} (a : Idx ss σ₁) (b : Idx ss σ₂)
+    (ga : Tensor ℝ σ₁) (gb : Tensor ℝ σ₂) :
+    (ResolvedArgs.emit (ins := [.value σ₁, .value σ₂]) (List.finRange 2)
+      ((a, b, ()) : ResolvedArgs ℝ Unit ss [.value σ₁, .value σ₂])
+      (Port.Tangents.select [.value σ₁, .value σ₂] (Port.Flags.all _) (ga, gb, ()))).dense ()
+      = TensorPack.add (TensorPack.single a ga) (TensorPack.single b gb) := by
+  simp [ResolvedArgs.emit, ResolvedArgs.contributions, ResolvedArgs.contribution?,
+    Port.Tangents.select, Port.select, Port.Flags.all, List.finRange, List.TProd.zipWith,
+    List.TProd.toList, Tape.Contributions.dense_single, Tape.Contributions.dense_add]
 
 /-- **A recorded unary operator** keeps the invariant with the `ofArm` node's VJP. -/
-theorem TapeInv.unary {ss : List Shape} {σ τ : Shape} {t t' : RTape}
+theorem TapeInv.unary {ss : List Shape} {σ τ : Shape} {t t' : VTape}
     {ctx : TensorPack ℝ ss} {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp)
     {name : String} {op : Op [.value σ] [.value τ]} {id : Nat}
     (hr : (op.rule? (α := ℝ)).isSome = true) (idx : Idx ss σ)
-    (hop : CpuTape.unary t name op idx.i.val = .ok (t', id))
-    (halias : Tape.aliasOf ((op.rule? (α := ℝ)).get hr) [some idx.i.val] = none)
+    (hop : CpuTape.unary t name op idx.pos.val = .ok (t', id))
+    (halias : Tape.aliasOf ((op.rule? (α := ℝ)).get hr) [some idx.pos.val] = none)
     (horder : ((op.rule? (α := ℝ)).get hr).order = List.finRange 1) :
     TapeInv t'
       (Pack.snoc ctx ((((op.rule? (α := ℝ)).get hr).forward (TensorPack.getIdx ctx idx, ())).1))
       (fun seed => Pack.snoc
         (bp (TensorPack.add (Pack.unsnoc seed).1
-          (ArmArgs.scatter (Γ := ss) (ins := [.value σ]) (idx, ())
-            (((op.rule? (α := ℝ)).get hr).backward (TensorPack.getIdx ctx idx, ())
-              ((Pack.unsnoc seed).2, ())))))
+          ((ResolvedArgs.emit (ins := [.value σ]) (List.finRange 1)
+            ((idx, ()) : ResolvedArgs ℝ Unit ss [.value σ])
+            (Port.Tangents.select [.value σ] (Port.Flags.all _)
+              (((op.rule? (α := ℝ)).get hr).backward (TensorPack.getIdx ctx idx, ())
+                ((Pack.unsnoc seed).2, ())))).dense ())))
         (Pack.unsnoc seed).2) := by
   have hspec : op.rule? (α := ℝ) = some ((op.rule? (α := ℝ)).get hr) := by simp
-  have hxs : Tape.Args.read t [.value σ] (idx.i.val, ()) = .ok (TensorPack.getIdx ctx idx, ()) := by
-    simp [Tape.Args.read, Tape.Arg.read, h.requireValue idx, bind, Except.bind, pure, Except.pure]
+  have hxs : Tape.Args.read t [.value σ] (idx.pos.val, ()) = .ok (TensorPack.getIdx ctx idx, ()) := by
+    simp [Tape.Args.read, List.TProd.mapM, Tape.Arg.read, h.requireValue idx, bind, Except.bind,
+      pure, Except.pure]
   simp only [CpuTape.unary, bind, Except.bind] at hop
-  cases hap : Tape.apply t name op (idx.i.val, ()) with
+  cases hap : Tape.apply t name op (idx.pos.val, ()) with
   | error e => rw [hap] at hop; cases hop
   | ok r =>
     obtain ⟨t'', o⟩ := r
@@ -378,51 +734,58 @@ theorem TapeInv.unary {ss : List Shape} {σ τ : Shape} {t t' : RTape}
     simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hop
     obtain ⟨rfl, -⟩ := hop
     refine h.apply hap hspec hxs halias ?_
-      (fun δ => ArmArgs.scatter (Γ := ss) (ins := [.value σ]) (idx, ())
-        (((op.rule? (α := ℝ)).get hr).backward (TensorPack.getIdx ctx idx, ()) (δ, ()))) ?_
-    · simp [Tape.Args.flags, Flags.get, h.flag idx.i, List.finRange]
+      (fun δ => (ResolvedArgs.emit (ins := [.value σ]) (List.finRange 1)
+        ((idx, ()) : ResolvedArgs ℝ Unit ss [.value σ])
+        (Port.Tangents.select [.value σ] (Port.Flags.all _)
+          (((op.rule? (α := ℝ)).get hr).backward (TensorPack.getIdx ctx idx, ())
+            (δ, ())))).dense ()) ?_
+    · simp [Tape.Args.flags, List.TProd.map, Tape.Arg.requiresGrad, Port.Flags.isSet,
+        h.flag idx.pos, List.finRange]
     · intro sp so
-      have hemit : ∀ gs : Tangents ℝ [.value σ], Tape.emit ((op.rule? (α := ℝ)).get hr) (Tape.Args.ids (α := ℝ) [.value σ] (idx.i.val, ()))
-          (Tangents.select (α := ℝ) [.value σ] (Tape.Args.flags t [.value σ] (idx.i.val, ())) gs)
-          = #[(idx.i.val, mkAny gs.1)] := by
+      have hemit : ∀ gs : Port.Tangents ℝ [.value σ],
+          Tape.emit ((op.rule? (α := ℝ)).get hr)
+            (Port.Args.refs _root_.id [.value σ] ((idx.pos.val, ()) : Tape.Args (Tensor ℝ ·) [.value σ]))
+            (Port.Tangents.select (α := ℝ) [.value σ]
+              (Tape.Args.flags t [.value σ] (idx.pos.val, ())) gs)
+          = #[(idx.pos.val, mkVal gs.1)] := by
         rintro ⟨g, ⟨⟩⟩
-        simp [Tape.emit, horder, Tape.Args.ids, Tape.Arg.id?, Tape.Args.flags, h.flag idx.i,
-          Tangents.select, Port.select, Tape.Grads.contributions, Tape.Grad.contribution?,
-          List.finRange, mkAny]
+        simp [Tape.emit, horder, Port.Args.refs, List.TProd.toList, Port.Slot.ref?, Tape.Args.flags, List.TProd.map,
+          Tape.Arg.requiresGrad, h.flag idx.pos, Port.Tangents.select, Port.select,
+          List.TProd.zipWith, Tape.gradContributions, Tape.gradContribution?, List.finRange, mkAny]
       rw [hemit]
+      obtain ⟨g, ⟨⟩⟩ := ((op.rule? (α := ℝ)).get hr).backward (TensorPack.getIdx ctx idx, ()) (so, ())
+      rw [dense_emit_unary]
       simp only [List.foldlM_toArray, List.foldlM_cons, List.foldlM_nil, h.addGradAll,
         Result.bind_ok]
-      show _ = Except.ok (TensorPack.erase (TensorPack.add sp
-        (TensorPack.add (TensorPack.single idx _) TensorPack.zero)))
-      rw [tensorPack_add_zero]
       rfl
 
-
 /-- **A recorded binary operator** keeps the invariant with the `ofArm` node's VJP. -/
-theorem TapeInv.binary {ss : List Shape} {σ₁ σ₂ τ : Shape} {t t' : RTape}
+theorem TapeInv.binary {ss : List Shape} {σ₁ σ₂ τ : Shape} {t t' : VTape}
     {ctx : TensorPack ℝ ss} {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp)
     {name : String} {op : Op [.value σ₁, .value σ₂] [.value τ]} {id : Nat}
     (hr : (op.rule? (α := ℝ)).isSome = true) (a : Idx ss σ₁) (b : Idx ss σ₂)
-    (hop : CpuTape.binary t name op a.i.val b.i.val = .ok (t', id))
-    (halias : Tape.aliasOf ((op.rule? (α := ℝ)).get hr) [some a.i.val, some b.i.val] = none)
+    (hop : CpuTape.binary t name op a.pos.val b.pos.val = .ok (t', id))
+    (halias : Tape.aliasOf ((op.rule? (α := ℝ)).get hr) [some a.pos.val, some b.pos.val] = none)
     (horder : ((op.rule? (α := ℝ)).get hr).order = List.finRange 2) :
     TapeInv t'
       (Pack.snoc ctx ((((op.rule? (α := ℝ)).get hr).forward
         (TensorPack.getIdx ctx a, TensorPack.getIdx ctx b, ())).1))
       (fun seed => Pack.snoc
         (bp (TensorPack.add (Pack.unsnoc seed).1
-          (ArmArgs.scatter (Γ := ss) (ins := [.value σ₁, .value σ₂]) (a, b, ())
-            (((op.rule? (α := ℝ)).get hr).backward
-              (TensorPack.getIdx ctx a, TensorPack.getIdx ctx b, ())
-              ((Pack.unsnoc seed).2, ())))))
+          ((ResolvedArgs.emit (ins := [.value σ₁, .value σ₂]) (List.finRange 2)
+            ((a, b, ()) : ResolvedArgs ℝ Unit ss [.value σ₁, .value σ₂])
+            (Port.Tangents.select [.value σ₁, .value σ₂] (Port.Flags.all _)
+              (((op.rule? (α := ℝ)).get hr).backward
+                (TensorPack.getIdx ctx a, TensorPack.getIdx ctx b, ())
+                ((Pack.unsnoc seed).2, ())))).dense ())))
         (Pack.unsnoc seed).2) := by
   have hspec : op.rule? (α := ℝ) = some ((op.rule? (α := ℝ)).get hr) := by simp
-  have hxs : Tape.Args.read t [.value σ₁, .value σ₂] (a.i.val, b.i.val, ())
+  have hxs : Tape.Args.read t [.value σ₁, .value σ₂] (a.pos.val, b.pos.val, ())
       = .ok (TensorPack.getIdx ctx a, TensorPack.getIdx ctx b, ()) := by
-    simp [Tape.Args.read, Tape.Arg.read, h.requireValue a, h.requireValue b, bind, Except.bind,
-      pure, Except.pure]
+    simp [Tape.Args.read, List.TProd.mapM, Tape.Arg.read, h.requireValue a, h.requireValue b,
+      bind, Except.bind, pure, Except.pure]
   simp only [CpuTape.binary, bind, Except.bind] at hop
-  cases hap : Tape.apply t name op (a.i.val, b.i.val, ()) with
+  cases hap : Tape.apply t name op (a.pos.val, b.pos.val, ()) with
   | error e => rw [hap] at hop; cases hop
   | ok r =>
     obtain ⟨t'', o⟩ := r
@@ -430,28 +793,32 @@ theorem TapeInv.binary {ss : List Shape} {σ₁ σ₂ τ : Shape} {t t' : RTape}
     simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hop
     obtain ⟨rfl, -⟩ := hop
     refine h.apply hap hspec hxs halias ?_
-      (fun δ => ArmArgs.scatter (Γ := ss) (ins := [.value σ₁, .value σ₂]) (a, b, ())
-        (((op.rule? (α := ℝ)).get hr).backward
-          (TensorPack.getIdx ctx a, TensorPack.getIdx ctx b, ()) (δ, ()))) ?_
-    · simp [Tape.Args.flags, Flags.get, h.flag a.i, List.finRange]
+      (fun δ => (ResolvedArgs.emit (ins := [.value σ₁, .value σ₂]) (List.finRange 2)
+        ((a, b, ()) : ResolvedArgs ℝ Unit ss [.value σ₁, .value σ₂])
+        (Port.Tangents.select [.value σ₁, .value σ₂] (Port.Flags.all _)
+          (((op.rule? (α := ℝ)).get hr).backward
+            (TensorPack.getIdx ctx a, TensorPack.getIdx ctx b, ()) (δ, ())))).dense ()) ?_
+    · simp [Tape.Args.flags, List.TProd.map, Tape.Arg.requiresGrad, Port.Flags.isSet,
+        h.flag a.pos, List.finRange]
     · intro sp so
-      have hemit : ∀ gs : Tangents ℝ [.value σ₁, .value σ₂],
+      have hemit : ∀ gs : Port.Tangents ℝ [.value σ₁, .value σ₂],
           Tape.emit ((op.rule? (α := ℝ)).get hr)
-            (Tape.Args.ids (α := ℝ) [.value σ₁, .value σ₂] (a.i.val, b.i.val, ()))
-            (Tangents.select (α := ℝ) [.value σ₁, .value σ₂]
-              (Tape.Args.flags t [.value σ₁, .value σ₂] (a.i.val, b.i.val, ())) gs)
-          = #[(a.i.val, mkAny gs.1), (b.i.val, mkAny gs.2.1)] := by
+            (Port.Args.refs _root_.id [.value σ₁, .value σ₂]
+              ((a.pos.val, b.pos.val, ()) : Tape.Args (Tensor ℝ ·) [.value σ₁, .value σ₂]))
+            (Port.Tangents.select (α := ℝ) [.value σ₁, .value σ₂]
+              (Tape.Args.flags t [.value σ₁, .value σ₂] (a.pos.val, b.pos.val, ())) gs)
+          = #[(a.pos.val, mkVal gs.1), (b.pos.val, mkVal gs.2.1)] := by
         rintro ⟨ga, gb, ⟨⟩⟩
-        simp [Tape.emit, horder, Tape.Args.ids, Tape.Arg.id?, Tape.Args.flags, h.flag a.i,
-          h.flag b.i, Tangents.select, Port.select, Tape.Grads.contributions,
-          Tape.Grad.contribution?, List.finRange, mkAny]
+        simp [Tape.emit, horder, Port.Args.refs, List.TProd.toList, Port.Slot.ref?, Tape.Args.flags, List.TProd.map,
+          Tape.Arg.requiresGrad, h.flag a.pos, h.flag b.pos, Port.Tangents.select, Port.select,
+          List.TProd.zipWith, Tape.gradContributions, Tape.gradContribution?, List.finRange, mkAny]
       rw [hemit]
+      obtain ⟨ga, gb, ⟨⟩⟩ := ((op.rule? (α := ℝ)).get hr).backward
+        (TensorPack.getIdx ctx a, TensorPack.getIdx ctx b, ()) (so, ())
+      rw [dense_emit_binary]
       simp only [List.foldlM_toArray, List.foldlM_cons, List.foldlM_nil, h.addGradAll,
         Result.bind_ok]
-      show _ = Except.ok (TensorPack.erase (TensorPack.add sp
-        (TensorPack.add (TensorPack.single a _)
-          (TensorPack.add (TensorPack.single b _) TensorPack.zero))))
-      rw [tensorPack_add_zero, ← tensorPack_add_assoc]
+      rw [← tensorPack_add_assoc]
       rfl
 
 /-- A rule without an alias rule never records an aliased node. -/
@@ -462,78 +829,81 @@ theorem aliasOf_eq_none {ins outs : List Port} {rule : Op.Rule ℝ ins outs}
 /-- **Provenance**: `t` was recorded with `Tape.apply`, one node per graph node, from the leaves
     of `x`. Each recorded operator has no alias at its parents and emits in port order. -/
 inductive EagerBuilds {Γ : List Shape} :
-    {ss : List Shape} → PGraph Γ ss → TensorPack ℝ Γ → RTape → Prop
+    {ss : SnocList Shape} → PGraph Γ ss → TensorPack ℝ Γ → VTape → Prop
   | nil (x : TensorPack ℝ Γ) :
-      EagerBuilds .nil x (Tape.addLeaves (t := (Tape.empty : RTape)) x)
-  | unary {ss : List Shape} {σ τ : Shape} {g : PGraph Γ ss} {x : TensorPack ℝ Γ}
-      {t t' : RTape} {id : Nat} {name : String} {op : Op [.value σ] [.value τ]}
+      EagerBuilds .nil x (addLeaves (Tape.empty : VTape) x)
+  | unary {ss : SnocList Shape} {σ τ : Shape} {g : PGraph Γ ss} {x : TensorPack ℝ Γ}
+      {t t' : VTape} {id : Nat} {name : String} {op : Op [.value σ] [.value τ]}
       (hr : (op.rule? (α := ℝ)).isSome = true) (idx : Idx (Γ ++ ss) σ)
-      {jvp : Values ℝ [.value σ] → Tangents ℝ [.value σ] → Tensor ℝ τ}
-      (adj : ∀ xs dxs (δ : Tensor ℝ τ), Tensor.Rep.dot (jvp xs dxs) δ =
-        Arm.tangentsDot [.value σ] dxs (((op.rule? (α := ℝ)).get hr).backward xs (δ, ())))
+      {jvp : Port.Values ℝ [.value σ] → Port.Tangents ℝ [.value σ] → Tensor ℝ τ}
+      (adj : ∀ xs dxs (δ : Tensor ℝ τ), Tensor.dotProduct (jvp xs dxs) δ =
+        Port.Tangents.dot [.value σ] dxs (((op.rule? (α := ℝ)).get hr).backward xs (δ, ())))
       (hg : EagerBuilds g x t)
-      (hop : CpuTape.unary t name op idx.i.val = .ok (t', id))
-      (halias : Tape.aliasOf ((op.rule? (α := ℝ)).get hr) [some idx.i.val] = none)
+      (hop : CpuTape.unary t name op idx.pos.val = .ok (t', id))
+      (halias : Tape.aliasOf ((op.rule? (α := ℝ)).get hr) [some idx.pos.val] = none)
       (horder : ((op.rule? (α := ℝ)).get hr).order = List.finRange 1) :
       EagerBuilds (.snoc g (Tape.LawfulNode.ofArm op hr (idx, ()) adj)) x t'
-  | binary {ss : List Shape} {σ₁ σ₂ τ : Shape} {g : PGraph Γ ss} {x : TensorPack ℝ Γ}
-      {t t' : RTape} {id : Nat} {name : String} {op : Op [.value σ₁, .value σ₂] [.value τ]}
+  | binary {ss : SnocList Shape} {σ₁ σ₂ τ : Shape} {g : PGraph Γ ss} {x : TensorPack ℝ Γ}
+      {t t' : VTape} {id : Nat} {name : String} {op : Op [.value σ₁, .value σ₂] [.value τ]}
       (hr : (op.rule? (α := ℝ)).isSome = true) (a : Idx (Γ ++ ss) σ₁) (b : Idx (Γ ++ ss) σ₂)
-      {jvp : Values ℝ [.value σ₁, .value σ₂] → Tangents ℝ [.value σ₁, .value σ₂] → Tensor ℝ τ}
-      (adj : ∀ xs dxs (δ : Tensor ℝ τ), Tensor.Rep.dot (jvp xs dxs) δ =
-        Arm.tangentsDot [.value σ₁, .value σ₂] dxs
+      {jvp : Port.Values ℝ [.value σ₁, .value σ₂] → Port.Tangents ℝ [.value σ₁, .value σ₂] →
+        Tensor ℝ τ}
+      (adj : ∀ xs dxs (δ : Tensor ℝ τ), Tensor.dotProduct (jvp xs dxs) δ =
+        Port.Tangents.dot [.value σ₁, .value σ₂] dxs
           (((op.rule? (α := ℝ)).get hr).backward xs (δ, ())))
       (hg : EagerBuilds g x t)
-      (hop : CpuTape.binary t name op a.i.val b.i.val = .ok (t', id))
-      (halias : Tape.aliasOf ((op.rule? (α := ℝ)).get hr) [some a.i.val, some b.i.val] = none)
+      (hop : CpuTape.binary t name op a.pos.val b.pos.val = .ok (t', id))
+      (halias : Tape.aliasOf ((op.rule? (α := ℝ)).get hr) [some a.pos.val, some b.pos.val] = none)
       (horder : ((op.rule? (α := ℝ)).get hr).order = List.finRange 2) :
       EagerBuilds (.snoc g (Tape.LawfulNode.ofArm op hr (a, b, ()) adj)) x t'
 
-/-- The invariant transported along an equation of shape lists. -/
-theorem TapeInv.cast {ss ss' : List Shape} (e : ss = ss') {t : RTape} {ctx : TensorPack ℝ ss}
-    {bp : TensorPack ℝ ss → TensorPack ℝ ss} (h : TapeInv t ctx bp) :
-    TapeInv t (Pack.cast e ctx) (fun s => Pack.cast e (bp (Pack.cast e.symm s))) := by
-  subst e
-  simpa using h
-
 /-- An eagerly recorded tape satisfies the invariant of its graph. -/
-theorem EagerBuilds.inv {Γ : List Shape} : ∀ {ss : List Shape} {g : PGraph Γ ss}
-    {x : TensorPack ℝ Γ} {t : RTape}, EagerBuilds g x t →
+theorem EagerBuilds.inv {Γ : List Shape} : ∀ {ss : SnocList Shape} {g : PGraph Γ ss}
+    {x : TensorPack ℝ Γ} {t : VTape}, EagerBuilds g x t →
     TapeInv t (g.toData.eval x ()) (g.toData.backpropAllCtx x ()) := by
   intro ss g x t hb
   induction hb with
   | nil x =>
-    have h := (tapeInv_leaves x).cast (List.append_nil Γ).symm
-    simpa [GraphData.eval, GraphData.backpropAllCtx] using h
+    exact ((tapeInv_leaves x).cast (List.append_nil Γ).symm).congr rfl (fun s => by simp; rfl)
   | unary hr idx adj hg hop halias horder ih =>
-    exact (ih.unary hr idx hop halias horder).cast (List.append_assoc _ _ _)
+    exact ((ih.unary hr idx hop halias horder).cast (SnocList.append_toList_snoc _ _ _)).congr
+      rfl (fun s => rfl)
   | binary hr a b adj hg hop halias horder ih =>
-    exact (ih.binary hr a b hop halias horder).cast (List.append_assoc _ _ _)
+    exact ((ih.binary hr a b hop halias horder).cast (SnocList.append_toList_snoc _ _ _)).congr
+      rfl (fun s => rfl)
 
 /-- On an eagerly recorded tape the dense reverse pass is the graph's reverse program. -/
-theorem backwardDenseFrom_eager {Γ ss : List Shape} {g : PGraph Γ ss} {x : TensorPack ℝ Γ}
-    {t : RTape} (hb : EagerBuilds g x t) (seed : TensorPack ℝ (Γ ++ ss)) :
-    Tape.backwardDenseFrom (t := t) (TensorPack.erase seed) =
-      .ok (TensorPack.erase (g.toData.backpropAllCtx x () seed)) :=
+theorem backwardDenseFrom_eager {Γ : List Shape} {ss : SnocList Shape} {g : PGraph Γ ss}
+    {x : TensorPack ℝ Γ} {t : VTape} (hb : EagerBuilds g x t) (seed : TensorPack ℝ (Γ ++ ss)) :
+    Tape.backwardDenseFrom (t := t) (liftPack seed) =
+      .ok (liftPack (g.toData.backpropAllCtx x () seed)) :=
   hb.inv.bp_eq seed
 
+/-- The eager tape stores, slot by slot, the values of `evalVec` as tensors. -/
+def EagerForwardSim {Γ : List Shape} {ss : SnocList Shape} (g : PGraph Γ ss) (xV : CtxVec Γ)
+    (t : VTape) : Prop :=
+  t.nodes.size = (Γ ++ ss).length ∧
+  ∀ i : Fin (Γ ++ ss).length, t.getValue? i.val = some (.tensor (ctxSlotValue g xV i))
+
 /-- An eagerly recorded tape forward-simulates its graph. -/
-theorem forwardSim_eager {Γ ss : List Shape} {g : PGraph Γ ss} {x : TensorPack ℝ Γ}
-    {t : RTape} (hb : EagerBuilds g x t) : ForwardSim g (TensorPack.toVec x) t := by
+theorem forwardSim_eager {Γ : List Shape} {ss : SnocList Shape} {g : PGraph Γ ss}
+    {x : TensorPack ℝ Γ} {t : VTape} (hb : EagerBuilds g x t) :
+    EagerForwardSim g (TensorPack.toVec x) t := by
   refine ⟨hb.inv.size, ?_⟩
   intro i
   obtain ⟨node, hn, -, hv⟩ := hb.inv.getNode? i
   simp only [Tape.getValue?, hn, Option.map_some, hv, ctxSlotValue]
   rw [GraphData.evalVec_flattenCtx, CtxVec.getBlock_toVec, Tensor.ofVec_toVec]
 
-/-- **Pointwise eager endpoint**: on an eagerly recorded tape the dense reverse pass succeeds and
-    its `Γ`-prefix realises `(fderiv ℝ evalVec x)† seed`. -/
-theorem direct_PR_soundness_eager_at {Γ ss : List Shape}
+/-- **Pointwise eager endpoint**: on an eagerly recorded tape the dense reverse pass succeeds with
+    tensor gradients and its `Γ`-prefix realises `(fderiv ℝ evalVec x)† seed`. -/
+theorem direct_PR_soundness_eager_at {Γ : List Shape} {ss : SnocList Shape}
     (g : PGraph Γ ss) (x : TensorPack ℝ Γ)
-    (hg : RealGraph.FDerivCorrectAt (Γ := Γ) g.toData () (TensorPack.toVec x))
-    {t : RTape} (hb : EagerBuilds g x t) (seed : TensorPack ℝ (Γ ++ ss)) :
+    (hg : GraphData.FDerivCorrectAt (Γ := Γ) g.toData () (TensorPack.toVec x))
+    {t : VTape} (hb : EagerBuilds g x t) (seed : TensorPack ℝ (Γ ++ ss)) :
     ∃ out : Array Any,
-      Tape.backwardDenseFrom (t := t) (grads0 := TensorPack.erase seed) = .ok out ∧
+      Tape.backwardDenseFrom (t := t) (grads0 := liftPack seed) =
+        .ok (out.map Tape.Value.tensor) ∧
       ArrCorr ((fderiv ℝ (g.toData.evalVec ()) (TensorPack.toVec x)).adjoint
           (TensorPack.toVec seed))
         (out.extract 0 Γ.length) := by
@@ -543,12 +913,13 @@ theorem direct_PR_soundness_eager_at {Γ ss : List Shape}
   exact arrCorr_toVec _
 
 /-- **The eager endpoint** for an everywhere-differentiable graph. -/
-theorem direct_PR_soundness_eager {Γ ss : List Shape}
-    (g : PGraph Γ ss) (hg : RealGraph.FDerivCorrect (Γ := Γ) g.toData ())
-    (x : TensorPack ℝ Γ) {t : RTape} (hb : EagerBuilds g x t)
+theorem direct_PR_soundness_eager {Γ : List Shape} {ss : SnocList Shape}
+    (g : PGraph Γ ss) (hg : GraphData.FDerivCorrect (Γ := Γ) g.toData ())
+    (x : TensorPack ℝ Γ) {t : VTape} (hb : EagerBuilds g x t)
     (seed : TensorPack ℝ (Γ ++ ss)) :
     ∃ out : Array Any,
-      Tape.backwardDenseFrom (t := t) (grads0 := TensorPack.erase seed) = .ok out ∧
+      Tape.backwardDenseFrom (t := t) (grads0 := liftPack seed) =
+        .ok (out.map Tape.Value.tensor) ∧
       ArrCorr ((fderiv ℝ (g.toData.evalVec ()) (TensorPack.toVec x)).adjoint
           (TensorPack.toVec seed))
         (out.extract 0 Γ.length) :=

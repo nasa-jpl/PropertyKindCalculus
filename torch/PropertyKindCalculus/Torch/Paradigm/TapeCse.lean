@@ -61,7 +61,7 @@ scalar-baking op). Two nodes share a key iff they are the same op on the same ca
 def nodeKey (remap : Array Nat) (node : CpuNode Float) : Option String × Array Nat × List UInt64 :=
   ( node.name
   , node.parents.map (fun p => remap.getD p p)
-  , (TorchLean.Storage.toArray node.value.tensor.buffer).toList.map Float.toBits )
+  , (TorchLean.Storage.toArray node.value.toSomeTensor.tensor.buffer).toList.map Float.toBits )
 
 /-- **Hash-cons a recorded tape.** Walks the nodes in id order (parents precede children, so the
 remap of every parent is already known), collapsing structurally-identical nodes onto one. Returns

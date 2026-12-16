@@ -40,17 +40,17 @@ theorem requireValue_congr {s : Shape}
 /-- `requireValue` succeeds with exactly the stored tensor when `getValue?` returns it. -/
 theorem requireValue_of_getValue {s : Shape}
     (t : CpuTape α) (id : Nat) {y : Tensor α s}
-    (h : t.getValue? id = some (SomeTensor.ofTensor y)) :
+    (h : t.getValue? id = some (Tape.Value.ofTensor y)) :
     requireValue (s := s) t id = .ok y := by
   unfold requireValue
   rw [h]
-  simp [SomeTensor.ofTensor]
+  simp
 
 /-- Reading back the value of a freshly-appended node returns its stored tensor, at id
 `t.size`. -/
 theorem requireValue_addNode_self {s : Shape}
-    (t : CpuTape α) (node : Tape.Node (SomeTensor α)) {y : Tensor α s}
-    (hval : node.value = SomeTensor.ofTensor y) :
+    (t : CpuTape α) (node : Tape.Node (Tape.Value α)) {y : Tensor α s}
+    (hval : node.value = Tape.Value.ofTensor y) :
     requireValue (s := s) (t.addNode node).1 t.size = .ok y := by
   apply requireValue_of_getValue
   simp only [Tape.addNode, Tape.getValue?, Tape.getNode?, Tape.size]
@@ -59,7 +59,7 @@ theorem requireValue_addNode_self {s : Shape}
 
 /-- Appending a node does not disturb the value read back at any earlier id. -/
 theorem requireValue_addNode_of_lt {s : Shape}
-    (t : CpuTape α) (node : Tape.Node (SomeTensor α)) (id : Nat) (hlt : id < t.size) :
+    (t : CpuTape α) (node : Tape.Node (Tape.Value α)) (id : Nat) (hlt : id < t.size) :
     requireValue (s := s) (t.addNode node).1 id = requireValue (s := s) t id := by
   apply requireValue_congr
   simp only [Tape.addNode, Tape.getValue?, Tape.getNode?]
@@ -73,7 +73,7 @@ def FrameOver (t' t : CpuTape α) : Prop :=
     requireValue (s := s) t' id = requireValue (s := s) t id
 
 /-- Appending a node frames the previous tape. -/
-theorem frameOver_addNode (t : CpuTape α) (node : Tape.Node (SomeTensor α)) :
+theorem frameOver_addNode (t : CpuTape α) (node : Tape.Node (Tape.Value α)) :
     FrameOver (t.addNode node).1 t := by
   intro s id h
   exact requireValue_addNode_of_lt t node id h
@@ -102,22 +102,31 @@ theorem binary_node {σ₁ σ₂ τ : Shape}
     (hv : rule.validate = fun _ => .ok ())
     {a : Tensor α σ₁} {b : Tensor α σ₂}
     (ha : requireValue (s := σ₁) t aId = .ok a) (hb : requireValue (s := σ₂) t bId = .ok b) :
-    ∃ node : Tape.Node (SomeTensor α),
+    ∃ node : Tape.Node (Tape.Value α),
       CpuTape.binary t name op aId bId = .ok ((t.addNode node).1, t.size) ∧
       node.name = some name ∧ (rule.alias? = none → node.parents = #[aId, bId]) ∧
-      node.value = SomeTensor.ofTensor (rule.forward (a, b, ())).1 := by
+      node.value = Tape.Value.ofTensor (rule.forward (a, b, ())).1 := by
   have hread : Args.read t [⟨.value, σ₁⟩, ⟨.value, σ₂⟩] (aId, bId, ()) = .ok (a, b, ()) := by
-    simp [Args.read, Arg.read, ha, hb, bind, Except.bind, pure, Except.pure]
-  have hpv := prepared_value rule
-    (Args.ids [⟨.value, σ₁⟩, ⟨.value, σ₂⟩] (show Args α [⟨.value, σ₁⟩, ⟨.value, σ₂⟩] from (aId, bId, ()))) (a, b, ())
-    (Args.flags t [⟨.value, σ₁⟩, ⟨.value, σ₂⟩] (aId, bId, ()))
-  unfold CpuTape.binary Tape.apply
-  simp only [hc, hr, hread, hv, bind, Except.bind, record, valuePorts,
-    List.countP_singleton, beq_self_eq_true, ite_true, gt_iff_lt, Nat.lt_irrefl, ite_false, pure,
-    Except.pure]
-  exact ⟨_, _root_.rfl, _root_.rfl,
-    fun hal => by simp [recordedNode, Args.ids, Arg.id?, prepared, aliasOf, hal, List.finRange],
-    congrArg (fun v : Values α [⟨.value, τ⟩] => SomeTensor.ofTensor v.1) hpv⟩
+    show (do
+      let x ← requireValue (s := σ₁) t aId
+      pure (x, ← (do let y ← requireValue (s := σ₂) t bId; pure (y, ← pure ())))) = _
+    rw [ha, hb]; exact _root_.rfl
+  obtain ⟨t', o, happ⟩ := exists_apply_eq_ok (name := name) hc hr hread (by rw [hv])
+    (by simp [valuePorts])
+  have htape := apply_tape happ hr hread
+  have hout := apply_value happ hr hread
+  subst htape hout
+  refine ⟨?node, ?run, ?_, ?_, ?_⟩
+  case run =>
+    unfold CpuTape.binary
+    rw [happ]
+    exact _root_.rfl
+  · exact _root_.rfl
+  · intro hal
+    simp [recordedNode, recordedParents, prepared, aliasOf, hal, List.finRange, Port.Args.refs,
+      Args.reads]
+    exact _root_.rfl
+  · exact _root_.rfl
 
 /-- Generic binary forward-value: the recorded node stores the rule's forward map. -/
 theorem binary_value {σ₁ σ₂ τ : Shape}
@@ -140,22 +149,29 @@ theorem unary_node {σ τ : Shape}
     (hc : op.check = .ok ()) (hr : op.rule? (α := α) = some rule)
     (hv : rule.validate = fun _ => .ok ())
     {x : Tensor α σ} (hx : requireValue (s := σ) t xId = .ok x) :
-    ∃ node : Tape.Node (SomeTensor α),
+    ∃ node : Tape.Node (Tape.Value α),
       CpuTape.unary t name op xId = .ok ((t.addNode node).1, t.size) ∧
       node.name = some name ∧ (rule.alias? = none → node.parents = #[xId]) ∧
-      node.value = SomeTensor.ofTensor (rule.forward (x, ())).1 := by
+      node.value = Tape.Value.ofTensor (rule.forward (x, ())).1 := by
   have hread : Args.read t [⟨.value, σ⟩] (xId, ()) = .ok (x, ()) := by
-    simp [Args.read, Arg.read, hx, bind, Except.bind, pure, Except.pure]
-  have hpv := prepared_value rule
-    (Args.ids [⟨.value, σ⟩] (show Args α [⟨.value, σ⟩] from (xId, ()))) (x, ())
-    (Args.flags t [⟨.value, σ⟩] (xId, ()))
-  unfold CpuTape.unary Tape.apply
-  simp only [hc, hr, hread, hv, bind, Except.bind, record, valuePorts,
-    List.countP_singleton, beq_self_eq_true, ite_true, gt_iff_lt, Nat.lt_irrefl, ite_false, pure,
-    Except.pure]
-  exact ⟨_, _root_.rfl, _root_.rfl,
-    fun hal => by simp [recordedNode, Args.ids, Arg.id?, prepared, aliasOf, hal, List.finRange],
-    congrArg (fun v : Values α [⟨.value, τ⟩] => SomeTensor.ofTensor v.1) hpv⟩
+    show (do let y ← requireValue (s := σ) t xId; pure (y, ← pure ())) = _
+    rw [hx]; exact _root_.rfl
+  obtain ⟨t', o, happ⟩ := exists_apply_eq_ok (name := name) hc hr hread (by rw [hv])
+    (by simp [valuePorts])
+  have htape := apply_tape happ hr hread
+  have hout := apply_value happ hr hread
+  subst htape hout
+  refine ⟨?node, ?run, ?_, ?_, ?_⟩
+  case run =>
+    unfold CpuTape.unary
+    rw [happ]
+    exact _root_.rfl
+  · exact _root_.rfl
+  · intro hal
+    simp [recordedNode, recordedParents, prepared, aliasOf, hal, List.finRange, Port.Args.refs,
+      Args.reads]
+    exact _root_.rfl
+  · exact _root_.rfl
 
 /-- Generic unary forward-value: the recorded node stores the rule's forward map. -/
 theorem unary_value {σ τ : Shape}
@@ -204,21 +220,21 @@ theorem pow_value (t : CpuTape α) (aId bId : Nat) {a b : Tensor α s}
     (ha : requireValue (s := s) t aId = .ok a) (hb : requireValue (s := s) t bId = .ok b) :
     ∃ t', CpuTape.pow (s := s) t aId bId = .ok (t', t.size) ∧
           requireValue (s := s) t' t.size = .ok (Tensor.pow a b) ∧ FrameOver t' t :=
-  binary_value t _ _ aId bId _root_.rfl Op.rule?_powValue _root_.rfl ha hb
+  binary_value t _ _ aId bId _root_.rfl Op.rule?_pow_live _root_.rfl ha hb
 
 /-- `CpuTape.min` stores `Tensor.minimum a b`. -/
 theorem min_value (t : CpuTape α) (aId bId : Nat) {a b : Tensor α s}
     (ha : requireValue (s := s) t aId = .ok a) (hb : requireValue (s := s) t bId = .ok b) :
     ∃ t', CpuTape.min (s := s) t aId bId = .ok (t', t.size) ∧
           requireValue (s := s) t' t.size = .ok (Tensor.minimum a b) ∧ FrameOver t' t :=
-  binary_value t _ _ aId bId _root_.rfl Op.rule?_min _root_.rfl ha hb
+  binary_value t _ _ aId bId _root_.rfl Op.rule?_minimum _root_.rfl ha hb
 
 /-- `CpuTape.max` stores `Tensor.maximum a b`. -/
 theorem max_value (t : CpuTape α) (aId bId : Nat) {a b : Tensor α s}
     (ha : requireValue (s := s) t aId = .ok a) (hb : requireValue (s := s) t bId = .ok b) :
     ∃ t', CpuTape.max (s := s) t aId bId = .ok (t', t.size) ∧
           requireValue (s := s) t' t.size = .ok (Tensor.maximum a b) ∧ FrameOver t' t :=
-  binary_value t _ _ aId bId _root_.rfl Op.rule?_max _root_.rfl ha hb
+  binary_value t _ _ aId bId _root_.rfl Op.rule?_maximum _root_.rfl ha hb
 
 /-- `CpuTape.fmin` stores `Tensor.fmin a b`. -/
 theorem fmin_value (t : CpuTape α) (aId bId : Nat) {a b : Tensor α s}

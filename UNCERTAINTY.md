@@ -10,7 +10,7 @@
 > format, grounded in PKC as `Fp32Grounding.round32_sterbenz_exact` — `round₃₂(u−v)=u−v` for near-equal
 > representable operands), and the **executable↔spec bridge** (Stage 3.3: PKC's `ExecBridge` gives
 > the computable `IEEE32Exec` word (FloatLib's `ExecFloat.Binary 8 23`) an executable ULP query `ulpExp?` proved equal to `ulp₃₂`, and TorchLean's absorption
-> test `absorbs` is certified against `round₃₂`, grounded in PKC as `ExecBridge.exec_verdict_sound` — the
+> test `isAddAbsorbed` is certified against `round₃₂`, grounded in PKC as `ExecBridge.exec_verdict_sound` — the
 > computed adequacy verdict is provably the specified one; closed from the runtime side by `Adequacy32`,
 > the `Float32` carrier whose flag is proved to be that verdict, `Adequacy32.add_flag_sound`)), the **kind-typed Axis-U significance
 > wiring** (Stage 3.4: `Adequacy.Significance.analyzeQ` runs one carrier-raw write-once kernel at
@@ -501,10 +501,10 @@ FLX model *grounded* in (not built on) the TorchLean lemmas, whose statement sha
   host-`Float` `Adequacy` carrier is not certifiable against `ulp₃₂` (binary64, not float32; its
   `log2`/`exp2` are `opaque` externs outside core's `Float.Model`). **✅ Stage 3.3 (done):** the
   certified executable check runs on `IEEE32Exec` instead — PKC's `ExecBridge` defines `ulpExp?`
-  (bit-level ULP query, its answers proved `= ulp₃₂`; it answers on exactly the finite fragment) and uses TorchLean's `absorbs` (float32 sum unchanged),
-  proved sound against `round₃₂` (`round_add_eq_left_of_absorbs`, `TorchLean/Verify/Floats/IEEE754.lean`), composed in PKC as
+  (bit-level ULP query, its answers proved `= ulp₃₂`; it answers on exactly the finite fragment) and uses TorchLean's `isAddAbsorbed` (float32 sum unchanged),
+  proved sound against `round₃₂` (`roundAt_add_eq_left_of_isAddAbsorbed`, `TorchLean/Verify/Floats/IEEE754.lean`), composed in PKC as
   `ExecBridge.exec_verdict_sound`; **the runtime carrier itself is certified** by `Adequacy32`, the
-  `Float32` adequacy carrier whose `absorbs`-shaped flag is proved to be that verdict
+  `Float32` adequacy carrier whose `isAddAbsorbed`-shaped flag is proved to be that verdict
   (`Adequacy32.add_flag_sound`, through FloatLib's `ofFloat32_add_of_isFinite`), while the binary64
   `Adequacy` stays the illustrative mirror with `ulp32` read off the exponent bits (no `log2`/`exp2`).
   *Uncertified vs. certified:* the illustrative verdict is a claim about a binary64 *picture* of binary32
@@ -652,11 +652,11 @@ uncertainty/PropertyKindCalculus/Uncertainty/
                            cancellation, so nonnegative grid weights make the two conditions equivalent
                            (`fp32Round_add_ge` is the only fp fact it needs) — sorry-free
   Adequacy32.lean          ✅ the certified runtime carrier (Stage 3.3, runtime side): `Adequacy` over `Float32`,
-                           `absorbs`-shaped swamping flag, `add_flag_sound` — flag on finite operands ⇒
+                           `isAddAbsorbed`-shaped swamping flag, `add_flag_sound` — flag on finite operands ⇒
                            `round₃₂ (v + δ) = v`, via FloatLib's `ofFloat32_add_of_isFinite` and
                            `exec_verdict_sound` — sorry-free
   Adequacy/ExecBridge.lean ✅ exec↔spec bridge (Stage 3.3): re-exposes the computable `IEEE32Exec`
-                           ULP query `ulpExp?` (answers proved `= ulp₃₂`, `exec_ulp_grounds`) and absorption test `absorbs`
+                           ULP query `ulpExp?` (answers proved `= ulp₃₂`, `exec_ulp_grounds`) and absorption test `isAddAbsorbed`
                            certified against `round₃₂` (`exec_verdict_sound`) — the computed verdict is the
                            specified one; over `ℝ`/`IEEE32Exec`, sorry-free
   Budget.lean              ✅ kinded GUM budget (Stage 3.4, Mathlib/Torch-free, **carrier-generic `[NumCarrier R]`**):
@@ -724,7 +724,7 @@ uncertainty/PropertyKindCalculus/Uncertainty/
 Stages 3.2 and 3.3 add no TorchLean module on the `combined` pin. Stage 3.2 rests on FloatLib
 (`Model.roundAt_sub_eq_of_sterbenz`, over `genericRepresentable_flt_sterbenz`), stated at binary32 in
 PKC's `Torch/Fp32Spec.lean` (`round32_sub_exact_of_sterbenz`, `FP32.sub_exact_of_sterbenz`). Stage 3.3
-rests on TorchLean's `Verify/Floats/IEEE754.lean` (`absorbs`, `round_add_eq_left_of_absorbs`), which
+rests on TorchLean's `Verify/Floats/IEEE754.lean` (`isAddAbsorbed`, `roundAt_add_eq_left_of_isAddAbsorbed`), which
 is unchanged from upstream `lean-dojo/TorchLean` `main`, and on PKC's own `Adequacy/ExecBridge.lean`
 (`ulpExp?`, `bpow_eq_ulp_of_ulpExp?_eq_some`). (History: both stages were first written as TorchLean
 branches `flt-fp32-sterbenz` and `ieee32exec-ulp`, lean-dojo/TorchLean #16 and #17, closed unmerged.)
@@ -777,7 +777,7 @@ examples/PropertyKindCalculus/UncertaintyExamples/
   AdequacySterbenz32.lean ✅ Stage-3.2 A2 at the genuine binary32 format: round₃₂(u−v)=u−v and
                              (a−b).val=a.val−b.val for near-equal representable FP32; sub32 bound → 0;
                              ties to the FLX 24 fact; #print axioms sorry-free (TorchLean-backed)
-  AdequacyExecBridge.lean ✅ Stage-3.3 exec↔spec bridge: `ulpExp?`/`absorbs` RUN on IEEE32Exec bit patterns
+  AdequacyExecBridge.lean ✅ Stage-3.3 exec↔spec bridge: `ulpExp?`/`isAddAbsorbed` RUN on IEEE32Exec bit patterns
                              (#guard: ulp=4 at 2²⁵, ulp=8 at 10⁸; 1 absorbed, 4/8 survive) + `exec_verdict`
                              proving the verdict = round₃₂ spec; #print axioms sorry-free (TorchLean-backed)
   AdequacyCoupling.lean   ✅ Stage-3.4 kind-typed budget: one `analyzeQ` on the Degenhardt descriptors gives kinded
@@ -918,9 +918,9 @@ and FFT kernels under `NN/Runtime/Autograd/Engine/Cuda/Ops/*` for SSPRC's convol
   absorption verdict. PKC's `Adequacy.ExecBridge` defines
   `ulpExp?` (bit-level ULP query; `none` on NaN/∞), proved: an
   answer `some k` has `2^k = ulp₃₂ (toReal x)` (`bpow_eq_ulp_of_ulpExp?_eq_some`). The executable test
-  `absorbs` (the float32 sum is unchanged) is TorchLean's (`Verify/Floats/IEEE754.lean`, unchanged from
+  `isAddAbsorbed` (the float32 sum is unchanged) is TorchLean's (`Verify/Floats/IEEE754.lean`, unchanged from
   upstream `main`), proved sound
-  against `round₃₂` there (`round_add_eq_left_of_absorbs`, a short corollary of the op-level refinement
+  against `round₃₂` there (`roundAt_add_eq_left_of_isAddAbsorbed`, a short corollary of the op-level refinement
   since FloatLib's `Model.roundAt binary32` *is* `round₃₂`). (This stage was first written as a TorchLean
   branch, lean-dojo/TorchLean #17, closed unmerged.) PKC composes these as `Adequacy.ExecBridge.{exec_ulp_grounds,
   exec_half_ulp_grounds,exec_verdict_sound}`: the kernel's absorption verdict *certifies* the spec
@@ -929,13 +929,13 @@ and FFT kernels under `NN/Runtime/Autograd/Engine/Cuda/Ops/*` for SSPRC's convol
   model of `Float32`, for finite operands (`ExecFloat.Binary.toModel_ofFloat32_add_of_isFinite` and
   its siblings); what stays trusted is that the compiled runtime primitives agree with that logical
   model — the irreducible hardware trust boundary. *Exit met:*
-  the executable check (`ulpExp?`/`absorbs`, which actually `#eval`s, unlike the noncomputable `FP32`) is
+  the executable check (`ulpExp?`/`isAddAbsorbed`, which actually `#eval`s, unlike the noncomputable `FP32`) is
   certified equal to the A1/A3 spec on the finite fragment — exercised by the `AdequacyExecBridge` example
   (`#guard`s at `2²⁵`/`10⁸` + `exec_verdict` proof term). *(2026-07-27 API modernization: the
   closed PR's total `ulpExp : IEEE32Exec → Int` became the partial `ulpExp? : … → Option Int` —
   `none` on NaN/∞ rather than an artificial spacing — with the direct soundness form
   `bpow_eq_ulp_of_ulpExp?_eq_some`, both now defined in PKC's `ExecBridge`; TorchLean's
-  `round_add_eq_left_of_absorbs` needs only finiteness. `ExecBridge`/`AdequacyExecBridge` are grounded on that
+  `roundAt_add_eq_left_of_isAddAbsorbed` needs only finiteness. `ExecBridge`/`AdequacyExecBridge` are grounded on that
   API: `exec_ulp_grounds`/`exec_half_ulp_grounds` take `ulpExp? x = some k`, and
   `exec_verdict_sound` needs only the executable finiteness check of the sum.)*
 
@@ -1381,7 +1381,7 @@ The four residuals — all "one more crank of the same machine," none a new work
   VJP. Models using trig can be *evaluated* (Float/CudaT have the transcendentals as values) but not
   *differentiated* on the tape until `_fwd/_bwd` nodes are added. Decision: accept the exp/log/sqrt
   model class for Stages 1–2, or fund the trig VJP nodes early.
-* **Toolchain / build coupling.** PKC is pinned `v4.36.0` (Mathlib v4.36.0, TorchLean `combined`).
+* **Toolchain / build coupling.** PKC is pinned `v4.36.0` (Mathlib v4.36.0, TorchLean `combined-next`).
   Stage 0 avoids the issue entirely (Mathlib/TorchLean-free). Stage 1+ pull in much more of
   TorchLean (autograd + interval + FFT), enlarging build surface and tightening the PKC↔TorchLean
   coupling (cf. the FGM↔DVB single-toolchain constraint). TorchLean's autograd functional API is

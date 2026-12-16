@@ -8,10 +8,10 @@ compared against a binary32 spacing. No theorem reaches it: nothing relates that
 `round₃₂`, and the flag's threshold `unc < ½ ulp32` is a rule of thumb, not IEEE's rounding.
 
 `Adequacy32` runs the *same kernel* at **genuine binary32** (`Float32` values and uncertainties).
-Its flag is `absorbs`-shaped — the at-risk uncertainty added to the sum leaves it bit-for-bit
+Its flag is `isAddAbsorbed`-shaped — the at-risk uncertainty added to the sum leaves it bit-for-bit
 unchanged — and `Adequacy32.add_flag_sound` **certifies** it: when the flag fires on finite operands,
 `round₃₂ (v + δ) = v` over `ℝ` (core's model-backed `Float32` → FloatLib's native bridge →
-TorchLean's `absorbs` theorem). The verdict a run emits is the specified one, by theorem.
+TorchLean's `isAddAbsorbed` theorem). The verdict a run emits is the specified one, by theorem.
 
 The two carriers agree on the textbook cases — and **disagree exactly where a rule of thumb and
 IEEE rounding part ways**: at a *tie*. An uncertainty of exactly half a ulp is *not* below

@@ -55,8 +55,8 @@ instance : Mul (CudaT s) := ⟨fun a b => ⟨Buffer.mul a.buf b.buf⟩⟩
 instance : Div (CudaT s) := ⟨fun a b => ⟨Buffer.div a.buf b.buf⟩⟩
 /-- Real power on the device (`Buffer.pow`, ATen `pow` of two tensors: C `pow` special cases). -/
 instance : Pow (CudaT s) (CudaT s) := ⟨fun a b => ⟨Buffer.pow a.buf b.buf⟩⟩
-instance : Min (CudaT s) := ⟨fun a b => ⟨Buffer.min a.buf b.buf⟩⟩
-instance : Max (CudaT s) := ⟨fun a b => ⟨Buffer.max a.buf b.buf⟩⟩
+instance : Min (CudaT s) := ⟨fun a b => ⟨Buffer.minimum a.buf b.buf⟩⟩
+instance : Max (CudaT s) := ⟨fun a b => ⟨Buffer.maximum a.buf b.buf⟩⟩
 instance : Zero (CudaT s) := ⟨⟨Buffer.zeros (szU s)⟩⟩
 instance : One (CudaT s) := ⟨⟨Buffer.full (szU s) 1.0⟩⟩
 instance : Coe Nat (CudaT s) := ⟨fun n => ⟨Buffer.full (szU s) n.toFloat⟩⟩
@@ -64,7 +64,7 @@ instance : Inhabited (CudaT s) := ⟨⟨Buffer.zeros (szU s)⟩⟩
 
 instance : MathFunctions (CudaT s) where
   exp  := fun a => ⟨Buffer.exp a.buf⟩
-  sqrt := fun a => ⟨Buffer.sqrtClampNegative a.buf⟩
+  sqrt := fun a => ⟨Buffer.sqrt a.buf .clampNegative⟩
   abs  := fun a => ⟨Buffer.abs a.buf⟩
   log  := fun a => ⟨Buffer.log a.buf⟩
   pi   := ⟨Buffer.full (szU s) 3.141592653589793⟩
@@ -80,21 +80,20 @@ instance : NumCarrier (CudaT s) where
 /-! ### Indexing (the one non-elementwise op this carrier exposes) -/
 
 /-- **Gather** `Shape.size t` scalars from a length-`Shape.size s` device buffer at HOST indices
-— `TorchLean.CUDA.LibTorch.Kernels.Buffer.gatherRows`
-(`torchlean_cuda_buffer_gather_rows`) applied to the buffer viewed as a `Shape.size s × 1`
-matrix, so each gathered row is one scalar; no new native code lands here, only a new Lean name
-for an FFI TorchLean already ships. Indices are HOST data (a plain `Array Nat`), not a second
+— `TorchLean.LibTorch.Buffer.gatherOuter`
+(`torchlean_cuda_buffer_gather_outer`) at the positions `indices[i] + 0`, one scalar per index;
+no new native code lands here, only a new Lean name for an FFI TorchLean already ships. Indices are HOST data (a plain `Array Nat`), not a second
 `CudaT` operand: the index computation itself is non-differentiable, data-dependent control
 flow that stays off-device, the same division of labor
 `TorchLean.CUDA.LibTorch.Ops.Indexing`'s own tape wrappers already draw ("Indices
 are non-differentiable and remain on the host"). `indices.size = Shape.size t` is UNCHECKED by
 this wrapper — the same "caller's own responsibility" convention `ofFloatArray` already carries
-for its own length match — and the underlying kernel "totalizes representable out-of-bounds
-indices to 0" rather than faulting (`Kernels.gatherRows`'s own docstring), so a caller that
-wants an exact index-out-of-range result (rather than silently reading element `0`) must route
-those indices to a sentinel it controls, not rely on the kernel to refuse them. -/
+for its own length match — and the underlying kernel reads zero at a position at or past the
+source size rather than faulting (`gatherOuter`'s own docstring), so a caller that wants an
+exact index-out-of-range result (rather than silently reading the value `0`) must route those
+indices to a sentinel it controls, not rely on the kernel to refuse them. -/
 @[inline] def gather {t : Shape} (src : CudaT s) (indices : Array Nat) : CudaT t :=
-  ⟨Buffer.gatherRows src.buf (szU s) 1 indices (szU t)⟩
+  ⟨Buffer.gatherOuter src.buf (szU s) indices #[0]⟩
 
 /-! ### Host ↔ device bridges (for building inputs and reading results) -/
 

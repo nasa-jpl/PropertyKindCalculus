@@ -42,7 +42,7 @@ namespace PropertyKindCalculus.Examples.TapeSharedCse
 /-! ## Forward content and the pure emit step -/
 
 /-- The forward content of a node: its name, operands and stored value (not its `backward`). -/
-def fwd (n : CpuNode Float) : Option String × Array Nat × SomeTensor Float :=
+def fwd (n : CpuNode Float) : Option String × Array Nat × Tape.Value Float :=
   (n.name, n.parents, n.value)
 
 /-- Two stored values with one shape and the same value bits are equal. -/
@@ -57,6 +57,28 @@ theorem value_eq_of_bits {v w : SomeTensor Float} (hs : v.shape = w.shape)
   have hbuf : bv = bw := Storage.toArray_injective (Array.toList_inj.mp hl)
   subst hbuf
   rfl
+
+/-- A stored value that is a tensor of shape `s`: a data value is not one. -/
+def TensorAt (s : Shape) (v : Tape.Value Float) : Prop :=
+  ∃ x : SomeTensor Float, v = .tensor x ∧ x.shape = s
+
+theorem TensorAt.shape {s : Shape} {v : Tape.Value Float} (h : TensorAt s v) : v.shape = s := by
+  obtain ⟨x, rfl, hx⟩ := h
+  exact hx
+
+theorem TensorAt.toSomeTensor_shape {s : Shape} {v : Tape.Value Float} (h : TensorAt s v) :
+    v.toSomeTensor.shape = s := by
+  obtain ⟨x, rfl, hx⟩ := h
+  exact hx
+
+/-- Two tensor values of one shape with the same value bits are equal. -/
+theorem TensorAt.eq_of_bits {s : Shape} {v w : Tape.Value Float} (hv : TensorAt s v)
+    (hw : TensorAt s w)
+    (hb : (Storage.toArray v.toSomeTensor.tensor.buffer).toList.map Float.toBits
+        = (Storage.toArray w.toSomeTensor.tensor.buffer).toList.map Float.toBits) : v = w := by
+  obtain ⟨x, rfl, hx⟩ := hv
+  obtain ⟨y, rfl, hy⟩ := hw
+  exact congrArg Tape.Value.tensor (value_eq_of_bits (hx.trans hy.symm) hb)
 
 /-- `SharedTapeM.emit` after its recorder has run: look `node` up, or append it. -/
 def emitPure (σ : SharedTape) (node : CpuNode Float) : Nat × SharedTape :=
@@ -95,9 +117,9 @@ structure RelSt (s : Shape) (t : CpuTape Float) (st : CseState) (σ : SharedTape
   /-- The sharing memo at shape `s` is `cseCompact`'s memo. -/
   memo : ∀ k : Key, σ.memo[(s, k)]? = st.2.2[k]?
   /-- Every raw node has shape `s`. -/
-  shape : ∀ n ∈ t.nodes, n.value.shape = s
+  shape : ∀ n ∈ t.nodes, TensorAt s n.value
   /-- Every compacted node has shape `s`. -/
-  shapeC : ∀ n ∈ st.1.nodes, n.value.shape = s
+  shapeC : ∀ n ∈ st.1.nodes, TensorAt s n.value
   /-- The remap covers the raw tape. -/
   size : st.2.1.size = t.nodes.size
   /-- A raw node's image holds its value. -/
@@ -120,7 +142,7 @@ theorem Rel.empty (s : Shape) : Rel s Tape.empty {} := by
 
 theorem RelSt.step {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedTape}
     (h : RelSt s t st σ)
-    {n node : CpuNode Float} (hs : n.value.shape = s) (hn : node.name = n.name)
+    {n node : CpuNode Float} (hs : TensorAt s n.value) (hn : node.name = n.name)
     (hv : node.value = n.value)
     (hp : node.parents = n.parents.map (fun p => st.2.1.getD p p)) :
     RelSt s (t.addNode n).1 (cseStep st n) (emitPure σ node).2 ∧
@@ -134,8 +156,8 @@ theorem RelSt.step {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedT
     simp
   have hsz := h.tape_size
   have hlook : σ.memo[(node.value.shape, nodeKey #[] node)]? = m[nodeKey rm n]? := by
-    rw [hv, hs, hkey]; exact h.memo _
-  have hshape : ∀ x ∈ (t.addNode n).1.nodes, x.value.shape = s := by
+    rw [hv, hs.shape, hkey]; exact h.memo _
+  have hshape : ∀ x ∈ (t.addNode n).1.nodes, TensorAt s x.value := by
     intro x hmem
     simp only [Tape.addNode, Array.mem_push] at hmem
     rcases hmem with hmem | rfl
@@ -147,9 +169,9 @@ theorem RelSt.step {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedT
     have e2 : emitPure σ node = (nid, σ) := by simp [emitPure, hlook, hm]
     rw [e1, e2]
     obtain ⟨nc, hnc, hk⟩ := h.key _ _ hm
-    have hncs : nc.value.shape = s := h.shapeC nc (Array.mem_of_getElem? hnc)
+    have hncs : TensorAt s nc.value := h.shapeC nc (Array.mem_of_getElem? hnc)
     have hval : nc.value = n.value := by
-      apply value_eq_of_bits (hncs.trans hs.symm)
+      apply hncs.eq_of_bits hs
       have := congrArg (fun k => k.2.2) hk
       simpa [nodeKey] using this
     refine ⟨⟨h.tape, h.memo, hshape, h.shapeC, ?_, ?_, h.key⟩, ?_, ?_⟩
@@ -182,7 +204,7 @@ theorem RelSt.step {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedT
         ⟨{ nodes := σ.tape.nodes.push node },
           σ.memo.insert (s, nodeKey rm n) σ.tape.nodes.size, σ.seen⟩) := by
       have hl2 : σ.memo[(s, nodeKey rm n)]? = none := (h.memo _).trans hm
-      simp [emitPure, hv, hs, hkey, hl2]
+      simp [emitPure, hv, hs.shape, hkey, hl2]
     rw [e1, e2]
     have hsz' : σ.tape.nodes.size = c.nodes.size := hsz
     have hne : ∀ {i : Nat} {x : CpuNode Float}, c.nodes[i]? = some x → i ≠ c.nodes.size := by
@@ -242,7 +264,7 @@ theorem RelSt.step {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedT
 `node` with `n`'s name and value and `n`'s operands remapped, the relation is kept, the sharing id
 is the remap of the raw id, and earlier remaps do not move. -/
 theorem Rel.step {s : Shape} {t : CpuTape Float} {σ : SharedTape} (h : Rel s t σ)
-    {n node : CpuNode Float} (hs : n.value.shape = s) (hn : node.name = n.name)
+    {n node : CpuNode Float} (hs : TensorAt s n.value) (hn : node.name = n.name)
     (hv : node.value = n.value)
     (hp : node.parents = n.parents.map (fun p => (cseFold t).2.1.getD p p)) :
     Rel s (t.addNode n).1 (emitPure σ node).2 ∧
@@ -269,24 +291,34 @@ theorem binary_node_ne {σ₁ σ₂ τ : Shape}
     ∃ node : CpuNode Float,
       CpuTape.binary t name op aId bId = .ok ((t.addNode node).1, t.size) ∧
       node.name = some name ∧ (aId ≠ bId → node.parents = #[aId, bId]) ∧
-      node.value = SomeTensor.ofTensor (rule.forward (a, b, ())).1 := by
+      node.value = Tape.Value.ofTensor (rule.forward (a, b, ())).1 := by
   have hread : Args.read t [⟨.value, σ₁⟩, ⟨.value, σ₂⟩] (aId, bId, ()) = .ok (a, b, ()) := by
-    simp [Args.read, Arg.read, ha, hb, bind, Except.bind, pure, Except.pure]
-  have hpv := prepared_value rule
-    (Args.ids [⟨.value, σ₁⟩, ⟨.value, σ₂⟩]
-      (show Args Float [⟨.value, σ₁⟩, ⟨.value, σ₂⟩] from (aId, bId, ()))) (a, b, ())
-    (Args.flags t [⟨.value, σ₁⟩, ⟨.value, σ₂⟩] (aId, bId, ()))
-  unfold CpuTape.binary Tape.apply
-  simp only [hc, hr, hread, hv, bind, Except.bind, record, valuePorts,
-    List.countP_singleton, beq_self_eq_true, ite_true, gt_iff_lt, Nat.lt_irrefl, ite_false, pure,
-    Except.pure]
-  refine ⟨_, _root_.rfl, _root_.rfl, fun hab => ?_,
-    congrArg (fun v : Values Float [⟨.value, τ⟩] => SomeTensor.ofTensor v.1) hpv⟩
-  cases hr' : rule.alias? with
-  | none => simp [recordedNode, Args.ids, Arg.id?, prepared, aliasOf, hr', List.finRange]
-  | some r =>
-    obtain ⟨h0, h1⟩ := hal r hr'
-    simp [recordedNode, Args.ids, Arg.id?, prepared, aliasOf, hr', List.finRange, h0, h1, hab]
+    show (do
+      let x ← requireValue (s := σ₁) t aId
+      pure (x, ← (do let y ← requireValue (s := σ₂) t bId; pure (y, ← pure ())))) = _
+    rw [ha, hb]; exact _root_.rfl
+  obtain ⟨t', o, happ⟩ := exists_apply_eq_ok (name := name) hc hr hread (by rw [hv])
+    (by simp [valuePorts])
+  have htape := apply_tape happ hr hread
+  have hout := apply_value happ hr hread
+  subst htape hout
+  refine ⟨?node, ?run, ?_, ?_, ?_⟩
+  case run =>
+    unfold CpuTape.binary
+    rw [happ]
+    exact _root_.rfl
+  · exact _root_.rfl
+  · intro hab
+    cases hr' : rule.alias? with
+    | none =>
+      simp [recordedNode, recordedParents, prepared, aliasOf, hr', List.finRange, Port.Args.refs,
+        Args.reads]
+      exact _root_.rfl
+    | some r =>
+      obtain ⟨h0, h1⟩ := hal r hr'
+      simp [recordedNode, recordedParents, prepared, aliasOf, hr', List.finRange, Port.Args.refs,
+        Args.reads, List.TProd.toList, Port.Slot.ref?, h0, h1, hab]
+  · exact _root_.rfl
 
 /-- A binary recorder on two tapes whose operands read the same values appends nodes with the
 same name and value. -/
@@ -305,11 +337,11 @@ theorem bin_natural {s : Shape} (name : String)
         = .ok (T.nodes.size, (T.addNode n).1) ∧
       (TapeM.record fun t => CpuTape.binary t name op a' b') T'
         = .ok (T'.nodes.size, (T'.addNode n').1) ∧
-      n'.name = n.name ∧ n'.value = n.value ∧ n.value.shape = s ∧
+      n'.name = n.name ∧ n'.value = n.value ∧ TensorAt s n.value ∧
       (a ≠ b → n.parents = #[a, b]) := by
   obtain ⟨n, h1, h2, h3, h4⟩ := binary_node_ne T name op a b hc hr hv hal ha hb
   obtain ⟨n', h1', h2', -, h4'⟩ := binary_node_ne T' name op a' b' hc hr hv hal ha' hb'
-  refine ⟨n, n', ?_, ?_, h2'.trans h2.symm, h4'.trans h4.symm, by rw [h4]; rfl, h3⟩
+  refine ⟨n, n', ?_, ?_, h2'.trans h2.symm, h4'.trans h4.symm, by rw [h4]; exact ⟨_, rfl, rfl⟩, h3⟩
   · simp [TapeM.record, h1, Except.map, Tape.size]
   · simp [TapeM.record, h1', Except.map, Tape.size]
 
@@ -327,10 +359,10 @@ theorem un_natural {s : Shape} (name : String) (op : Op [⟨.value, s⟩] [⟨.v
         = .ok (T.nodes.size, (T.addNode n).1) ∧
       (TapeM.record fun t => CpuTape.unary t name op a') T'
         = .ok (T'.nodes.size, (T'.addNode n').1) ∧
-      n'.name = n.name ∧ n'.value = n.value ∧ n.value.shape = s ∧ n.parents = #[a] := by
+      n'.name = n.name ∧ n'.value = n.value ∧ TensorAt s n.value ∧ n.parents = #[a] := by
   obtain ⟨n, h1, h2, h3, h4⟩ := TapeFaithful.unary_node T name op a hc hr hv ha
   obtain ⟨n', h1', h2', -, h4'⟩ := TapeFaithful.unary_node T' name op a' hc hr hv ha'
-  refine ⟨n, n', ?_, ?_, h2'.trans h2.symm, h4'.trans h4.symm, by rw [h4]; rfl, h3 hal⟩
+  refine ⟨n, n', ?_, ?_, h2'.trans h2.symm, h4'.trans h4.symm, by rw [h4]; exact ⟨_, rfl, rfl⟩, h3 hal⟩
   · simp [TapeM.record, h1, Except.map, Tape.size]
   · simp [TapeM.record, h1', Except.map, Tape.size]
 
@@ -359,7 +391,7 @@ theorem raw_natural (o : SharedOp) (s : Shape) (T T' : CpuTape Float) (ps ps' : 
     ∃ n n' : CpuNode Float,
       (o.raw s ps) T = .ok (T.nodes.size, (T.addNode n).1) ∧
       (o.raw s ps') T' = .ok (T'.nodes.size, (T'.addNode n').1) ∧
-      n'.name = n.name ∧ n'.value = n.value ∧ n.value.shape = s ∧
+      n'.name = n.name ∧ n'.value = n.value ∧ TensorAt s n.value ∧
       (if binary o then ps.getD 0 0 ≠ ps.getD 1 0 → n.parents = #[ps.getD 0 0, ps.getD 1 0]
        else n.parents = #[ps.getD 0 0]) := by
   cases o
@@ -367,9 +399,9 @@ theorem raw_natural (o : SharedOp) (s : Shape) (T T' : CpuTape Float) (ps ps' : 
   case sub => exact bin_natural _ _ rfl Op.rule?_sub rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
   case mul => exact bin_natural _ _ rfl Op.rule?_mul rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
   case div => exact bin_natural _ _ rfl Op.rule?_div rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
-  case pow => exact bin_natural _ _ rfl Op.rule?_powValue rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
-  case min => exact bin_natural _ _ rfl Op.rule?_min rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
-  case max => exact bin_natural _ _ rfl Op.rule?_max rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
+  case pow => exact bin_natural _ _ rfl Op.rule?_pow_live rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
+  case min => exact bin_natural _ _ rfl Op.rule?_minimum rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
+  case max => exact bin_natural _ _ rfl Op.rule?_maximum rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
   case fmin => exact bin_natural _ _ rfl Op.rule?_fmin rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
   case fmax => exact bin_natural _ _ rfl Op.rule?_fmax rfl (by simp) T T' _ _ _ _ h0 h1 h0' h1'
   case exp => exact un_natural _ _ rfl Op.rule?_exp rfl rfl T T' _ _ h0 h0'
@@ -382,10 +414,13 @@ theorem raw_natural (o : SharedOp) (s : Shape) (T T' : CpuTape Float) (ps ps' : 
 
 /-- A node of shape `s` reads back as a tensor of shape `s`. -/
 theorem read_of_node {s : Shape} {T : CpuTape Float} {id : Nat} {n : CpuNode Float}
-    (hn : T.nodes[id]? = some n) (hs : n.value.shape = s) :
-    Tape.requireValue (s := s) T id = .ok (n.value.cast hs) := by
+    (hn : T.nodes[id]? = some n) (hs : TensorAt s n.value) :
+    Tape.requireValue (s := s) T id = .ok (n.value.toSomeTensor.cast hs.toSomeTensor_shape) := by
+  obtain ⟨name, value, owns, rg, parents, ws, bw⟩ := n
+  obtain ⟨x, hx, hxs⟩ := hs
+  cases hx
   unfold Tape.requireValue
-  simp [Tape.getValue?, Tape.getNode?, hn, hs]
+  simp [Tape.getValue?, Tape.getNode?, hn, hxs, Tape.Value.toSomeTensor]
 
 /-- Equal stored values cast to equal tensors. -/
 theorem cast_congr {s : Shape} {v w : SomeTensor Float} (h : v = w) (hv : v.shape = s)
@@ -400,7 +435,7 @@ theorem RelSt.read {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedT
       Tape.requireValue (s := s) σ.tape (st.2.1.getD id id) = .ok v ∧
       st.2.1.getD id id < σ.tape.nodes.size := by
   obtain ⟨nc, hnc, hval⟩ := h.value id hid
-  have hsh : t.nodes[id].value.shape = s := h.shape _ (Array.getElem_mem hid)
+  have hsh : TensorAt s t.nodes[id].value := h.shape _ (Array.getElem_mem hid)
   have hlt : st.2.1.getD id id < st.1.nodes.size := by
     by_contra hge
     rw [Array.getElem?_eq_none (by omega)] at hnc
@@ -414,17 +449,17 @@ theorem RelSt.read {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedT
   have hσv : σ.tape.nodes[st.2.1.getD id id].value = t.nodes[id].value := by
     have := congrArg (fun a => a.2.2) hσ
     exact this.trans hval
-  refine ⟨t.nodes[id].value.cast hsh, read_of_node (Array.getElem?_eq_getElem hid) hsh, ?_, hlt'⟩
+  refine ⟨t.nodes[id].value.toSomeTensor.cast hsh.toSomeTensor_shape, read_of_node (Array.getElem?_eq_getElem hid) hsh, ?_, hlt'⟩
   rw [read_of_node (Array.getElem?_eq_getElem hlt') (hσv ▸ hsh)]
-  exact congrArg _ (cast_congr hσv _ _)
+  exact congrArg _ (cast_congr (congrArg Tape.Value.toSomeTensor hσv) _ _)
 
 /-! ## The lookup-before-run table -/
 
 /-- What an op at shape `s` appends on operands reading `v0` and `v1`, on any tape: a node named
 `nm` storing `val`. -/
 def Spec (o : SharedOp) (s : Shape) (v0 v1 : Tensor Float s) (nm : Option String)
-    (val : SomeTensor Float) : Prop :=
-  val.shape = s ∧ ∀ (T : CpuTape Float) (ps : Array Nat),
+    (val : Tape.Value Float) : Prop :=
+  TensorAt s val ∧ ∀ (T : CpuTape Float) (ps : Array Nat),
     Tape.requireValue (s := s) T (ps.getD 0 0) = .ok v0 →
     Tape.requireValue (s := s) T (snd o ps) = .ok v1 →
     ∃ n : CpuNode Float, (o.raw s ps) T = .ok (T.nodes.size, (T.addNode n).1) ∧
@@ -499,9 +534,10 @@ theorem RelSt.withSeen {s : Shape} {t : CpuTape Float} {st : CseState} {σ : Sha
 
 /-- After emitting a node, the memo holds its key at the id returned. -/
 theorem emitPure_memo {s : Shape} (σ : SharedTape) (node : CpuNode Float)
-    (hs : node.value.shape = s) :
+    (hs : TensorAt s node.value) :
     (emitPure σ node).2.memo[(s, nodeKey #[] node)]? = some (emitPure σ node).1 := by
-  subst hs
+  have hsh := hs.shape
+  subst hsh
   unfold emitPure
   split
   · rename_i h; exact h
@@ -560,7 +596,7 @@ theorem op_step {s : Shape} {t : CpuTape Float} {σ : SharedTape} (hR : Rel s t 
       (hps.trans (parents n hpar'))
     have hemit : emitPure σ nd = (id, σ) := by
       unfold emitPure
-      rw [sp.1, hm]
+      rw [sp.1.shape, hm]
     rw [hemit] at step
     refine ⟨n, σ, hrun, ?_, step.1, hS, step.2.2⟩
     rw [← step.2.1]
@@ -569,7 +605,7 @@ theorem op_step {s : Shape} {t : CpuTape Float} {σ : SharedTape} (hR : Rel s t 
     obtain ⟨nm, val, sp⟩ := raw_spec o s t ps r0 r1
     obtain ⟨n, hrun, hnm, hval, hpar'⟩ := sp.2 t ps r0 r1
     obtain ⟨n', hrun', hnm', hval', -⟩ := sp.2 σ.tape ps' r0' r1'
-    have hsh : ({ n' with parents := ps' } : CpuNode Float).value.shape = s := hval' ▸ sp.1
+    have hsh : TensorAt s ({ n' with parents := ps' } : CpuNode Float).value := hval' ▸ sp.1
     have step := Rel.step hR (n := n) (node := { n' with parents := ps' }) (hval ▸ sp.1)
       (hnm'.trans hnm.symm) (hval'.trans hval.symm) (parents n hpar')
     have hemit := emit_eq σ ps' (o.raw s ps') n' _ hrun'
@@ -626,12 +662,12 @@ theorem Shares.leaf {s : Shape} (x : Tensor Float s) (name : Option String) :
     Shares s ⟨TapeM.leaf x (name := name)⟩ ⟨SharedTapeM.leaf x (name := name)⟩ := by
   intro t σ hR hS
   right
-  have step := Rel.step hR (n := Tape.Node.leaf (SomeTensor.ofTensor x) name true)
-    (node := { Tape.Node.leaf (SomeTensor.ofTensor x) name true with parents := #[] })
-    rfl rfl rfl (by simp [Tape.Node.leaf])
-  refine ⟨t.nodes.size, (t.addNode (Tape.Node.leaf (SomeTensor.ofTensor x) name true)).1, _, rfl,
+  have step := Rel.step hR (n := Tape.Node.leaf (Tape.Value.ofTensor x) name true)
+    (node := { Tape.Node.leaf (Tape.Value.ofTensor x) name true with parents := #[] })
+    ⟨_, rfl, rfl⟩ rfl rfl (by simp [Tape.Node.leaf])
+  refine ⟨t.nodes.size, (t.addNode (Tape.Node.leaf (Tape.Value.ofTensor x) name true)).1, _, rfl,
     ?_, step.1, hS.emitPure _, Nat.le_refl _, by simp [Tape.addNode], step.2.2⟩
-  refine (emit_eq σ #[] _ (Tape.Node.leaf (SomeTensor.ofTensor x) name true)
+  refine (emit_eq σ #[] _ (Tape.Node.leaf (Tape.Value.ofTensor x) name true)
     σ.tape.nodes.size rfl).trans ?_
   exact congrArg Except.ok (Prod.ext step.2.1 rfl)
 
@@ -698,7 +734,7 @@ theorem Shares.un {s : Shape} (o : SharedOp) (hb : binary o = false)
 /-- The node one table fetch appends on operands `l`, `u` reading `vl`, `vu`. -/
 def lutNode {s : Shape} (tbl : LutTable) (vl vu : Tensor Float s) (l u : Nat) : CpuNode Float :=
   { name := some tbl.nodeName
-  , value := SomeTensor.ofTensor (Tensor.zipWith (fun a b => tbl.refFetch a b) vl vu)
+  , value := Tape.Value.ofTensor (Tensor.zipWith (fun a b => tbl.refFetch a b) vl vu)
   , requiresGrad := false
   , parents := #[l, u]
   , backward := fun _ => .ok #[] }
@@ -738,7 +774,7 @@ theorem Shares.lutFetch {s : Shape} (tbl : LutTable)
   have step := Rel.step hR2 (n := lutNode tbl va vb a b)
     (node := { lutNode tbl va vb ((cseFold t1).2.1.getD a a) ((cseFold t2).2.1.getD b b) with
       parents := #[(cseFold t1).2.1.getD a a, (cseFold t2).2.1.getD b b] })
-    rfl rfl rfl (by simpa [lutNode] using (st2 a ua).symm)
+    ⟨_, rfl, rfl⟩ rfl rfl (by simpa [lutNode] using (st2 a ua).symm)
   refine ⟨t2.nodes.size, _, _, lut_run tbl t2 a b ra rb, ?_, step.1, hS2.emitPure _, by omega,
     by simp [Tape.addNode], ?_⟩
   · refine (emit_eq σ2 _ _ _ _ (lut_run tbl σ2.tape _ _ ra' rb')).trans ?_
@@ -969,6 +1005,8 @@ def sharedOuts : List (SharedTapeBuilder Shape.scalar) :=
 section
 attribute [local irreducible] TapeBuilder.bin TapeBuilder.un SharedTapeBuilder.bin
   SharedTapeBuilder.un TapeBuilder.lutFetchM SharedTapeM.emit
+  TapeM.add TapeM.sub TapeM.mul TapeM.div TapeM.pow TapeM.min TapeM.max TapeM.fmin TapeM.fmax
+  TapeM.abs TapeM.sqrt TapeM.exp TapeM.log
 
 -- The unfolded goal is the kernel's expression tree, not its DAG.
 set_option maxHeartbeats 4000000 in

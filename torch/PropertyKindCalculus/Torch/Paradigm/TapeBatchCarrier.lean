@@ -34,7 +34,7 @@ namespace PropertyKindCalculus.Paradigm
 `Tensor` analogue of `CudaT.ofFloatArray`; out-of-range reads fall back to `0.0`). -/
 def TapeBuilder.tensorOfFloatArray : (s : Shape) → FloatArray → Nat → Tensor Float s
   | Shape.scalar,   a, off => Tensor.scalar (a[off]?.getD 0.0)
-  | Shape.dim n s', a, off => Tensor.dim (fun i : Fin n =>
+  | Shape.dim n s', a, off => Tensor.stackLeading (fun i : Fin n =>
       TapeBuilder.tensorOfFloatArray s' a (off + i.val * Shape.size s'))
 
 /-- **The tape carrier as a `BatchCarrier`.** `const` records an arbitrary host scalar as a baked
@@ -49,7 +49,7 @@ instance instBatchCarrier : BatchCarrier TapeBuilder where
     match TapeM.run Tape.empty b.run with
     | .ok (id, t) =>
         match t.nodes[id]? with
-        | some node => (TorchLean.Storage.toArray node.value.tensor.buffer).foldl (fun acc x => acc.push x)
+        | some node => (TorchLean.Storage.toArray node.value.toSomeTensor.tensor.buffer).foldl (fun acc x => acc.push x)
                           (FloatArray.emptyWithCapacity (Shape.size s))
         | none      => FloatArray.emptyWithCapacity 0
     | .error _  => FloatArray.emptyWithCapacity 0

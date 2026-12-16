@@ -25,7 +25,7 @@ is proved to be this very verdict (`Adequacy32.add_flag_sound`, through FloatLib
 
 This module defines the executable ULP query over FloatLib's `ExecFloat.Binary 8 23` (the
 *partial* `ulpExp? : IEEE32Exec → Option Int`, `none` on NaNs and infinities rather than an
-artificial spacing), takes the absorption test `absorbs` from TorchLean's `Verify/Floats/IEEE754`,
+artificial spacing), takes the absorption test `isAddAbsorbed` from TorchLean's `Verify/Floats/IEEE754`,
 and states the capstone:
 
   * `exec_ulp_grounds` / `exec_half_ulp_grounds` — when the *executable* ULP query answers
@@ -33,14 +33,14 @@ and states the capstone:
     is exactly the specified `ulp32` / `eps32` of the decoded value — and the query answers on
     precisely the finite fragment (`ulpExp?_isSome`). The `eps32` form is the very half-ulp
     threshold `Soundness.AbsorptionFlag` uses.
-  * **A3/A1 executable — `exec_verdict_sound`.** The kernel's absorption verdict `absorbs s δ` (the
+  * **A3/A1 executable — `exec_verdict_sound`.** The kernel's absorption verdict `isAddAbsorbed s δ` (the
     float32 sum is unchanged) *certifies* the specification's absorption: the exact real sum rounds
     back to `s` under `round32`. This is the executable image of `Soundness.verdict_sound`'s flag⟹lost
     direction, realized at the genuine binary32 rounding rather than the abstract uniform grid — the
     computed verdict is provably the specified one, on the finite fragment. Its one finiteness
     hypothesis is the executable check `isFinite (ExecFloat.add s δ)`: a finite executable sum
     forces finite operands, so a kernel driver discharges the theorem by running `isFinite` and
-    `absorbs` (the dyadic decoding witnesses are recovered, not assumed).
+    `isAddAbsorbed` (the dyadic decoding witnesses are recovered, not assumed).
 
 Proved sorry-free; the executable side is exercised (`#eval`/`#guard`) in the `AdequacyExecBridge`
 example. Mathlib- and TorchLean-backed.
@@ -56,7 +56,7 @@ public import TorchLean.Verify.Floats.IEEE754
 
 namespace PropertyKindCalculus.Uncertainty.Adequacy
 
-open TorchLean (FP32)
+open PropertyKindCalculus.Fp32 (FP32)
 open PropertyKindCalculus.Fp32
 open TorchLean.IEEE754
 open FloatLib.Floats (ExecFloat)
@@ -127,17 +127,17 @@ theorem exec_half_ulp_grounds {x : ExecFloat.Binary 8 23} {k : Int} (hk : ulpExp
   rw [exec_ulp_grounds hk]
 
 /-- **A3/A1 at the executable binary32 kernel — Stage 3.3.** When the executable kernel reports an
-operand absorbed (`absorbs s δ = true`, i.e. the float32 sum equals `s` unchanged), the specification
+operand absorbed (`isAddAbsorbed s δ = true`, i.e. the float32 sum equals `s` unchanged), the specification
 *agrees*: the exact real sum rounds back to `toReal s` under `round32`. This is the executable image
 of `Soundness.verdict_sound`'s flag ⟹ contribution-lost direction — the abstract grid `gridRound u`
 replaced by the genuine binary32 rounding `round32` — so the *computed* adequacy verdict is provably
 the *specified* one, on the finite fragment. The one finiteness hypothesis is the executable
 check `isFinite (ExecFloat.add s δ)`: a finite executable sum already forces finite operands, so
-a kernel driver discharges the whole theorem by running `isFinite` and `absorbs`. -/
+a kernel driver discharges the whole theorem by running `isFinite` and `isAddAbsorbed`. -/
 theorem exec_verdict_sound {s δ : ExecFloat.Binary 8 23}
-    (hfin : isFinite (ExecFloat.add s δ) = true) (hverdict : absorbs s δ = true) :
+    (hfin : isFinite (ExecFloat.add s δ) = true) (hverdict : isAddAbsorbed s δ = true) :
     round32 ((toModel s).toReal + (toModel δ).toReal) = (toModel s).toReal := by
-  have h := round_add_eq_left_of_absorbs hfin hverdict
+  have h := roundAt_add_eq_left_of_isAddAbsorbed hfin hverdict
   exact h
 
 end PropertyKindCalculus.Uncertainty.Adequacy

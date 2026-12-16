@@ -72,16 +72,15 @@ class BatchCarrier (C : Shape → Type) where
   **No carrier implements this, and a pure one cannot.** TorchLean withdrew the pure
   `Buffer.release : Buffer → UInt32` precisely because a pure release is erasable: nothing
   downstream consumes its result, so Lean is free to delete the call and the device
-  allocation simply survives. Its replacements both create a dependency the compiler must
-  respect — `Buffer.releaseIO` threads a monotonic-clock token through `IO`, and
-  `Buffer.releaseThen` returns the buffer that is kept — and neither fits a field of type
+  allocation simply survives. Its replacements run in `IO`, a dependency the compiler must
+  respect — `Buffer.releaseIO : Buffer → IO UInt32` returns the count and
+  `Buffer.release : Buffer → IO Unit` discards it — and neither fits a field of type
   `C s → UInt32`.
 
   So the field stands at its `0` default on every carrier, including `CudaT`, and it means
   "nothing was reclaimed" rather than "reclaimed silently". Giving it back a real
-  implementation is a change of TYPE, not of instance: either `∀ {s}, C s → IO UInt32`, or
-  a `releaseThen`-shaped `∀ {s}, C s → C s' → C s'` that threads the survivor. Deciding
-  which is what a first consumer should settle; `liveSize` above has one and this does not. -/
+  implementation is a change of TYPE, not of instance: `∀ {s}, C s → IO UInt32`. Deciding
+  that is what a first consumer should settle; `liveSize` above has one and this does not. -/
   release      : ∀ {s : Shape}, C s → UInt32 := fun _ => 0
 
 /-- The device carrier as a `BatchCarrier`. One instance for both builds — the LibTorch SDK
@@ -94,8 +93,8 @@ instance : BatchCarrier CudaT where
   fmax         := CudaT.fmax
   liveSize     := fun t => Buffer.size t.buf
   -- `release` is deliberately left at its default — see the field's docstring. `Buffer.size`
-  -- is still pure upstream and still meaningful; `Buffer.release` no longer exists in a form
-  -- this signature can hold.
+  -- is still pure upstream and still meaningful; the pure `Buffer.release` is gone and the `IO` one does not fit
+  -- this signature.
 
 /-! ### An interval's endpoints at the batched carrier
 
@@ -162,7 +161,7 @@ allocator stats): what a batch-sizing decision may still claim on the current de
 against it with the algorithm's per-pixel shape (`TapeCodegen.AiReport.fusedPeakBytes` /
 `eagerPeakBytes`) and a safety factor for allocator fragmentation. -/
 def deviceMemBudget : IO (Option Platform.MemBudget) := do
-  let st ← Buffer.Memory.read
+  let st ← TorchLean.LibTorch.MemoryStats.read
   if st.deviceTotalBytes == 0 then return none
   -- Ingest boundary: `cudaMemGetInfo`'s free-bytes indication IS a storage capacity —
   -- the mint is licensed by the driver API contract (adjudicated tier).

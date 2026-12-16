@@ -1198,7 +1198,7 @@ Stage 3.3 then closes the executable↔spec gap: Lean's host `Float` is binary64
 pinned toolchain, but not the float32 this verdict is about, and its `log2`/`exp2` are `opaque` externs),
 so the *computable* `IEEE32Exec` word (FloatLib's `ExecFloat.Binary 8 23`) gets, in `Adequacy.ExecBridge`, an
 executable ULP query (`ulpExp?`, its answers proved equal to `ulp₃₂`, answering on exactly the finite fragment) and an absorption test
-(TorchLean's `absorbs`, the float32 sum unchanged) that is *sound* against the specification — when it fires, the
+(TorchLean's `isAddAbsorbed`, the float32 sum unchanged) that is *sound* against the specification — when it fires, the
 exact real sum rounds back under `round₃₂` (`exec_verdict_sound`). So the computed adequacy verdict is
 provably the specified one, the residual `Float32 ↔ IEEE32Exec` step being a FloatLib theorem over Lean's
 logical model of `Float32`, for finite operands, rather than an assumption or an axiom. Stage 3.4 then wires the Axis-U significance yardstick: `analyze`

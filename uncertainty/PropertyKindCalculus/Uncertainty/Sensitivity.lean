@@ -63,15 +63,15 @@ previous reachability-pruned `backwardScalar` path (a dead subexpression now con
 §3.2/§6: this tape is built eagerly rather than by `GraphData.toTape` (provenance), and it runs at
 `Float` while the theorem speaks at `ℝ` (the deviation is this workstream's own Adequacy claim). -/
 def gradient (model : ScalarModel) (point : List Float) : Except String (List Float) := do
-  let ((ids, outId), t) ← StateT.run (s := (Tape.empty : Tape (SomeTensor Float))) do
+  let ((ids, outId), t) ← StateT.run (s := (Tape.empty : Tape (Tape.Value Float))) do
     let ids ← point.mapM fun x => TapeM.leaf (α := Float) (Tensor.full Shape.scalar x)
     let out : TapeBuilder Shape.scalar := model (ids.map fun i => (⟨pure i⟩ : TapeBuilder Shape.scalar))
     let outId ← out.run
     pure (ids, outId)
   if h : outId < t.nodes.size then
-    let grads0 : Array (SomeTensor Float) :=
-      (t.nodes.map fun node => SomeTensor.ofTensor (Tensor.full node.value.shape (0 : Float))).set outId
-        (SomeTensor.ofTensor (Tensor.scalar (1 : Float))) (h := by simpa using h)
+    let grads0 : Array (Tape.Value Float) :=
+      (t.nodes.map fun node => Tape.Value.ofTensor (Tensor.full node.value.shape (0 : Float))).set outId
+        (Tape.Value.ofTensor (Tensor.scalar (1 : Float))) (h := by simpa using h)
     let grads ← Tape.backwardDenseFrom (t := t) grads0
     ids.mapM fun i =>
       match grads[i]? with
