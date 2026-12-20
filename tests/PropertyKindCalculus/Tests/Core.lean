@@ -16,6 +16,7 @@ public import PropertyKindCalculus.Tests.Core.SoundnessBridges
 public import PropertyKindCalculus.Tests.Core.Aggregation
 public import PropertyKindCalculus.Tests.Core.Recarving
 public import PropertyKindCalculus.Tests.Core.Representation
+public import PropertyKindCalculus.Tests.Core.TKConversion
 public import PropertyKindCalculus.Tests.Core.Classification
 public import PropertyKindCalculus.Tests.Core.Complex
 public import PropertyKindCalculus.Tests.Core.OperatorTable
