@@ -244,6 +244,35 @@ Two further conventions for these types:
 - **A convention is in a type, never in a comment.** The two quaternion styles are two types, and
   the sense of a rotation is in `CoordinateRotation` against `VectorRotation`.
 
+## Which matrix converts vectors? A check for package D
+
+[TK Frames](https://naif.jpl.nasa.gov/pub/naif/toolkit_docs/C/req/frames.html#TK%20Frames)
+specifies one matrix from the TK frame to its relative frame, supplied in three
+ways. In the 48 rules, only `one-matrix-from-tk-frame-to-relative-frame` uses
+`convertsVectors`. Two readers can each choose exactly one rotation matrix
+and disagree on which one. A quarter turn about +Y and its inverse send +X
+to opposite ends of the Z axis. Holding the stated definition fixed does
+not distinguish these choices in the written rules.
+
+Proposed requirement for review. For each fixed offset frame and its relative
+frame, **the matrix supplied by the definition converts vectors from the former
+to the latter**. The following table gives the three cases.
+
+| Form | Which matrix the conversion must use |
+|---|---|
+| MATRIX | The rotation matrix stated in the definition. |
+| QUATERNION | The rotation matrix represented by the stated unit SPICE quaternion. |
+| ANGLES | The product of the three coordinate rotations in the order of the angle–axis slots, after unit conversion. |
+
+The [Lean probe](../../tests/PropertyKindCalculus/Tests/Core/TKConversion.lean)
+proves that each case is needed if the corresponding form occurs and there are
+two possible matrices. With the decoders fixed, the applicable cases suffice
+for all readers to agree. The minimum counts one obligation per form. It says
+nothing about the shortest wording. The probe also proves why the ANGLES case
+needs more than an unordered collection. It assumes well-formed records and
+leaves the decoding formulas to packages B and C. This proposal leaves the
+48 Structured English rules and their review identifiers unchanged.
+
 ## What these requirements do not yet state
 
 - **Formulas.** The entries of `[w]_i`, the matrix of a quaternion, the quaternion product and the
