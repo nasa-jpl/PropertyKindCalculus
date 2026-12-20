@@ -1,0 +1,48 @@
+import PropertyKindCalculus.FrameQuaternion
+open PropertyKindCalculus
+namespace Stage
+set_option linter.unusedSectionVars false
+variable {R : Type} [Lean.Grind.CommRing R]
+def one {α : Type} (p : α → Prop) := ∃ x, p x ∧ ∀ y, p y → y = x
+def lone {α : Type} (p : α → Prop) := ∀ x y, p x → p y → x = y
+def three {α : Type} (p : α → Prop) :=
+  ∃ a b c, a ≠ b ∧ b ≠ c ∧ a ≠ c ∧ ∀ x, p x ↔ x = a ∨ x = b ∨ x = c
+theorem field {α : Type} (a : α) : one (fun x => x = a) := ⟨a,rfl,fun _ h => h⟩
+abbrev Mat (R : Type) := Fin 3 → Fin 3 → R
+def orth (e : Mat R) := ∀ i j, e 0 i * e 0 j + e 1 i * e 1 j +
+  e 2 i * e 2 j = if i = j then 1 else 0
+def handed (m : RotationMatrix R) := ∀ i j, m.entry i j =
+  m.entry (i+1) (j+1) * m.entry (i+2) (j+2) - m.entry (i+1) (j+2) * m.entry (i+2) (j+1)
+abbrev Both (A : Type) := Sum (SpiceQuaternion A) (EngineeringQuaternion A)
+def style : Both R → Bool := Sum.elim (fun _ => true) (fun _ => false)
+def scalar : Both R → R := Sum.elim (·.scalar) (·.scalar)
+def vector : Both R → R × R × R :=
+  Sum.elim (fun p => (p.vector1,p.vector2,p.vector3)) (fun p => (p.vector1,p.vector2,p.vector3))
+def conj : Both R → Both R := Sum.map SpiceQuaternion.conj EngineeringQuaternion.conj
+def negative : Both R → Both R := Sum.map Neg.neg Neg.neg
+def denotes (m : RotationMatrix R) : Both R → Prop :=
+  Sum.elim (fun p => p.Represents m) (fun p => ∃ h, p.toMatrix h = m)
+-- B and D are example data types. No claim about production readers.
+inductive Motion where | axes | vector
+inductive Units where | radians | degrees | arcsec | arcmin | hours | minutes | seconds
+abbrev Turn := Fin 3 × Rat
+abbrev Slot := Fin 3 × Turn
+abbrev Ref := String × Int × Nat × Int
+inductive Kind where | inertial | fixed
+inductive Spec (A : Type) [Lean.Grind.CommRing A] where
+  | matrix (m : RotationMatrix A)
+  | quat (p : SpiceQuaternion A) (unit : p.normSq = 1)
+  | angles (a : Fin 3 → Turn)
+def sm : Spec R → RotationMatrix R → Prop
+  | .matrix m, x => x = m
+  | _, _ => False
+def sq : Spec R → SpiceQuaternion R → Prop
+  | .quat p _, x => x = p
+  | _, _ => False
+def se : Spec R → Slot → Prop
+  | .angles a, x => x.2 = a x.1
+  | _, _ => False
+abbrev Fixed (A : Type) [Lean.Grind.CommRing A] := Ref × Spec A × RotationMatrix A
+inductive System where | ICRS | other
+inductive Realization where | ICRF | other
+def system : Realization → System | .ICRF => .ICRS | .other => .other

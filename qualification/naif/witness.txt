@@ -1,0 +1,16 @@
+def p : SpiceQuaternion Rat := ⟨1/2, 1/2, 1/2, 1/2⟩
+def q : SpiceQuaternion Rat := ⟨0, 1, 0, 0⟩
+theorem opposite_Y : (p.mul q).entries 1 0 = 1 ∧ RotationMatrix.product q.entries p.entries 1 0 = -1 := by decide +kernel
+#print axioms opposite_Y
+theorem false_reversal : ¬ reversedRule Rat := by
+  intro h
+  have hp : p.normSq = 1 := by decide +kernel
+  have hq : q.normSq = 1 := by decide +kernel
+  let a := p.toMatrix hp
+  let b := q.toMatrix hq
+  have bad := h (p.mul q) p q (b.comp a) a b ⟨⟨⟨rfl, ⟨hp, rfl⟩⟩, ⟨hq, rfl⟩⟩, rfl⟩
+  have entry := congrFun (congrFun bad.2 1) 0
+  have ne : (p.mul q).entries 1 0 ≠ RotationMatrix.product q.entries p.entries 1 0 := by decide +kernel
+  exact ne entry
+#print axioms false_reversal
+end Stage
