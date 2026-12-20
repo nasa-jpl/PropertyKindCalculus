@@ -8,6 +8,9 @@ reading. A cheaper shared reading separates both by a smaller margin.
 module
 
 public import PropertyKindCalculus.Uncertainty.RobustConformance
+meta import PropertyKindCalculus.Uncertainty.RobustConformance
+public import PropertyKindCalculus.Uncertainty.Evidence
+meta import PropertyKindCalculus.Uncertainty.Evidence
 import all PropertyKindCalculus.Bounds
 
 @[expose] public section Blanket
@@ -52,6 +55,24 @@ example : select calibration 0 ⟨10⟩ = none := by decide +kernel
 example : select { calibration with pool := [] } 2 ⟨10⟩ = none := by decide +kernel
 example : select { calibration with decision := fun _ => true } 0 ⟨10⟩ =
     some (⟨10⟩, []) := by decide +kernel
+
+-- Feed the Type A expansion of a repeated zero correction into every
+-- reading. Round the reported half-width outwards to integral ticks.
+-- The design is conditional on enclosure. No joint coverage is inferred.
+private def withCorrection (step : Float) : Option (Design lengthKind Nat Nat Nat) := do
+  let evidence ← typeA (k := lengthKind) [⟨-step⟩, ⟨0⟩, ⟨step⟩]
+  let u ← evidence.expanded95
+  let n ← (List.range 10).find? fun i => u.magnitude ≤ i.toFloat
+  return { calibration with predict := fun h t =>
+    { (calibration.predict h t) with allowance := ⟨n⟩ } }
+
+-- U95 rounds up to two ticks, then three. At three the shared reading's
+-- intervals touch, so only the pair of dedicated readings suffices.
+#guard (withCorrection 0.5).any fun p => (select p 1 ⟨10⟩).any fun (e, ts) =>
+  e.magnitude == 0 && ts == [0]
+#guard (withCorrection 1.0).any fun p =>
+  (select p 1 ⟨10⟩).isNone && (select p 2 ⟨10⟩).any fun (e, ts) =>
+    e.magnitude == 2 && ts == [1, 2]
 
 -- The nearest rival at setting 205394 in the six-stage example.
 -- In millionths, the first common reading is −816192.
