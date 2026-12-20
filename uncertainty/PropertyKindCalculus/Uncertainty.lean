@@ -22,6 +22,7 @@ Stage 0 delivers the reference layer:
                          pooling — with the Type B → Type A transition as a *displacement*, since
                          pooling a statement of ignorance with data would let an asserted half-width
                          anchor the estimate forever.
+  * `RobustConformance` — select a shortest suite at the largest feasible extra error allowance.
   * `Conformity`       — ISO/IEC Guide 98-4 (JCGM 106): the guard band as an *output*. Tolerance and
                          acceptance limits as `Bounds.lean` roles (so a band's sign is fixed by the
                          endpoint's role, and guarded acceptance cannot silently become guarded
@@ -56,6 +57,7 @@ public import PropertyKindCalculus.Uncertainty.Combine
 public import PropertyKindCalculus.Uncertainty.BoundaryBudget
 public import PropertyKindCalculus.Uncertainty.Evidence
 public import PropertyKindCalculus.Uncertainty.Conformity
+public import PropertyKindCalculus.Uncertainty.RobustConformance
 public import PropertyKindCalculus.Uncertainty.Ssprc
 public import PropertyKindCalculus.Uncertainty.Allocation
 public import PropertyKindCalculus.Uncertainty.Adequacy
