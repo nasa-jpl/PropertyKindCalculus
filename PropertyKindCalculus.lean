@@ -49,6 +49,7 @@ public import PropertyKindCalculus.Frame
 public import PropertyKindCalculus.Provenance
 public import PropertyKindCalculus.Requirement
 public import PropertyKindCalculus.Influence
+public import PropertyKindCalculus.FrameAgreement
 public import PropertyKindCalculus.Derivation
 public import PropertyKindCalculus.Paradigm.TapeGraph
 public import PropertyKindCalculus.Paradigm.ClockedTime
