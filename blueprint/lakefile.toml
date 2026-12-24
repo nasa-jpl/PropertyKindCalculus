@@ -14,19 +14,19 @@ allowNonModules = true
 [[require]]
 name = "verso"
 git = "https://github.com/leanprover/verso"
-rev = "6674cf83c82a2c260bf5827d44e58f26568f7cbe"
+rev = "v4.37.0"
 
 # `fe661625` heads the `v4.36.0` branch of `leanprover/verso-blueprint`, pinned by SHA because
 # the branch moves: it is the release line for Lean v4.36.0.
 [[require]]
 name = "VersoBlueprint"
 git = "https://github.com/leanprover/verso-blueprint"
-rev = "fe661625e3c6452519d849b7e9ff90a304ee6a8f"
+rev = "v4.37.0"
 
 [[require]]
 name = "verso-slides"
 git = "https://github.com/leanprover/verso-slides"
-rev = "9b8020d8c764fc2e18af698cd5552c6ffb0a53c2"
+rev = "v4.37.0"
 
 # The library being documented. Linking `(lean := "PropertyKindCalculus.…")` nodes to
 # real declarations (and reading their proved/`sorry` status) requires the

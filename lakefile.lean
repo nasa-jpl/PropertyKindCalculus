@@ -137,7 +137,7 @@ require «TorchLean» from git
 -- imports it.
 require «cslib» from git
   "https://github.com/leanprover/cslib.git" @
-  "22b39634cb3dc80d829683ad1f65c5680b722309"
+  "v4.37.1"
 
 -- SubVerso backs *only* the blueprint's tutorial chapters: they quote regions of the
 -- `Examples` library's tutorial exhibits (`-- ANCHOR: name` … `-- ANCHOR_END: name`) live
@@ -149,7 +149,7 @@ require «cslib» from git
 -- the two pins move together, as `soil-moisture-model` and `CHDTorch` do for the same facet.
 require subverso from git
   "https://github.com/leanprover/subverso" @
-  "f9c40d40521bc71f0c33bff422d085dd86d359bd"
+  "verso-v4.37.0"
 
 -- NOTE (2026-08-24): there is deliberately **no mathlib require here**, for the same
 -- reason there is no doc-gen4 one (below). Mathlib arrives transitively, and the two
