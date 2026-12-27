@@ -9,6 +9,13 @@ defaultTargets = ["PropertyKindCalculusBlueprint", "blueprint-gen"]
 # as a field of THAT table and Lake accepts it in silence.
 allowNonModules = true
 
+[leanOptions]
+autoImplicit = false
+# verso-blueprint (v4.37 line) requires the project every Blueprint source belongs to, and reads
+# the policy relating a node to its Lean declaration: the default one, stated rather than assumed.
+weak.verso.blueprint.project = "PropertyKindCalculus"
+weak.verso.blueprint.policies = '[{"kind":"formalization","sourceOrigin":"PropertyKindCalculus","sourceFormat":"verso","targetOrigin":"PropertyKindCalculus","targetFormat":"lean"}]'
+
 # Verso + the Blueprint genre, on the v4.36.0 toolchain. The pins (verso, VersoBlueprint,
 # verso-slides, and the subverso rev the root `lakefile.lean` requires) move in LOCKSTEP.
 [[require]]
