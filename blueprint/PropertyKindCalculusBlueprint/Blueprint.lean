@@ -3,6 +3,7 @@ import VersoManual
 import VersoBlueprint
 import VersoBlueprint.Commands.Graph
 import VersoBlueprint.Commands.Summary
+import PropertyKindCalculusBlueprint.Chapters.Introduction
 import PropertyKindCalculusBlueprint.Chapters.HCP
 import PropertyKindCalculusBlueprint.Chapters.Spine
 import PropertyKindCalculusBlueprint.Chapters.Capstones
@@ -102,6 +103,12 @@ authors := ["Nicolas F. Rouquette", "Xiaolan Xu"]
 authorshipNote := "Jet Propulsion Laboratory, California Institute of Technology"
 tag := "property-kind-calculus"
 %%%
+
+> *The principle.* Nothing meaningless is permitted. Nothing meaningful is forbidden. The
+> sources decide what is meaningful.
+
+A reader new to the calculus can start with {ref "introduction"}[the two-page
+introduction], which needs first-year physics and no Lean.
 
 Measurement begins with a judgment that two properties are _mutually comparable_ — that
 it is meaningful to ask which of them is the greater, or by how much. Dybkær's ontology
@@ -301,6 +308,8 @@ derived from.
 Algorithm", along with this research, was carried out at the Jet Propulsion Laboratory,
 California Institute of Technology, under a contract with the National Aeronautics and
 Space Administration.
+
+{include 0 PropertyKindCalculusBlueprint.Chapters.Introduction}
 
 # List of figures
 %%%
