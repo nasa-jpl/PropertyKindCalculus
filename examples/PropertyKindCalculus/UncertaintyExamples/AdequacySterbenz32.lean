@@ -33,7 +33,7 @@ public import PropertyKindCalculus.Uncertainty.Adequacy.Sterbenz32
 namespace PropertyKindCalculus.UncertaintyExamples.AdequacySterbenz32
 
 open PropertyKindCalculus.Uncertainty.Adequacy
-open TorchLean (FP32)
+open PropertyKindCalculus.Fp32 (FP32)
 open PropertyKindCalculus.Fp32
 open FloatLib.Floats.Formats.Flocq
 open FloatLib.Numerics (binaryRadix Radix)

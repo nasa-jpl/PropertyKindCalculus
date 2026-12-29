@@ -82,7 +82,7 @@ example : (Quantity.add diffTally (⟨2⟩ : Quantity tallyK Nat) ⟨5⟩).magni
 -- everything would prove nothing.
 theorem r4_colour_no_additivity : ¬ DifferenceKind colourK := fun h => h.allowsDifference
 
-/-- info: 'PropertyKindCalculus.Quantity.laws_parametric' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.Quantity.laws_parametric' does not depend on any axioms -/
 #guard_msgs in #print axioms Quantity.laws_parametric
 
 /-! ## R6 — operator availability is gated by scale, monotonically -/

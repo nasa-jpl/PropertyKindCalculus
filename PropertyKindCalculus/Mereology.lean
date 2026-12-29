@@ -94,7 +94,7 @@ theorem count_true_eq_joins_succ {O : Type u} (d : Decomposition O) :
       rw [ha, hb]
       show _ = ((a.joins + b.joins + 1 : Nat) : Int) + 1
       push_cast
-      omega
+      simp only [Int.add_assoc, Int.add_left_comm, Int.add_comm]
 
 end PropertyKindCalculus
 

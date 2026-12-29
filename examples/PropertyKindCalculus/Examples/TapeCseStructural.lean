@@ -137,7 +137,7 @@ theorem key_name (rm : Array Nat) (n : CpuNode Float) : (nodeKey rm n).1 = n.nam
 theorem key_parents (rm : Array Nat) (n : CpuNode Float) :
     (nodeKey rm n).2.1 = n.parents.map (fun p => rm.getD p p) := rfl
 theorem key_bits (rm : Array Nat) (n : CpuNode Float) :
-    (nodeKey rm n).2.2 = (TorchLean.Storage.toArray n.value.tensor.buffer).toList.map Float.toBits := rfl
+    (nodeKey rm n).2.2 = (TorchLean.Storage.toArray n.value.toSomeTensor.tensor.buffer).toList.map Float.toBits := rfl
 
 /-! ## Well-formedness and the loop invariant -/
 
@@ -158,11 +158,11 @@ def Inv (t : CpuTape Float) (k : Nat) (st : CseState) : Prop :=
      ∃ nNew nOld, st.1.getNode? (st.2.1.getD id id) = some nNew ∧ t.getNode? id = some nOld ∧
        nNew.name = nOld.name ∧
        nNew.parents = nOld.parents.map (fun p => st.2.1.getD p p) ∧
-       (TorchLean.Storage.toArray nNew.value.tensor.buffer).toList.map Float.toBits = (TorchLean.Storage.toArray nOld.value.tensor.buffer).toList.map Float.toBits) ∧
+       (TorchLean.Storage.toArray nNew.value.toSomeTensor.tensor.buffer).toList.map Float.toBits = (TorchLean.Storage.toArray nOld.value.toSomeTensor.tensor.buffer).toList.map Float.toBits) ∧
   (∀ (key : Key) (nid : Nat), st.2.2[key]? = some nid → nid < st.1.size ∧
      ∃ nNew, st.1.getNode? nid = some nNew ∧
        nNew.name = key.1 ∧ nNew.parents = key.2.1 ∧
-       (TorchLean.Storage.toArray nNew.value.tensor.buffer).toList.map Float.toBits = key.2.2)
+       (TorchLean.Storage.toArray nNew.value.toSomeTensor.tensor.buffer).toList.map Float.toBits = key.2.2)
 
 theorem inv_base (t : CpuTape Float) : Inv t 0 (cseInit t) := by
   refine ⟨by simp [cseInit, Array.mkEmpty], ?_, ?_, ?_⟩
@@ -279,7 +279,7 @@ theorem cseCompact_structural (t : CpuTape Float) (hwf : WF t) (id : Nat) (h : i
     ∃ nNew nOld, (cseCompact t).1.getNode? ((cseCompact t).2.getD id id) = some nNew ∧
       t.getNode? id = some nOld ∧ nNew.name = nOld.name ∧
       nNew.parents = nOld.parents.map (fun p => (cseCompact t).2.getD p p) ∧
-      (TorchLean.Storage.toArray nNew.value.tensor.buffer).toList.map Float.toBits = (TorchLean.Storage.toArray nOld.value.tensor.buffer).toList.map Float.toBits := by
+      (TorchLean.Storage.toArray nNew.value.toSomeTensor.tensor.buffer).toList.map Float.toBits = (TorchLean.Storage.toArray nOld.value.toSomeTensor.tensor.buffer).toList.map Float.toBits := by
   obtain ⟨_, _, hcorr, _⟩ := cseFold_inv t hwf
   rw [cseCompact_eq_foldl]
   exact hcorr id h
@@ -297,7 +297,7 @@ the value stored at its CSE-remapped node. The read-back never moves; only the n
 theorem cseCompact_preserves_stored (t : CpuTape Float) (hwf : WF t) (id : Nat) (h : id < t.size) :
     ∃ nNew nOld, (cseCompact t).1.getNode? ((cseCompact t).2.getD id id) = some nNew ∧
       t.getNode? id = some nOld ∧
-      (TorchLean.Storage.toArray nNew.value.tensor.buffer).toList.map Float.toBits = (TorchLean.Storage.toArray nOld.value.tensor.buffer).toList.map Float.toBits := by
+      (TorchLean.Storage.toArray nNew.value.toSomeTensor.tensor.buffer).toList.map Float.toBits = (TorchLean.Storage.toArray nOld.value.toSomeTensor.tensor.buffer).toList.map Float.toBits := by
   obtain ⟨_, nNew, nOld, ha, hb, _, _, hbits⟩ := cseCompact_structural t hwf id h
   exact ⟨nNew, nOld, ha, hb, hbits⟩
 
@@ -313,7 +313,7 @@ def demoTape : CpuTape Float :=
   let t1 := (CpuTape.leaf t0 (Tensor.full Shape.scalar (0.0 : Float)) (name := some "a")).1
   let t2 := (CpuTape.leaf t1 (Tensor.full Shape.scalar (0.0 : Float)) (name := some "b")).1
   (t2.addNode { name := some "add",
-                value := TorchLean.SomeTensor.ofTensor (Tensor.full Shape.scalar (0.0 : Float)),
+                value := TorchLean.Tape.Value.ofTensor (Tensor.full Shape.scalar (0.0 : Float)),
                 parents := #[0, 1], backward := fun _ => .ok #[] }).1
 
 theorem demoTape_size : demoTape.size = 3 := by decide

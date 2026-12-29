@@ -155,7 +155,8 @@ theorem semantic_seal {g : Provenance ν κ} (hwf : g.WellFormed) (t : CpuTape F
           (g.kindOf? a == some k) = true ∧ (g.kindOf? b == some oc.resultKind) = true) := by
   have hA := Match.Acc.of_accepts hacc
   refine ⟨?_, fun u hu hleaf => influencer_of_cone_leaf hwf t hacc hr hu hleaf,
-    fun u w he a b hu hw => Match.occurrence_of_edge hwf hA he hu hw⟩
+    fun u w he a b hu hw => by
+      simpa only [nth?_eq_getElem?] using Match.occurrence_of_edge hwf hA he hu hw⟩
   intro env₁ env₂ vals₁ vals₂ hagree h₁ h₂
   refine evalTape_cone t hwft h₁ h₂ r ?_
   intro u hu n hn hne nm hnm

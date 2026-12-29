@@ -33,7 +33,7 @@ meta import PropertyKindCalculus.Uncertainty.Adequacy.DagBound
 namespace PropertyKindCalculus.UncertaintyExamples.AdequacyDag
 
 open PropertyKindCalculus.Uncertainty.Adequacy
-open TorchLean (FP32)
+open PropertyKindCalculus.Fp32 (FP32)
 open PropertyKindCalculus.Fp32
 open FloatLib.Floats.Formats.Flocq
 open FloatLib.Numerics (binaryRadix Radix)

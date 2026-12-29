@@ -32,7 +32,7 @@ namespace PropertyKindCalculusBlueprint.TerminologyTable
 structure Config where
 
 section
-variable [Monad m]
+variable {m : Type → Type} [Monad m]
 instance : FromArgs Config m := ⟨pure {}⟩
 end
 

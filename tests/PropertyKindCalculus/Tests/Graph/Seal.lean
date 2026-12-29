@@ -79,7 +79,7 @@ lemma seal_witnesses :
 /-- info: 'PropertyKindCalculus.Provenance.seal_of_agrees' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms seal_of_agrees
 
-/-- info: 'PropertyKindCalculus.Tests.GraphSeal.seal_witnesses' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.Tests.GraphSeal.seal_witnesses' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in #print axioms seal_witnesses
 
 end PropertyKindCalculus.Tests.GraphSeal

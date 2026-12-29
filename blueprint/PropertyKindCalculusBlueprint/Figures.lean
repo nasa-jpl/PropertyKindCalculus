@@ -301,7 +301,7 @@ structure FigRefArgs where
   key : String
 
 section
-variable [Monad m] [MonadError m]
+variable {m : Type → Type} [Monad m] [MonadError m]
 
 def FigRefArgs.parse : ArgParse m FigRefArgs :=
   FigRefArgs.mk <$> .positional `key ValDesc.string
@@ -329,7 +329,7 @@ structure FigureConfig where
   texWidth : Option String
 
 section
-variable [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
+variable {m : Type → Type} [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
   [MonadFileMap m]
 
 def FigureConfig.parse : ArgParse m FigureConfig :=
@@ -370,7 +370,7 @@ structure FigureListConfig where
   deriving Inhabited
 
 section
-variable [Monad m] [MonadError m]
+variable {m : Type → Type} [Monad m] [MonadError m]
 
 def FigureListConfig.parse : ArgParse m FigureListConfig := pure {}
 

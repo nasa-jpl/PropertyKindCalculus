@@ -206,7 +206,7 @@ deriving DecidableEq, Repr, Inhabited
 /-- Is this role a derivation target — an output, conditional or not? -/
 @[expose] def Provenance.PortDir.produced : Provenance.PortDir → Bool
   | .output | .conditional => true
-  | _ => false
+  | .input | .config | .param => false
 
 /-- How a port role prints in a rendered report: `input` / `config` / `param` /
 `output` / `conditional`. -/
@@ -252,7 +252,7 @@ importer: the derived equality on this type compares reason strings and reduces 
 its private helper is visible. -/
 @[expose] def Provenance.IntroTier.isDerived : Provenance.IntroTier → Bool
   | .derived => true
-  | _ => false
+  | .gated | .attested _ => false
 
 /-- How an introduction tier prints in a rendered report: `derived` / `gated` /
 `attested "reason"` — the attested case shows its one-line justification, per the
@@ -434,7 +434,11 @@ inductive Provenance.NodeRef where
   application), kept as its rendering — visible so an ill-formed graph can say which
   operand offends, and refused in any contract. -/
   | unresolved (rendered : String)
-deriving DecidableEq, Repr, Inhabited, BEq
+deriving DecidableEq, Repr, Inhabited
+
+/-- Equality read off `DecidableEq`: the derived `BEq` reduces through `Nat.land` in the kernel,
+which puts `Classical.choice` under every theorem decided on a graph. -/
+instance : BEq Provenance.NodeRef := ⟨fun a b => decide (a = b)⟩
 
 /-- **A level** — the assembly scope a node belongs to. -/
 inductive Provenance.Level where
@@ -446,7 +450,10 @@ inductive Provenance.Level where
   /-- The member itself, across all its instances: the scope of a configuration port,
   which is an address one deployment binds once however many instances read it. -/
   | member (member : Lean.Name)
-deriving DecidableEq, Repr, Inhabited, BEq
+deriving DecidableEq, Repr, Inhabited
+
+/-- Equality read off `DecidableEq`, for the reason given at `NodeRef`. -/
+instance : BEq Provenance.Level := ⟨fun a b => decide (a = b)⟩
 
 /-- **A node identifier**: the level it belongs to (`none` in a single-step graph), the
 root reference, and the field-projection path under that root, segments unjoined. -/
@@ -850,7 +857,10 @@ wire"). -/
     o.operands.length == o.family.operandCount
       && o.operands.all (fun oc => g.kindOf? oc.1 == some oc.2)
       && g.kindOf? o.result == some o.resultKind
-      && (!(o.family matches .copy) || o.operands.all (fun oc => oc.2 == o.resultKind))
+      && (match o.family with
+          | .copy => o.operands.all (fun oc => oc.2 == o.resultKind)
+          | .product | .quotient | .reciprocal | .transcendental | .power _ | .realPower
+          | .reference | .additive | .tableMul | .tableDiv | .step _ _ _ | .select _ => true)
 
 /-- Every occurrence's result is a derivation target: a `derived` introduction or an
 output port. Never a source — a gated or attested node's whole point is that its kind

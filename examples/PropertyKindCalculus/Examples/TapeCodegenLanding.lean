@@ -48,11 +48,13 @@ namespace PropertyKindCalculus.Examples.TapeCodegenLanding
 
 theorem kernelParamList_length (cg : Codegen) :
     (kernelParamList cg).length = cg.inputs.size + cg.tables.size + 2 := by
-  simp [kernelParamList]; omega
+  simp only [kernelParamList, List.length_cons, List.length_append, List.length_map, Array.length_toList,
+    List.length_nil]
 
 theorem launchArgList_length (cg : Codegen) :
     (launchArgList cg).length = cg.inputs.size + cg.tables.size + 2 := by
-  simp [launchArgList]; omega
+  simp only [launchArgList, List.length_cons, List.length_append, List.length_map, Array.length_toList,
+    List.length_nil]
 
 /-- The stub kernel declares exactly as many parameters as the device kernel (each table slot is a
 `const float*` instead of a `cudaTextureObject_t`, same position) — the two translation units stay
@@ -270,7 +272,7 @@ def demoLandingHolds : Bool :=
 
 /-! ## Axiom audit — these rest only on the standard axioms (no `sorryAx`). -/
 
-/-- info: 'PropertyKindCalculus.Examples.TapeCodegenLanding.landing_abi_consistent' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'PropertyKindCalculus.Examples.TapeCodegenLanding.landing_abi_consistent' depends on axioms: [propext] -/
 #guard_msgs (whitespace := lax) in #print axioms landing_abi_consistent
 
 /-- info: 'PropertyKindCalculus.Examples.TapeCodegenLanding.collectInputs_nodup' depends on axioms: [propext, Classical.choice, Quot.sound] -/

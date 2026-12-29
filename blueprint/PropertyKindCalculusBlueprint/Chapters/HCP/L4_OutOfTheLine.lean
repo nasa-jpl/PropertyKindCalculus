@@ -431,7 +431,7 @@ example (F G : ReferenceFrame 3) (t : Time)
 -- Kind vs dimension: Refused: no HAdd instance combines frame-F velocity and force vectors, preventing addition of unlike physical kinds.
 /--
 error: failed to synthesize instance of type class
-  HAdd (KVector F velocityK) (KVector F forceK) ?m.9
+  HAdd (KVector F velocityK) (KVector F forceK) ?m.8
 
 Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
 -/
@@ -454,7 +454,7 @@ example (cart : ReferenceFrame 3) (hCart : cart.IsInertial) (t₁ t₂ : Time) :
 -- Kind vs dimension: Refused: no HAdd instance combines displacement and velocity quantities, preventing addition of unlike vector kinds.
 /--
 error: failed to synthesize instance of type class
-  HAdd (Quantity displacement (EuclideanSpace ℝ (Fin 3))) (Quantity velocityK (EuclideanSpace ℝ (Fin 3))) ?m.13
+  HAdd (Quantity displacement (EuclideanSpace ℝ (Fin 3))) (Quantity velocityK (EuclideanSpace ℝ (Fin 3))) ?m.12
 
 Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
 -/
@@ -496,7 +496,7 @@ example (s : PairState3 .P) (p : Space 3) :
 -- Kind vs dimension: Refused: no HMul instance licenses area times area, preventing an unregistered product of two area quantities.
 /--
 error: failed to synthesize instance of type class
-  HMul (Quantity area ℝ) (Quantity area ℝ) ?m.9
+  HMul (Quantity area ℝ) (Quantity area ℝ) ?m.8
 
 Hint: Type class instance resolution failures can be inspected with the `set_option trace.Meta.synthInstance true` command.
 -/

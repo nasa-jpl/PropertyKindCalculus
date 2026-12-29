@@ -71,7 +71,7 @@ example : IccQ lengthK Int := ⟨lb, ub⟩
 theorem colour_no_order : ¬ OrderKind colourK := fun h => h.allowsOrder
 #check_failure (IccQ.of (⟨1⟩ : Quantity colourK Int) ⟨2⟩)
 
-/-- info: 'PropertyKindCalculus.IccQ.ofLE_ordered' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.IccQ.ofLE_ordered' does not depend on any axioms -/
 #guard_msgs in #print axioms IccQ.ofLE_ordered
 
 /-- info: 'PropertyKindCalculus.IccQ.clamp_magnitude' does not depend on any axioms -/

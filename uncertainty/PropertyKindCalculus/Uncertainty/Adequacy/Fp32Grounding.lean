@@ -40,7 +40,7 @@ public import FloatLib.Floats.Interval.Quantized
 
 namespace PropertyKindCalculus.Uncertainty.Adequacy
 
-open TorchLean (FP32)
+open PropertyKindCalculus.Fp32 (FP32)
 open PropertyKindCalculus.Fp32
 open FloatLib.Floats
 open FloatLib.Floats.Formats.Flocq

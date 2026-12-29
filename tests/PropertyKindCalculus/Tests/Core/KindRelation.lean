@@ -50,7 +50,10 @@ theorem probeStranger : (1 : Int) + 1 = 2 := by decide
 /-- A true theorem about both boundaries whose conclusion is an order relation. -/
 theorem probeBounded (x : Quantity aK Int) :
     (probeFwd x).magnitude - (probeInv (probeFwd x)).magnitude ≤ 2 := by
-  cases x; simp [probeFwd, probeInv]; omega
+  cases x with
+  | mk m =>
+    show m + 1 - (m + 1 - 1) ≤ 2
+    rw [Int.add_sub_cancel, Int.add_comm m 1, Int.add_sub_cancel]; decide
 
 /-- The forward's declared boundary. -/
 def fwdBoundary : Provenance.Contract NodeId KindRef where
@@ -136,7 +139,7 @@ witness: PropertyKindCalculus.Tests.KindRelation.probeBounded
 claims: the round trip moves the carrier by at most 2
 names on the left: PropertyKindCalculus.Tests.KindRelation.probeInv
 names on the right: PropertyKindCalculus.Tests.KindRelation.probeFwd
-axioms: propext, Quot.sound
+axioms: propext
 -/
 #guard_msgs in #kind_relation boundClaimedAsBound
 
@@ -154,7 +157,7 @@ domain. -/
 theorem probeInvClamped_probeInv (y : Quantity bK Int) (h : probeDomain y) :
     (probeInvClamped y).magnitude = (probeInv y).magnitude := by
   cases y with
-  | mk m => simp [probeInvClamped, probeInv, probeDomain] at h ⊢; omega
+  | mk m => exact Int.max_eq_left (Int.sub_nonneg_of_le h)
 
 /-- The clamped retrieval's declared boundary. -/
 def clampedBoundary : Provenance.Contract NodeId KindRef where
@@ -182,7 +185,7 @@ claims: the clamped retrieval answers as the retrieval does wherever the input m
 hypotheses: PropertyKindCalculus.Tests.KindRelation.probeDomain
 names on the left: PropertyKindCalculus.Tests.KindRelation.probeInvClamped
 names on the right: PropertyKindCalculus.Tests.KindRelation.probeInv
-axioms: propext, Quot.sound
+axioms: propext
 -/
 #guard_msgs in #kind_relation clampedRefinesRetrieval
 
@@ -245,7 +248,7 @@ claims: the round trip moves the carrier by at most the declared tolerance
 tolerance: PropertyKindCalculus.Tests.KindRelation.probeTol : aK
 names on the left: PropertyKindCalculus.Tests.KindRelation.probeInv
 names on the right: PropertyKindCalculus.Tests.KindRelation.probeFwd
-axioms: propext, Quot.sound
+axioms: propext
 -/
 #guard_msgs in #kind_relation boundWithTolerance
 

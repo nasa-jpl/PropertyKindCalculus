@@ -62,18 +62,18 @@ protected theorem le_antisymm {a b : ScaleType} (h₁ : a ≤ b) (h₂ : b ≤ a
 /-- `<, >` available from ordinal upward (§12.16). -/
 @[expose] def AllowsOrder : ScaleType → Prop
   | nominal => False
-  | _       => True
+  | ordinal | interval | ratio => True
 
 /-- `+, −` available from interval upward (§12.19). -/
 @[expose] def AllowsDifference : ScaleType → Prop
   | interval => True
   | ratio    => True
-  | _        => False
+  | nominal | ordinal => False
 
 /-- `×, ÷` available only at ratio scale (§12.20). -/
 @[expose] def AllowsRatio : ScaleType → Prop
   | ratio => True
-  | _     => False
+  | nominal | ordinal | interval => False
 
 /-- **§13.3.1** — a kind has *magnitude* (is a kind-of-quantity, not merely
 nominal) iff its scale is at least ordinal. -/

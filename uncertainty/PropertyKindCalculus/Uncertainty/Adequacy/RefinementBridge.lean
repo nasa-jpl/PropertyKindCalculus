@@ -50,7 +50,7 @@ public import PropertyKindCalculus.Torch.Fp32
 
 namespace PropertyKindCalculus.Uncertainty.Adequacy
 
-open TorchLean (FP32)
+open PropertyKindCalculus.Fp32 (FP32)
 open PropertyKindCalculus.Fp32
 open TorchLean.IEEE754
 open FloatLib.Floats.Formats.Flocq (GenericRepresentable)

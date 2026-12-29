@@ -343,7 +343,8 @@ profiles to the classical trio.
 *Eager provenance (Stage 3.6 addendum).* The tape a program actually records — input leaves, then
 one `Tape.apply` call per graph node, which is the construction pattern the sensitivity bridge
 uses — runs the *same* total dense reverse pass as the compiled tape of the
-corresponding graph: same result, same gradient array, from any erased-context seed. Therefore
+corresponding graph: same result, the same gradients stored as tensor values (`Tape.Value.tensor`),
+from any erased-context seed. Therefore
 the Fréchet-adjoint endpoint above holds on the eagerly built tape itself, with no compilation
 anywhere in the trusted path.
 :::
@@ -353,8 +354,8 @@ Realized (`PRSim.direct_PR_soundness_eager`, via `backwardDenseFrom_eager`;
 `Experiments/EagerProvenance.lean`, sorry-free). `EagerBuilds` is the provenance relation: leaves,
 then one recorded unary or binary operator per graph node, the node being the operator's own
 `LawfulNode.ofArm`. The induction carries one invariant (`TapeInv`): the tape has one live node per
-context entry, stores the graph's context, sends contributions only to earlier nodes, and its
-dense reverse pass computes the graph's reverse program. `TapeInv.apply` is the step for any
+context entry, stores the graph's context as tensor values, and its dense reverse pass computes
+the graph's reverse program. `TapeInv.apply` is the step for any
 operator of the table with one value output, so no operator is treated separately; it uses the
 upstream description of the node `Tape.apply` records. Each recorded operator carries two
 hypotheses: no alias rule applies at its parents (`min x x` and `max x x` record one parent), and

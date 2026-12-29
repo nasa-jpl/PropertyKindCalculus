@@ -265,14 +265,14 @@ def docTableTerm (tbl : DocTable) : DocElabM Term := do
 /-! ## Resolving a declaration to a link
 
 Every generated table that names a declaration (`pkc_index`, `traceability`, `crossrefs`) links it
-the same way: through its blueprint node label, read with `Informal.Environment.labelsForLeanDecl`.
+the same way: through its blueprint node label, read with `Informal.Environment.attachmentsForLeanDecl`.
 The rule lives here so that changing it — which label wins when there are several, what the fallback
 is — happens once. -/
 
 /-- The blueprint node label for a declaration, or `""` when it has none. -/
 def labelFor (n : Name) : DocElabM String := do
-  let labels ← Informal.Environment.labelsForLeanDecl n
-  return (labels[0]?.map (·.toString)).getD ""
+  let bases ← Informal.Environment.attachmentsForLeanDecl n
+  return (bases[0]?.map (·.node.toString)).getD ""
 
 /-- A declaration as a cell: a hoverable cross-reference when it has a blueprint node, inline code
 otherwise — the common case, and why `ref` is not used unconditionally (an unresolvable tag would
@@ -288,7 +288,7 @@ structure Config where
   table : Ident
 
 section
-variable [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
+variable {m : Type → Type} [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
   [MonadFileMap m]
 
 def Config.parse : ArgParse m Config :=

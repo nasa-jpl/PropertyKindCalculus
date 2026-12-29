@@ -217,16 +217,16 @@ theorem pair_frequency_assembles_wrongly :
 
 /-! ## Axiom profiles -/
 
-/-- info: 'PropertyKindCalculus.assemble_eq_measured' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.assemble_eq_measured' does not depend on any axioms -/
 #guard_msgs in #print axioms assemble_eq_measured
 
 /-- info: 'PropertyKindCalculus.Tests.Composite.assembled_is_measured' depends on axioms: [propext] -/
 #guard_msgs in #print axioms assembled_is_measured
 
-/-- info: 'PropertyKindCalculus.assemble_ne_measured' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.assemble_ne_measured' does not depend on any axioms -/
 #guard_msgs in #print axioms assemble_ne_measured
 
-/-- info: 'PropertyKindCalculus.Tests.Composite.pair_frequency_assembles_wrongly' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.Tests.Composite.pair_frequency_assembles_wrongly' does not depend on any axioms -/
 #guard_msgs in #print axioms pair_frequency_assembles_wrongly
 
 end PropertyKindCalculus.Tests.Composite

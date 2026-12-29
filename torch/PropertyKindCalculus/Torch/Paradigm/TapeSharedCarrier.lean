@@ -241,7 +241,7 @@ instance SharedTapeBuilder.instBatchCarrier : BatchCarrier SharedTapeBuilder whe
     match SharedTapeM.record b.run with
     | .ok (id, t) =>
         match t.nodes[id]? with
-        | some node => (TorchLean.Storage.toArray node.value.tensor.buffer).foldl
+        | some node => (TorchLean.Storage.toArray node.value.toSomeTensor.tensor.buffer).foldl
                           (fun acc x => acc.push x) (FloatArray.emptyWithCapacity (Shape.size s))
         | none      => FloatArray.emptyWithCapacity 0
     | .error _  => FloatArray.emptyWithCapacity 0

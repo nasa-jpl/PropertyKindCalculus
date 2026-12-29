@@ -38,7 +38,7 @@ structure Config where
   deriving Inhabited
 
 section
-variable [Monad m] [MonadError m]
+variable {m : Type → Type} [Monad m] [MonadError m]
 
 def Config.parse : ArgParse m Config := pure {}
 

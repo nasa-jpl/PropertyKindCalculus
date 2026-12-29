@@ -38,7 +38,7 @@ rotation dictionary, and the quaternion requirements use that entry.
 
 ## The tools
 
-Two tools were applied, both written in Lean 4 (toolchain `leanprover/lean4:v4.36.0`) and both in
+Two tools were applied, both written in Lean 4 (toolchain `leanprover/lean4:v4.37.1`) and both in
 repositories of the Open-MBEE organization on GitHub that are not public yet. So this directory
 holds the results of applying them, and the repository's CI does not run them.
 

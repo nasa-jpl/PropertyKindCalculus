@@ -39,7 +39,7 @@ namespace PropertyKindCalculus.Paradigm.TapeCodegen
 
 /-- The scalar constant a node stores as its forward value (a scalar tape node holds one `Float`;
 the same accessor `paradigm.tape_cse.nodeKey` uses). -/
-def nodeScalar (n : CpuNode Float) : Float := (TorchLean.Storage.toArray n.value.tensor.buffer).toList.headD 0.0
+def nodeScalar (n : CpuNode Float) : Float := (TorchLean.Storage.toArray n.value.toSomeTensor.tensor.buffer).toList.headD 0.0
 
 /-- A leaf has no parents; it is a graph **input** (a named leaf) or a **constant** (an unnamed
 `TapeBuilder.const` leaf). An op node has ≥1 parent and carries the op name. -/
@@ -266,7 +266,8 @@ theorem ofTape_size (t : CpuTape Float) : (ofTape t).size = t.size := by
 
 theorem ofTape_vertex? (t : CpuTape Float) (v : Nat) :
     (ofTape t).vertex? v = (t.getNode? v).map fun n => ⟨n.name, n.parents.toList⟩ := by
-  simp [ofTape, TapeGraph.vertex?, Tape.getNode?, List.getElem?_map, Array.getElem?_toList]
+  simp [ofTape, TapeGraph.vertex?, Tape.getNode?, nth?_eq_getElem?, List.getElem?_map,
+    Array.getElem?_toList]
 
 theorem ofTape_parents (t : CpuTape Float) (v : Nat) (n : CpuNode Float) (h : t.getNode? v = some n) :
     (ofTape t).parents v = n.parents.toList := by
