@@ -16,15 +16,15 @@ autoImplicit = false
 weak.verso.blueprint.project = "PropertyKindCalculus"
 weak.verso.blueprint.policies = '[{"kind":"formalization","sourceOrigin":"PropertyKindCalculus","sourceFormat":"verso","targetOrigin":"PropertyKindCalculus","targetFormat":"lean"}]'
 
-# Verso + the Blueprint genre, on the v4.36.0 toolchain. The pins (verso, VersoBlueprint,
+# Verso + the Blueprint genre, on the v4.37.1 toolchain. The pins (verso, VersoBlueprint,
 # verso-slides, and the subverso rev the root `lakefile.lean` requires) move in LOCKSTEP.
 [[require]]
 name = "verso"
 git = "https://github.com/leanprover/verso"
 rev = "v4.37.0"
 
-# `fe661625` heads the `v4.36.0` branch of `leanprover/verso-blueprint`, pinned by SHA because
-# the branch moves: it is the release line for Lean v4.36.0.
+# Verso, verso-blueprint and verso-slides tag one release per Lean minor version: this tag is
+# the release line for Lean v4.37.1.
 [[require]]
 name = "VersoBlueprint"
 git = "https://github.com/leanprover/verso-blueprint"

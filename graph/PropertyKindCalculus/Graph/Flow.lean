@@ -131,17 +131,17 @@ private theorem influenceSweeps_fix_or_grow (occs : List (Occurrence ν κ)) :
     ∀ (fuel : Nat) (ks : List ν),
       influenceSweep occs (influenceSweeps occs fuel ks) = influenceSweeps occs fuel ks ∨
         ks.length + fuel ≤ (influenceSweeps occs fuel ks).length
-  | 0, ks => Or.inr (by simp [influenceSweeps])
+  | 0, ks => Or.inr (by rw [influenceSweeps]; exact Nat.le_refl _)
   | fuel + 1, ks => by
     rw [influenceSweeps]
     by_cases h : ((influenceSweep occs ks).length == ks.length) = true
     · rw [ite_eq_left h]
       left
       obtain ⟨l, hl, -, -⟩ := influenceSweep_shape occs ks
-      have heq : (influenceSweep occs ks).length = ks.length := by simpa using h
+      have heq : (influenceSweep occs ks).length = ks.length := Nat.eq_of_beq_eq_true h
       have hlen : l.length = 0 := by
         rw [hl, List.length_append] at heq
-        omega
+        exact Nat.add_left_cancel (k := 0) heq
       rw [hl, List.length_eq_zero_iff.mp hlen, List.append_nil]
     · rw [ite_eq_right h]
       rcases influenceSweeps_fix_or_grow occs fuel (influenceSweep occs ks) with hfix | hgrow
@@ -149,10 +149,15 @@ private theorem influenceSweeps_fix_or_grow (occs : List (Occurrence ν κ)) :
       · right
         obtain ⟨l, hl, -, -⟩ := influenceSweep_shape occs ks
         have hne : l.length ≠ 0 := fun h0 =>
-          h (by simp [hl, List.length_eq_zero_iff.mp h0])
+          h (by rw [hl, List.length_eq_zero_iff.mp h0, List.append_nil]; exact Nat.beq_refl _)
         have hlen : (influenceSweep occs ks).length = ks.length + l.length := by
           rw [hl, List.length_append]
-        omega
+        rw [hlen] at hgrow
+        refine Nat.le_trans ?_ hgrow
+        rw [Nat.add_assoc]
+        apply Nat.add_le_add_left
+        rw [Nat.add_comm]
+        exact Nat.add_le_add_right (Nat.pos_of_ne_zero hne) fuel
 
 private theorem influenceSweeps_saturated (occs : List (Occurrence ν κ)) (ks : List ν) :
     influenceSweep occs (influenceSweeps occs (occs.length + 1) ks) =
@@ -165,7 +170,7 @@ private theorem influenceSweeps_saturated (occs : List (Occurrence ν κ)) (ks :
       have hsub : l ⊆ occs.map (·.result) := fun x hx => (hmem x hx).2
       simpa using (hnd.subperm hsub).length_le
     rw [hl, List.length_append] at hgrow
-    omega
+    exact Nat.not_succ_le_self _ (Nat.le_trans (Nat.le_of_add_le_add_left hgrow) hle)
 
 /-! ### The closure is closed under hops, and everything in it is reached by hops -/
 
@@ -235,6 +240,7 @@ private theorem influenceSweeps_sound (occs : List (Occurrence ν κ)) {P : ν �
   | 0, ks, hks => fun x hx => hks x (by simpa [influenceSweeps] using hx)
   | fuel + 1, ks, hks => by
     rw [influenceSweeps]
+    dsimp only
     split
     · exact hks
     · exact influenceSweeps_sound occs hstep fuel _

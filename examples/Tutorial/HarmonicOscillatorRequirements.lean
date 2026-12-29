@@ -301,10 +301,10 @@ statement: the mass of the pair is the sum of its bodies' masses, as the license
 governs: 'coupled pair — mass' at pairMassOf/result
 scope: sort Tutorial.HarmonicOscillator.pairS
 witness: Tutorial.HarmonicOscillator.pairMassOf_is_assembled
-axioms: propext
+axioms:
 spot check: Tutorial.HarmonicOscillator.hp5_spot = true
 -/
-#guard_msgs in #kind_requirement hp5
+#guard_msgs (whitespace := lax) in #kind_requirement hp5
 
 /-- The license HP6 requires absent: angular frequency assembling into the pair. -/
 def pairAngFreqLicense : Prop := Assembles pairS angFreqK

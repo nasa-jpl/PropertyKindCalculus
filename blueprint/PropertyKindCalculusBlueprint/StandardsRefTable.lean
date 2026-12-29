@@ -49,7 +49,7 @@ structure Config where
   rows : Ident
 
 section
-variable [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
+variable {m : Type → Type} [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
   [MonadFileMap m]
 
 def Config.parse : ArgParse m Config :=

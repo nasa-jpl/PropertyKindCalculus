@@ -19,10 +19,10 @@ package «PropertyKindCalculusReview» where
 require «PropertyKindCalculus» from ".."
 
 -- Pinned to a prov.lean release tag, a version line of its own (`Tools.DocPins.ownVersionLine`);
--- it requires no other package. Resolving this package needs read access to prov.lean.
+-- it brings rdf-lean with it. Resolving this package needs read access to prov.lean.
 require prov from git
   "https://github.com/Open-MBEE/prov.lean.git" @
-  "v0.14.0"
+  "v0.16.0"
 
 /-- The items of a model, their fingerprints and their ledger; the one library on prov.lean. -/
 @[default_target]

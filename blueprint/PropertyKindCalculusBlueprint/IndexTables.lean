@@ -114,7 +114,7 @@ structure Config where
   scope : Name := .anonymous
 
 section
-variable [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
+variable {m : Type → Type} [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
   [MonadFileMap m]
 
 def Config.parse : ArgParse m Config :=
@@ -149,7 +149,7 @@ structure NoConfig where
   deriving Inhabited
 
 section
-variable [Monad m] [MonadError m]
+variable {m : Type → Type} [Monad m] [MonadError m]
 
 def NoConfig.parse : ArgParse m NoConfig := pure {}
 

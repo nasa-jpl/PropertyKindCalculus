@@ -146,7 +146,7 @@ def TapeBuilder.lutFetchM {s : Shape} (tbl : LutTable) (l u : TapeBuilder s) : T
     let v := Tensor.zipWith (fun a b => tbl.refFetch a b) lVal uVal
     let (t', id) := Tape.addNode t
       { name := some tbl.nodeName
-      , value := SomeTensor.ofTensor v
+      , value := Tape.Value.ofTensor v
       , requiresGrad := false
       , parents := #[lId, uId]
       , backward := fun _ => .ok #[] }
@@ -207,8 +207,10 @@ def CudaCarrier.CudaT.lutFetchIO {s : Shape} (tbl : LutTable)
     FloatArray.push
   let table ← Buffer.ofFloatArrayIO fa
   let p := tbl.program
-  let out ← Kernel.runBuffers .binary64 Float.toBits
-    p.expression #[layer.buf, u.buf, table] (Shape.size s).toUInt64 (storage := .binary32)
+  let out ← IO.ofExcept do
+    let launch ← Kernel.Launch.ofStored .binary32 .binary64 (fun x : Float => x.toBits.toNat) 3
+      p.expression
+    launch.runBuffers #[layer.buf, u.buf, table] (Shape.size s).toUInt64
   return ⟨out⟩
 
 

@@ -114,7 +114,7 @@ theorem r27_distribution_license :
 /-- info: 'PropertyKindCalculus.countMeasurement_extensive' does not depend on any axioms -/
 #guard_msgs in #print axioms countMeasurement_extensive
 
-/-- info: 'PropertyKindCalculus.count_true_eq_joins_succ' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'PropertyKindCalculus.count_true_eq_joins_succ' depends on axioms: [propext] -/
 #guard_msgs in #print axioms count_true_eq_joins_succ
 
 /-- info: 'PropertyKindCalculus.coalesce_count_ne' does not depend on any axioms -/

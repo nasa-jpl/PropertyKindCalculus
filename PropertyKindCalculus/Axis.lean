@@ -267,14 +267,10 @@ theorem within_iff_mem_span {n : Extent k Nat} {ord : OrderKind k} {I : IccQ k N
     cases hI
     constructor
     · intro h
-      exact ⟨show 0 ≤ i.q.magnitude by omega, show i.q.magnitude ≤ n.q.magnitude - 1 by
-        have : i.q.magnitude < n.q.magnitude := h
-        omega⟩
+      exact ⟨Nat.zero_le i.q.magnitude, Nat.le_sub_one_of_lt h⟩
     · intro h
-      have := h.2
-      show i.q.magnitude < n.q.magnitude
-      have : i.q.magnitude ≤ n.q.magnitude - 1 := this
-      omega
+      have hle : i.q.magnitude ≤ n.q.magnitude - 1 := h.2
+      exact Nat.lt_of_le_of_lt hle (Nat.sub_one_lt hne)
 
 universe u v
 

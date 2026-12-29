@@ -102,29 +102,30 @@ package «PropertyKindCalculus» where
 -- unreachable from every remote ref and breaks any *fresh* clone (`fatal: reference is
 -- not a tree`) even while a stale local tracking ref still resolves it. A dependency's
 -- `lean-toolchain` is informational (the ROOT toolchain builds the closure). Upstream
--- `master` carries the same Mathlib `v4.36.0` pin this package's toolchain expects, so
+-- `master` carries the same Mathlib `v4.37.1` pin this package's toolchain expects, so
 -- `lake exe cache get` computes matching hashes off the transitive resolution.
 require «Physlib» from git
   "https://github.com/leanprover-community/physlib.git" @
   "master"
 
--- TorchLean (this work's fork, `combined` branch) backs *only* the `Torch` library
+-- TorchLean (this work's fork, `combined-437` branch) backs *only* the `Torch` library
 -- below: the concrete IEEE-754 binary32 carriers (`FP32` rounding spec,
 -- `IEEE32Exec` executable) that instantiate the R10 exec/spec refinement bridge.
--- `combined` is upstream `lean-dojo/TorchLean` `main` (Lean `v4.36.0` / Mathlib `v4.36.0`;
+-- `combined-437` is upstream `lean-dojo/TorchLean` `main` moved to Lean `v4.37.0` / Mathlib `v4.37.0` (
+-- the root toolchain builds the closure and cslib's Mathlib pin, required later, wins;
 -- the GPU path is LibTorch's ATen, and NVRTC compiles the generated custom operations at run
 -- time) with the fork's open upstream PRs merged on top (lean-dojo/TorchLean #43–#47, #50–#54:
 -- CPU-only LibTorch host bridge, scalar↔index conversion and nested conditionals in custom
 -- computations, device identity, binary64 arithmetic on binary32 buffers, NaN-ignoring
 -- `fmin`/`fmax`, linear-time tape recording, power, comparisons, selection and a table lookup on
--- device buffers, the power with a value exponent); this package pins the same toolchain. TorchLean brings
+-- device buffers, the power with a value exponent); this package builds it on its own toolchain. TorchLean brings
 -- `FloatLib` transitively, which is where the executable binary32 word
 -- (`ExecFloat.Binary 8 23`) and the Flocq rounding theory live. Required after PhysLib so
--- its `doc-gen4 v4.36.0` wins. The core
+-- its `doc-gen4 v4.37.0` wins. The core
 -- spine never imports it, so `import PropertyKindCalculus` stays Mathlib-free.
 require «TorchLean» from git
   "https://github.com/NicolasRouquette/TorchLean.git" @
-  "combined"
+  "combined-437"
   with torchLeanOpts
 
 -- cslib (the Lean community's computer-science library) backs *only* the `Graph` library's
@@ -132,8 +133,8 @@ require «TorchLean» from git
 -- `IsWeakBisimulation` and `saturate` the capstone chapter's kind-transporting weak
 -- bisimulation is stated with, so the relation between the provenance hypergraph and the
 -- computational tape graph is a bisimulation in the textbook sense (Sangiorgi 2011), not
--- a local re-definition. Pinned to cslib's `v4.36.0` tag (`22b39634`), whose manifest
--- requires Mathlib `v4.36.0` (the same revision PhysLib resolves to). The core spine never
+-- a local re-definition. Pinned to cslib's `v4.37.1` tag, whose manifest
+-- requires Mathlib `v4.37.1` (the same revision PhysLib resolves to). The core spine never
 -- imports it.
 require «cslib» from git
   "https://github.com/leanprover/cslib.git" @
@@ -144,8 +145,7 @@ require «cslib» from git
 -- from source, build-verified against it, so the starter file a practitioner copies and the
 -- chapter that explains it cannot drift. Requiring it here registers the
 -- `+<module>:highlighted` Lake facet those anchors invoke; no module here imports it.
--- Pinned to the exact rev the blueprint's verso stack resolves (its `lake-manifest.json`:
--- verso `6674cf83`, VersoBlueprint `fe661625`) so both sides agree on the highlighting JSON;
+-- Pinned to the tag the blueprint's verso stack resolves (its `lake-manifest.json`) so both sides agree on the highlighting JSON;
 -- the two pins move together, as `soil-moisture-model` and `CHDTorch` do for the same facet.
 require subverso from git
   "https://github.com/leanprover/subverso" @
@@ -153,8 +153,8 @@ require subverso from git
 
 -- NOTE (2026-08-24): there is deliberately **no mathlib require here**, for the same
 -- reason there is no doc-gen4 one (below). Mathlib arrives transitively, and the two
--- packages that bring it agree: PhysLib `master` and TorchLean `combined` each require
--- `v4.36.0`, so resolution is unambiguous and a root pin would only restate it. The core
+-- packages that decide it agree: PhysLib `master` and cslib each require `v4.37.1` (TorchLean
+-- `combined-437` asks for `v4.37.0` and is required before cslib), so a root pin would only restate it. The core
 -- spine never imports Mathlib, so a plain `import PropertyKindCalculus` stays
 -- Mathlib-free either way.
 --
@@ -165,8 +165,8 @@ require subverso from git
 -- belongs last.
 
 -- NOTE (2026-08-04): there is deliberately **no doc-gen4 require here**. doc-gen4 is pulled
--- transitively (PhysLib and TorchLean each require it; TorchLean's stock `leanprover/doc-gen4` `v4.36.0`
--- pin wins, being required later — see the ordering discipline above), so it stays in the closure
+-- transitively (PhysLib and TorchLean each require it; TorchLean's stock `leanprover/doc-gen4` tag
+-- wins, being required later — see the ordering discipline above), so it stays in the closure
 -- regardless — but this package does not *override* it.
 -- As of the pivot in `RENDERING.md` §6 v2 (after doc-gen4 PR #403 was closed on maintainer feedback),
 -- `@[pkc_math]` writes its rendered math + source into each declaration's own docstring via core Lean's

@@ -100,7 +100,7 @@ structure CrossRefConfig where
   deriving Inhabited
 
 section
-variable [Monad m] [MonadError m]
+variable {m : Type → Type} [Monad m] [MonadError m]
 
 def CrossRefConfig.parse : ArgParse m CrossRefConfig :=
   (fun (a : Verso.ArgParse.WithSyntax String) =>

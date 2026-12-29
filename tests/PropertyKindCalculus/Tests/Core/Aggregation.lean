@@ -158,7 +158,7 @@ theorem r9_rod_mixed_axes_wrong :
 /-- info: 'PropertyKindCalculus.extensiveAbout_mixed' does not depend on any axioms -/
 #guard_msgs in #print axioms extensiveAbout_mixed
 
-/-- info: 'PropertyKindCalculus.extensiveAbout_mixed_ne' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'PropertyKindCalculus.extensiveAbout_mixed_ne' depends on axioms: [propext] -/
 #guard_msgs in #print axioms extensiveAbout_mixed_ne
 
 /-- info: 'PropertyKindCalculus.inertiaMeasurement_extensiveAbout' does not depend on any axioms -/
@@ -297,13 +297,13 @@ theorem r9_celsius_not_rational : ¬ celsiusK.IsRational := by
   intro h
   cases h
 
-/-- info: 'PropertyKindCalculus.totalWeightQ_magnitude' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.totalWeightQ_magnitude' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in #print axioms totalWeightQ_magnitude
 
-/-- info: 'PropertyKindCalculus.WeightedCarvingQ.mean_magnitude' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.WeightedCarvingQ.mean_magnitude' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in #print axioms WeightedCarvingQ.mean_magnitude
 
-/-- info: 'PropertyKindCalculus.WeightedCarvingQ.mean_div_refines' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.WeightedCarvingQ.mean_div_refines' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in #print axioms WeightedCarvingQ.mean_div_refines
 
 /-! ## The strongest remedy: a denominator that is never rounded
@@ -375,7 +375,7 @@ theorem r9_count_total_exact (w : Bool → Nat) :
 
 -- Unlike its carrier twin, the kinded `mk?_eq_some` inherits `propext` from its *statement*
 -- (`DifferenceKind` and `totalWeightQ` use it), not from its proof, which is the same `dite_eq_right`.
-/-- info: 'PropertyKindCalculus.WeightedCarvingQ.mk?_eq_some' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.WeightedCarvingQ.mk?_eq_some' does not depend on any axioms -/
 #guard_msgs in #print axioms WeightedCarvingQ.mk?_eq_some
 
 /-- info: 'PropertyKindCalculus.WeightedCarvingQ.mk?_map_toCarving' depends on axioms: [propext] -/

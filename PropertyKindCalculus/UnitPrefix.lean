@@ -259,7 +259,9 @@ invertible, exact over `Int`. (Base-agnostic: it holds for the stored exponents
 whatever the radix; the physical reading requires `p` and `q` commensurable and of
 the same radix.) -/
 theorem shift_add_symm (p q : PrefixedUnit) : p.shift q + q.shift p = 0 := by
-  simp only [shift]; omega
+  simp only [shift]
+  rw [Int.sub_eq_add_neg, Int.sub_eq_add_neg, Int.add_assoc,
+    ← Int.add_assoc (-q.conversionExponent), Int.add_left_neg, Int.zero_add, Int.add_right_neg]
 
 /-- **§1.22 — unit conversion is a faithful round-trip.** Converting a magnitude
 from `p`-units to `q`-units and back to `p`-units recovers it *exactly*: no
@@ -271,7 +273,8 @@ the round-trip exact. Holds for SI decimal and IEC 80000-13 binary prefixes alik
 one proof, since the exponent bookkeeping is blind to the radix. -/
 @[simp] theorem convertExp_roundtrip (p q : PrefixedUnit) (decExp : Int) :
     q.convertExp p (p.convertExp q decExp) = decExp := by
-  simp only [convertExp, shift]; omega
+  simp only [convertExp]
+  rw [Int.add_assoc, shift_add_symm, Int.add_zero]
 
 end PrefixedUnit
 

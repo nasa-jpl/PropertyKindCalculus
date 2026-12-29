@@ -20,7 +20,10 @@
 # built in (only the bridge is new); omit it on a machine that also builds the CUDA flavour, so
 # each flavour keeps its own TorchLean tree. The wheel is ~750 MB and needs no toolkit; the
 # version is pinned to the oldest release TorchLean's bridge accepts (2.13). `cmake` (>= 3.22) and a
-# C++17 compiler must be on PATH for the bridge's build.
+# C++20 compiler must be on PATH for the bridge's build. The compiler is `$TORCHLEAN_CXX`, else
+# `$CXX`, else `c++`, and must read a `constinit thread_local` without an init call: GCC 12 or
+# later, not GCC 11. Export the variable for the build and the runs alike (e.g.
+# `export CXX=g++-12`): `lake exe` rebuilds the bridge.
 set -euo pipefail
 
 TORCH_VERSION="${TORCHLEAN_TORCH_VERSION:-2.13.0}"
@@ -49,6 +52,21 @@ home="$("$VENV/bin/python" -c 'import os, torch; print(os.path.dirname(torch.__f
   || { echo "!! torch does not import from $VENV; delete it to reinstall" >&2; exit 1; }
 [ -f "$home/share/cmake/Torch/TorchConfig.cmake" ] || { echo "!! $home is not a LibTorch SDK" >&2; exit 1; }
 [ -e "$home/lib/libtorch_cuda.so" ] && { echo "!! $home is a CUDA SDK, not the CPU-only wheel" >&2; exit 1; }
+
+# TorchLean's bridge reads `extern constinit thread_local` state across translation units. GCC 11
+# imports a TLS init function for each read, which the bridge's ABI check then rejects.
+cxx="${TORCHLEAN_CXX:-${CXX:-c++}}"
+probe="$(mktemp -d)"
+trap 'rm -rf "$probe"' EXIT
+echo 'struct R; extern constinit thread_local R* r; R* f() { return r; }' > "$probe/p.cpp"
+"$cxx" -std=c++20 -fPIC -c "$probe/p.cpp" -o "$probe/p.o" >&2 \
+  || { echo "!! $cxx does not compile C++20; set TORCHLEAN_CXX or CXX to a compiler that does" >&2; exit 1; }
+if nm "$probe/p.o" | grep -q '_ZTH'; then
+  echo "!! $cxx ($("$cxx" -dumpfullversion -dumpversion)) imports a TLS init function for a constinit" >&2
+  echo "   thread_local, so TorchLean's ABI check rejects the bridge it builds." >&2
+  echo "   Use GCC 12 or later: export CXX=g++-12 for the build and the runs." >&2
+  exit 1
+fi
 
 case "${1:-}" in
   --path) echo "$home" ;;

@@ -40,7 +40,7 @@ structure Config where
   template : Template
 
 section
-variable [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
+variable {m : Type → Type} [Monad m] [MonadError m] [MonadInfoTree m] [MonadLiftT CoreM m] [MonadEnv m]
   [MonadFileMap m]
 
 /-- Parse the template name, failing loudly on anything else — a mistyped name must

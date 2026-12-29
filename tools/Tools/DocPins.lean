@@ -18,9 +18,11 @@ Eight checks, each a predicate over a `Snapshot` of what was read, decided in `f
 1. **Machine pins.** `blueprint/lean-toolchain` equals `lean-toolchain`, and every `inputRev` in
    the root, blueprint or review `lake-manifest.json` shaped like a release tag (`vX.Y.Z`) names the
    pinned version,
-   except for a package versioned on its own line (`ownVersionLine`: `prov`).
+   except for a package versioned on its own line (`ownVersionLine`: `prov` and its rdf-lean); a
+   package pinned once per Lean minor version (`minorLine`) names that version's `.0`.
    The standalone linked-equations toolchain, Verso pins and lock revisions match the blueprint.
-2. **Curated prose sites.** Each `site` is a file, a sentence with `{VER}` for the pinned version,
+2. **Curated prose sites.** Each `site` is a file, a sentence with `{VER}` for the pinned version
+   (`{MINOR}` for its `.0`),
    and how many times it must occur. The count is the point: a grep that finds nothing proves
    nothing, so a claim silently deleted or reworded out of the pattern's reach fails as loudly as
    one left stale.
@@ -170,23 +172,33 @@ def columnsOf (line pat : String) : List Nat :=
 
 /-! ## The configuration: what the gate reads and what it requires -/
 
+/-- `X.Y.0` for the pinned `X.Y.Z`. -/
+def minorZero (ver : String) : String :=
+  match ver.splitOn "." with
+  | [a, b, _] => s!"{a}.{b}.0"
+  | _ => ver
+
 structure Site where
   file : String
-  /-- The sentence with `{VER}` standing for the pinned version. -/
+  /-- The sentence, with `{VER}` for the pinned version and `{MINOR}` for its `X.Y.0`. -/
   template : String
   want : Nat
 deriving Repr
 
+/-- The sentence a site must carry under the pinned version `ver`. -/
+def Site.sentence (site : Site) (ver : String) : String :=
+  (site.template.replace "{VER}" ver).replace "{MINOR}" (minorZero ver)
+
 /-- Check 2: the curated prose sites. -/
 def sites : List Site := [
   ⟨"README.md", "`leanprover/lean4:v{VER}`", 1⟩,
-  ⟨"UNCERTAINTY.md", "PKC is pinned `v{VER}` (Mathlib v{VER}, TorchLean `combined`)", 1⟩,
+  ⟨"UNCERTAINTY.md", "PKC is pinned `v{VER}` (Mathlib v{VER}, TorchLean `combined-437`)", 1⟩,
   ⟨"lakefile.lean", "Mathlib `v{VER}` pin", 1⟩,
-  ⟨"lakefile.lean", "doc-gen4 v{VER}", 1⟩,
+  -- doc-gen4 arrives at the tag TorchLean pins (`minorLine`).
+  ⟨"lakefile.lean", "doc-gen4 v{MINOR}", 1⟩,
   ⟨"blueprint/lakefile.toml", "on the v{VER} toolchain", 1⟩,
-  -- The VersoBlueprint pin is a SHA on a release branch, so the claim is the line it names.
   ⟨"blueprint/lakefile.toml", "the release line for Lean v{VER}", 1⟩,
-  ⟨"RENDERING.md", "transitively (`v{VER}`, `", 1⟩]
+  ⟨"RENDERING.md", "transitively (`v{MINOR}`, `", 1⟩]
 
 /-- Check 3: files whose version claims are allowed to differ, and why. -/
 def exempt : List (String × String) := [
@@ -281,12 +293,20 @@ end Snapshot
 /-! ## Check 1: machine pins -/
 
 /-- The packages versioned on their own line: a release tag of theirs is not a toolchain version.
-`prov` (prov.lean) is released as `v0.Y.Z`. -/
-def ownVersionLine : List String := ["prov"]
+`prov` (prov.lean) is released as `v0.Y.Z`, and so is the rdf-lean it requires. -/
+def ownVersionLine : List String := ["prov", "leanrdf", "«leanrdf-owl»"]
+
+/-- The packages pinned at `vX.Y.0` under toolchain `vX.Y.Z`: Verso and lean4-cli tag one release
+per Lean minor version, and doc-gen4 arrives at the tag TorchLean `combined-437` requires. -/
+def minorLine : List String := ["verso", "VersoBlueprint", "«verso-slides»", "Cli", "«doc-gen4»"]
+
+/-- The release tag package `name` must pin under toolchain version `ver`. -/
+def expectedTag (name ver : String) : String :=
+  "v" ++ (if minorLine.contains name then minorZero ver else ver)
 
 def Pins (s : Snapshot) (ver : String) : Prop :=
   s.bpToolchain = s.toolchain ∧
-  ∀ m ∈ s.manifests, ∀ p ∈ m.2, p.1 ∉ ownVersionLine → isReleaseTag p.2 = true → p.2 = "v" ++ ver
+  ∀ m ∈ s.manifests, ∀ p ∈ m.2, p.1 ∉ ownVersionLine → isReleaseTag p.2 = true → p.2 = expectedTag p.1 ver
 
 instance (s : Snapshot) (ver : String) : Decidable (Pins s ver) := by unfold Pins; infer_instance
 
@@ -294,8 +314,8 @@ def pinFails (s : Snapshot) (ver : String) : List String :=
   (if s.bpToolchain == s.toolchain then [] else
     [s!"blueprint/lean-toolchain is '{s.bpToolchain}', root is '{s.toolchain}'"]) ++
   s.manifests.flatMap fun m => m.2.filterMap fun p =>
-    if !ownVersionLine.contains p.1 && isReleaseTag p.2 && p.2 != "v" ++ ver then
-      some s!"{m.1}: {p.1} pins inputRev {p.2}, expected v{ver}" else none
+    if !ownVersionLine.contains p.1 && isReleaseTag p.2 && p.2 != expectedTag p.1 ver then
+      some s!"{m.1}: {p.1} pins inputRev {p.2}, expected {expectedTag p.1 ver}" else none
 
 theorem pinFails_nil_iff (s : Snapshot) (ver : String) : pinFails s ver = [] ↔ Pins s ver := by
   unfold pinFails Pins
@@ -308,7 +328,7 @@ theorem pinFails_nil_iff (s : Snapshot) (ver : String) : pinFails s ver = [] ↔
       · simp [hb] at h
     · intro m hm p hp hown hrel
       have := List.filterMap_eq_nil_iff.mp (h.2 m hm) p hp
-      by_cases hne : p.2 = "v" ++ ver
+      by_cases hne : p.2 = expectedTag p.1 ver
       · exact hne
       · simp [hown, hrel, hne] at this
   · intro h
@@ -444,13 +464,13 @@ theorem linkedPinFails_nil_iff (s : Snapshot) : linkedPinFails s = [] ↔ Linked
 /-! ## Check 2: curated prose sites -/
 
 def Sites (s : Snapshot) (ver : String) : Prop :=
-  ∀ site ∈ sites, count (s.file site.file) (site.template.replace "{VER}" ver) = site.want
+  ∀ site ∈ sites, count (s.file site.file) (site.sentence ver) = site.want
 
 instance (s : Snapshot) (ver : String) : Decidable (Sites s ver) := by unfold Sites; infer_instance
 
 def siteLines (s : Snapshot) (ver : String) : List (Bool × String) :=
   sites.map fun site =>
-    let sentence := site.template.replace "{VER}" ver
+    let sentence := site.sentence ver
     let got := count (s.file site.file) sentence
     if got == site.want then (true, s!"ok    {site.file}: {sentence}")
     else (false, s!"{site.file}: expected {site.want} occurrence(s) of '{sentence}', found {got}")
@@ -464,7 +484,7 @@ theorem siteFails_nil_iff (s : Snapshot) (ver : String) : siteFails s ver = [] �
   constructor
   · intro h site hs
     have := h _ (List.mem_map_of_mem hs)
-    by_cases hne : count (s.file site.file) (site.template.replace "{VER}" ver) = site.want
+    by_cases hne : count (s.file site.file) (site.sentence ver) = site.want
     · exact hne
     · simp [hne] at this
   · intro h x hx

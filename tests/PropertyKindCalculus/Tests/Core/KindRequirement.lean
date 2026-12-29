@@ -63,7 +63,7 @@ theorem model_le_bound (x : Quantity aK Int) (h : NonNeg x) :
     (model x).magnitude ≤ (bound x).magnitude := by
   unfold NonNeg at h
   show 2 * x.magnitude ≤ 3 * x.magnitude
-  omega
+  exact Int.mul_le_mul_of_nonneg_right (by decide) h
 
 /-- The model's declared boundary. -/
 def modelBoundary : Provenance.Contract NodeId KindRef where
@@ -236,7 +236,7 @@ statement: the model's answer is at most three times its argument
 governs: every produced port of 'requirement probe model'
 scope: all
 witness: PropertyKindCalculus.Tests.KindRequirement.model_le_bound
-axioms: propext, Quot.sound
+axioms: propext
 -/
 #guard_msgs in #kind_requirement p2
 

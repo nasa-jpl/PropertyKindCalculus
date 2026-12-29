@@ -385,7 +385,11 @@ theorem extensiveAbout_mixed_ne {A : Type} {O : Type u} {k : KindOfProperty}
     {d₁ d₂ : Decomposition O} (hc : corr a a₁ d₁ + corr a a₂ d₂ ≠ 0) :
     (m a (.union d₁ d₂)).numeral ≠ (m a₁ d₁).numeral + (m a₂ d₂).numeral := by
   rw [extensiveAbout_mixed he ht a a₁ a₂ d₁ d₂]
-  omega
+  intro h
+  apply hc
+  apply Int.add_left_cancel (a := (m a₁ d₁).numeral + (m a₂ d₂).numeral)
+  refine (Eq.trans ?_ h).trans (Int.add_zero _).symm
+  simp only [Int.add_assoc, Int.add_left_comm, Int.add_comm]
 
 /-! ### Witness — a moment of inertia is extensive about a common axis
 

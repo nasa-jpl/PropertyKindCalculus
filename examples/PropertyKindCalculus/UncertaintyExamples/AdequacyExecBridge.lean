@@ -10,10 +10,10 @@ result. This example shows both sides of that bridge:
   * **Certified (symbolic).** `exec_ulp` — when the executable ULP query answers
     (`ulpExp? x = some k`; it answers on exactly the finite fragment, `none` on NaNs and
     infinities), `2^k` reproduces the spec `ulp32` of the decoded value; and `exec_verdict` — the
-    kernel's absorption verdict `absorbs s δ` *certifies* the specification's absorption
+    kernel's absorption verdict `isAddAbsorbed s δ` *certifies* the specification's absorption
     `round32 (toReal s + toReal δ) = toReal s`. These hold for *every* finite decode (symbolic in
     `s`, `δ`), and the axiom prints confirm no `sorryAx`.
-  * **Executable (concrete).** The same `ulpExp?`/`absorbs` are *run* on concrete float32 bit
+  * **Executable (concrete).** The same `ulpExp?`/`isAddAbsorbed` are *run* on concrete float32 bit
     patterns with `#guard` — unlike the `noncomputable` `FP32`/`round32` spec, `IEEE32Exec` reduces
     in the kernel. At `2²⁵` the ULP is `4` (`ulpExp? = some 2`), so a perturbation of `1` (below the
     half-ULP `2`) is absorbed while a perturbation of `4` is not; at `10⁸` the ULP is `8`
@@ -34,7 +34,7 @@ meta import PropertyKindCalculus.Uncertainty.Adequacy.ExecBridge
 namespace PropertyKindCalculus.UncertaintyExamples.AdequacyExecBridge
 
 open PropertyKindCalculus.Uncertainty.Adequacy
-open TorchLean (FP32)
+open PropertyKindCalculus.Fp32 (FP32)
 open PropertyKindCalculus.Fp32
 open TorchLean.IEEE754
 open FloatLib.Floats (ExecFloat)
@@ -53,7 +53,7 @@ theorem exec_ulp {x : ExecFloat.Binary 8 23} {k : Int} (hk : ulpExp? x = some k)
 /-- **Executable verdict certifies the spec.** When the kernel reports `δ` absorbed into `s`, the
 exact real sum rounds back to `toReal s` under the binary32 specification `round32`. -/
 theorem exec_verdict {s δ : ExecFloat.Binary 8 23}
-    (hfin : isFinite (ExecFloat.add s δ) = true) (hverdict : absorbs s δ = true) :
+    (hfin : isFinite (ExecFloat.add s δ) = true) (hverdict : isAddAbsorbed s δ = true) :
     round32 ((toModel s).toReal + (toModel δ).toReal) = (toModel s).toReal :=
   exec_verdict_sound hfin hverdict
 
@@ -61,13 +61,13 @@ theorem exec_verdict {s δ : ExecFloat.Binary 8 23}
 
 -- At `2²⁵`, ULP = 4 = 2², half-ULP = 2.
 #guard ulpExp? (33554432 : ExecFloat.Binary 8 23) = some 2
-#guard absorbs (33554432 : ExecFloat.Binary 8 23) 1 = true    -- 1 < 2  → absorbed
-#guard absorbs (33554432 : ExecFloat.Binary 8 23) 4 = false   -- 4 ≥ 2  → survives
+#guard isAddAbsorbed (33554432 : ExecFloat.Binary 8 23) 1 = true    -- 1 < 2  → absorbed
+#guard isAddAbsorbed (33554432 : ExecFloat.Binary 8 23) 4 = false   -- 4 ≥ 2  → survives
 
 -- At `10⁸`, ULP = 8 = 2³, half-ULP = 4 (the `AdequacySwamping` accumulator scale).
 #guard ulpExp? (100000000 : ExecFloat.Binary 8 23) = some 3
-#guard absorbs (100000000 : ExecFloat.Binary 8 23) 1 = true   -- 1 < 4  → absorbed (swamped)
-#guard absorbs (100000000 : ExecFloat.Binary 8 23) 8 = false  -- 8 ≥ 4  → survives
+#guard isAddAbsorbed (100000000 : ExecFloat.Binary 8 23) 1 = true   -- 1 < 4  → absorbed (swamped)
+#guard isAddAbsorbed (100000000 : ExecFloat.Binary 8 23) 8 = false  -- 8 ≥ 4  → survives
 
 /-! ## Sorry-free — the axiom profile of the Stage-3.3 bridge theorems -/
 

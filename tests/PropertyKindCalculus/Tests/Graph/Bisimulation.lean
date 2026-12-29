@@ -161,7 +161,7 @@ def powSubsets : List (List Nat) := [[], [0], [1], [2], [0, 1], [0, 2], [1, 2], 
 /-- info: 'PropertyKindCalculus.Paradigm.Match.occurrence_of_edge' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms Match.occurrence_of_edge
 
-/-- info: 'PropertyKindCalculus.Tests.Bisimulation.bisimulation_witnesses' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.Tests.Bisimulation.bisimulation_witnesses' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in #print axioms bisimulation_witnesses
 
 end PropertyKindCalculus.Tests.Bisimulation

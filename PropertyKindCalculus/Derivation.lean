@@ -83,6 +83,7 @@ theorem sweeps_sound (occs : List (Occurrence ν κ)) {P : ν → Prop}
   | 0, ks, hks => fun x hx => hks x (by simpa [sweeps] using hx)
   | fuel + 1, ks, hks => by
     rw [sweeps]
+    dsimp only
     split
     · exact hks
     · exact sweeps_sound occs hstep fuel _ (sweep_sound occs hstep ks hks)
@@ -160,7 +161,7 @@ def dimsOf {D : Type} (δ : ν → Option D) : List ν → Option (List D)
   | a :: l =>
     match δ a, dimsOf δ l with
     | some d, some ds => some (d :: ds)
-    | _, _ => none
+    | none, _ | some _, none => none
 
 /-- An assignment of dimensions to nodes is *homomorphic* along an occurrence when every
 operand is dimensioned, the family's rule applies to those dimensions, and the result

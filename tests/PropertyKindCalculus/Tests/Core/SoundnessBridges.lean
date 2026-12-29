@@ -105,9 +105,9 @@ theorem r17_kib_mib_roundtrip (e : Int) : miB.convertExp kiB (kiB.convertExp miB
 #guard cm.shift km == -5
 #guard kiB.shift miB == -10
 
-/-- info: 'PropertyKindCalculus.PrefixedUnit.shift_add_symm' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'PropertyKindCalculus.PrefixedUnit.shift_add_symm' depends on axioms: [propext] -/
 #guard_msgs in #print axioms PrefixedUnit.shift_add_symm
-/-- info: 'PropertyKindCalculus.PrefixedUnit.convertExp_roundtrip' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'PropertyKindCalculus.PrefixedUnit.convertExp_roundtrip' depends on axioms: [propext] -/
 #guard_msgs in #print axioms PrefixedUnit.convertExp_roundtrip
 
 end PropertyKindCalculus.Tests.SoundnessBridges

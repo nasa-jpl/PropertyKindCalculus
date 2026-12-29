@@ -146,7 +146,7 @@ theorem FaithfulT_const (tables : String → Option LutTable) (env : String → 
   case ev =>
     show evalTapeT tables env (t.addNode _).1 = _
     rw [evalTapeT_addNode, hev]
-    have hleaf : stepValT tables env vals (Tape.Node.leaf (SomeTensor.ofTensor (Tensor.full S x))) =
+    have hleaf : stepValT tables env vals (Tape.Node.leaf (Tape.Value.ofTensor (Tensor.full S x))) =
         .ok x := by
       simp only [stepValT, Tape.Node.leaf, Array.isEmpty_empty, ite_true, pure, Except.pure]
       exact congrArg Except.ok (nodeScalar_scalarLeaf x)
@@ -166,7 +166,7 @@ theorem FaithfulT_bin (tables : String → Option LutTable) (env : String → Fl
        tt.requireValue (s := S) idA = .ok va → tt.requireValue (s := S) idB = .ok vb →
        ∃ nd : CpuNode Float, (top idA idB).run tt = .ok (tt.size, (tt.addNode nd).1) ∧
          nd.name = some nm ∧ nd.parents = #[idA, idB] ∧
-         nd.value = SomeTensor.ofTensor (sop va vb))
+         nd.value = Tape.Value.ofTensor (sop va vb))
     (hcop : ∀ a b : Float, cOpT tables nm [a, b] = .ok (fop a b))
     {a b : TB} {va vb : T} {xa xb : Float}
     (ha : FaithfulT tables env a va xa) (hb : FaithfulT tables env b vb xb) :
@@ -247,7 +247,7 @@ theorem FaithfulT_mul (tables : String → Option LutTable) (env : String → Fl
 tensors. -/
 def lutNode (tbl : LutTable) (idA idB : Nat) (vl vu : T) : CpuNode Float :=
   { name := some tbl.nodeName
-  , value := SomeTensor.ofTensor (Tensor.zipWith (fun a b => tbl.refFetch a b) vl vu)
+  , value := Tape.Value.ofTensor (Tensor.zipWith (fun a b => tbl.refFetch a b) vl vu)
   , requiresGrad := false
   , parents := #[idA, idB]
   , backward := fun _ => .ok #[] }

@@ -33,7 +33,7 @@ public import TorchLean.Verify.Floats.IEEE754
 
 @[expose] public section Blanket
 
-open TorchLean (FP32)
+open PropertyKindCalculus.Fp32 (FP32)
 open PropertyKindCalculus.Fp32 (round32 round32_zero)
 open FloatLib.Floats (ExecFloat)
 open FloatLib.Floats.ExecFloat.Binary (isFinite toModel toReal_add_eq_roundAt toReal_mul_eq_roundAt)

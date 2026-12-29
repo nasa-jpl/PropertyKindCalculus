@@ -5,17 +5,17 @@ defaultTargets = ["LinkedEquations"]
 [[require]]
 name = "verso"
 git = "https://github.com/leanprover/verso"
-rev = "6674cf83c82a2c260bf5827d44e58f26568f7cbe"
+rev = "v4.37.0"
 
 [[require]]
 name = "VersoBlueprint"
 git = "https://github.com/leanprover/verso-blueprint"
-rev = "fe661625e3c6452519d849b7e9ff90a304ee6a8f"
+rev = "v4.37.0"
 
 [[require]]
 name = "subverso"
 git = "https://github.com/leanprover/subverso"
-rev = "f9c40d40521bc71f0c33bff422d085dd86d359bd"
+rev = "verso-v4.37.0"
 
 [[lean_lib]]
 name = "LinkedEquations"

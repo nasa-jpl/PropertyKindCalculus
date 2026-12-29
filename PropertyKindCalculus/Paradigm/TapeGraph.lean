@@ -50,6 +50,73 @@ public import PropertyKindCalculus.Provenance
 
 @[expose] public section Blanket
 
+namespace PropertyKindCalculus
+
+/-! ## Indexing a list by structural recursion -/
+
+/-- The element at a position, if in range. It reads as `l[i]?` (`nth?_eq_getElem?`) and is
+defined by structural recursion, so the definitions built on it stay free of `Classical.choice`. -/
+def nth? {α : Type} : List α → Nat → Option α
+  | [], _ => none
+  | a :: _, 0 => some a
+  | _ :: l, i + 1 => nth? l i
+
+theorem nth?_eq_getElem? {α : Type} (l : List α) (i : Nat) : nth? l i = l[i]? := by
+  induction l generalizing i with
+  | nil => rfl
+  | cons b l ih =>
+    cases i with
+    | zero => rfl
+    | succ i => simpa [nth?] using ih i
+
+theorem mem_of_nth? {α : Type} {l : List α} {i : Nat} {a : α} (h : nth? l i = some a) :
+    a ∈ l := by
+  induction l generalizing i with
+  | nil => exact absurd h (by simp [nth?])
+  | cons b l ih =>
+    cases i with
+    | zero => rw [nth?, Option.some.injEq] at h; exact h ▸ List.mem_cons_self
+    | succ i => exact List.mem_cons_of_mem _ (ih h)
+
+theorem exists_nth?_of_mem {α : Type} {l : List α} {a : α} (h : a ∈ l) :
+    ∃ i, nth? l i = some a := by
+  induction l with
+  | nil => exact absurd h List.not_mem_nil
+  | cons b l ih =>
+    cases List.mem_cons.mp h with
+    | inl h => exact ⟨0, by rw [h]; rfl⟩
+    | inr h =>
+      obtain ⟨i, hi⟩ := ih h
+      exact ⟨i + 1, hi⟩
+
+theorem lt_length_of_nth? {α : Type} {l : List α} {i : Nat} {a : α} (h : nth? l i = some a) :
+    i < l.length := by
+  induction l generalizing i with
+  | nil => exact absurd h (by simp [nth?])
+  | cons b l ih =>
+    cases i with
+    | zero => exact Nat.zero_lt_succ _
+    | succ i => exact Nat.succ_lt_succ (ih h)
+
+theorem nth?_eq_none {α : Type} {l : List α} {i : Nat} (h : l.length ≤ i) : nth? l i = none := by
+  induction l generalizing i with
+  | nil => rfl
+  | cons b l ih =>
+    cases i with
+    | zero => exact absurd h (Nat.not_succ_le_zero _)
+    | succ i => exact ih (Nat.le_of_succ_le_succ h)
+
+theorem exists_nth?_of_lt {α : Type} {l : List α} {i : Nat} (h : i < l.length) :
+    ∃ a, nth? l i = some a := by
+  induction l generalizing i with
+  | nil => exact absurd h (Nat.not_lt_zero _)
+  | cons b l ih =>
+    cases i with
+    | zero => exact ⟨b, rfl⟩
+    | succ i => exact ih (Nat.lt_of_succ_lt_succ h)
+
+end PropertyKindCalculus
+
 namespace PropertyKindCalculus.Paradigm
 
 open PropertyKindCalculus.Provenance (Occurrence EdgeFamily)
@@ -82,7 +149,7 @@ namespace TapeGraph
 def size (T : TapeGraph) : Nat := T.vertices.length
 
 /-- The vertex at an id, if in range. -/
-def vertex? (T : TapeGraph) (v : Nat) : Option TapeVertex := T.vertices[v]?
+def vertex? (T : TapeGraph) (v : Nat) : Option TapeVertex := nth? T.vertices v
 
 /-- The parents of a vertex, in operand order; empty out of range. -/
 def parents (T : TapeGraph) (v : Nat) : List Nat :=
@@ -164,12 +231,12 @@ def nodeOf? (m : Match ν) (v : Nat) : Option ν :=
 
 /-- The occurrence a realization realizes. -/
 def occOf (g : Provenance ν κ) (r : Realized) : Option (Occurrence ν κ) :=
-  g.occurrences[r.occ]?
+  nth? g.occurrences r.occ
 
 /-- The operand of a realized occurrence at a position. -/
 def operandAt (g : Provenance ν κ) (r : Realized) (i : Nat) : Option ν :=
   match occOf g r with
-  | some o => (o.operands[i]?).map (·.1)
+  | some o => (nth? o.operands i).map (·.1)
   | none => none
 
 /-- The components of the operand at a position: the sub-graph's frontier at that
@@ -210,7 +277,7 @@ def isWire (g : Provenance ν κ) (m : Match ν) (r : Realized) : Bool :=
       | [oc] =>
         (m.comps oc.1).all (m.comps o.result).contains
           && (m.comps o.result).all (m.comps oc.1).contains
-      | _ => false
+      | [] | _ :: _ :: _ => false
     | none => false
 
 /-- The kind a tape vertex carries by transport: the declared kind of the node it is a
@@ -285,7 +352,9 @@ def wireOk (g : Provenance ν κ) (r : Realized) : Bool :=
   match familyOf g r with
   | some .copy => true
   | some (.step _ _ _) => true
-  | _ => false
+  | some .product | some .quotient | some .reciprocal | some .transcendental | some (.power _)
+  | some .realPower | some .reference | some .additive | some .tableMul | some .tableDiv
+  | some (.select _) | none => false
 
 /-- One realization's clauses: a wire is a licensed wire; anything else is closed,
 interior-private, progressing, used, and made of operation vertices. -/

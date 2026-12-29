@@ -72,7 +72,7 @@ theorem r10_add_refines :
         + (Quantity.toSpec gy : Quantity lengthK Int).magnitude == 5
 #guard (Quantity.toSpec (Quantity.add diffLen gx gy) : Quantity lengthK Int).magnitude == 4
 
-/-- info: 'PropertyKindCalculus.Quantity.add_refines' depends on axioms: [propext] -/
+/-- info: 'PropertyKindCalculus.Quantity.add_refines' does not depend on any axioms -/
 #guard_msgs in #print axioms Quantity.add_refines
 
 /-! ### R10 across the multiplicative surface — the same bridge carries `×` and `÷`

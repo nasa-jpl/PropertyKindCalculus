@@ -69,7 +69,9 @@ and the procedure edge, visible for every witness family. -/
 def labelOf : EdgeFamily → Nat → KindLabel
   | .copy, _ => none
   | .step _ _ _, _ => none
-  | f, i => some (f, i)
+  | f@(.product), i | f@(.quotient), i | f@(.reciprocal), i | f@(.transcendental), i
+  | f@(.power _), i | f@(.realPower), i | f@(.reference), i | f@(.additive), i
+  | f@(.tableMul), i | f@(.tableDiv), i | f@(.select _), i => some (f, i)
 
 end Paradigm
 
@@ -84,17 +86,17 @@ result, labelled by the family and the position. Its unlabelled shadow is `stepR
 value-flow digraph. -/
 def lts (g : Provenance ν κ) : LTS ν Paradigm.KindLabel where
   Tr a μ b := ∃ o ∈ g.occurrences, b = o.result ∧
-    ∃ i k, o.operands[i]? = some (a, k) ∧ μ = Paradigm.labelOf o.family i
+    ∃ i k, nth? o.operands i = some (a, k) ∧ μ = Paradigm.labelOf o.family i
 
 lemma stepRel_of_lts_tr {g : Provenance ν κ} {a b : ν} {μ : Paradigm.KindLabel}
     (h : g.lts.Tr a μ b) : stepRel g.occurrences a b := by
   obtain ⟨o, ho, rfl, i, k, hi, -⟩ := h
-  exact ⟨o, ho, rfl, (a, k), List.mem_of_getElem? hi, rfl⟩
+  exact ⟨o, ho, rfl, (a, k), mem_of_nth? hi, rfl⟩
 
 lemma lts_tr_of_stepRel {g : Provenance ν κ} {a b : ν} (h : stepRel g.occurrences a b) :
     ∃ μ, g.lts.Tr a μ b := by
   obtain ⟨o, ho, rfl, oc, hoc, rfl⟩ := h
-  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hoc
+  obtain ⟨i, hi⟩ := exists_nth?_of_mem hoc
   exact ⟨Paradigm.labelOf o.family i, o, ho, rfl, i, oc.2, hi, rfl⟩
 
 lemma reflTransGen_of_τSTr {g : Provenance ν κ} {a b : ν} (h : g.lts.τSTr a b) :
@@ -126,7 +128,7 @@ namespace TapeGraph
 
 lemma parents_eq_nil_of_size_le (T : TapeGraph) {v : Nat} (h : T.size ≤ v) :
     T.parents v = [] := by
-  simp [TapeGraph.parents, TapeGraph.vertex?, List.getElem?_eq_none h]
+  simp [TapeGraph.parents, TapeGraph.vertex?, nth?_eq_none h]
 
 lemma lt_size_of_mem_parents (T : TapeGraph) {v p : Nat} (hp : p ∈ T.parents v) :
     v < T.size := by
@@ -255,7 +257,7 @@ lemma frontierAt_of_mem_frontier {r : Realized} {v : Nat} (hv : v ∈ m.frontier
   split at hv
   · rename_i o ho
     obtain ⟨oc, hoc, hvc⟩ := List.mem_flatMap.mp hv
-    obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hoc
+    obtain ⟨i, hi⟩ := exists_nth?_of_mem hoc
     exact ⟨i, oc.1, by simp [operandAt, ho, hi], hvc⟩
   · simp at hv
 
@@ -270,7 +272,7 @@ lemma mem_frontier_of_frontierAt {r : Realized} {i v : Nat} (h : FrontierAt g m 
     obtain ⟨oc, hoc, rfl⟩ := ha
     unfold frontier
     rw [ho]
-    exact List.mem_flatMap.mpr ⟨oc, List.mem_of_getElem? hoc, hva⟩
+    exact List.mem_flatMap.mpr ⟨oc, mem_of_nth? hoc, hva⟩
   · exact absurd ha (by simp)
 
 omit [LawfulBEq ν] [BEq κ] in
@@ -353,15 +355,15 @@ lemma Acc.occOf_some (hA : Acc g T m) {r : Realized} (hr : r ∈ m.realized) :
   have h := hA.inG
   simp only [realizedInGraph, List.all_eq_true] at h
   have hlt : r.occ < g.occurrences.length := of_decide_eq_true (h r hr)
-  exact ⟨g.occurrences[r.occ], by unfold occOf; exact List.getElem?_eq_getElem hlt⟩
+  exact exists_nth?_of_lt hlt
 
 omit [LawfulBEq ν] [BEq κ] in
 lemma Acc.exists_realized (hA : Acc g T m) {o : Occurrence ν κ} (ho : o ∈ g.occurrences) :
     ∃ r ∈ m.realized, occOf g r = some o := by
-  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp ho
+  obtain ⟨j, hj⟩ := exists_nth?_of_mem ho
   have h := hA.all
   simp only [realizesAll, List.all_eq_true, List.mem_range, List.any_eq_true] at h
-  have hjlt : j < g.occurrences.length := (List.getElem?_eq_some_iff.mp hj).1
+  have hjlt : j < g.occurrences.length := lt_length_of_nth? hj
   obtain ⟨r, hr, hrj⟩ := h j hjlt
   refine ⟨r, hr, ?_⟩
   unfold occOf
@@ -459,7 +461,7 @@ lemma Acc.wire_spec (hA : Acc g T m) {r : Realized} (hr : r ∈ m.realized)
       have hok := hA.realizedOk_of_mem hr
       simp only [realizedOk, hw, ↓reduceIte] at hok
       exact (wireOk_iff ho).mp hok
-    · simp at hm
+    all_goals simp at hm
   · simp at hm
 
 omit [LawfulBEq ν] [BEq κ] in
@@ -508,15 +510,21 @@ lemma Acc.interior_reaches_root (hA : Acc g T m) {r : Realized} (hr : r ∈ m.re
     (hw : m.isWire g r = false) :
     ∀ (n p : Nat), T.size - p = n → p ∈ r.interior →
       ∃ u ∈ m.roots g r, (m.tapeLts g T).τSTr p u := by
+  suffices h : ∀ (n p : Nat), T.size - p < n → p ∈ r.interior →
+      ∃ u ∈ m.roots g r, (m.tapeLts g T).τSTr p u from
+    fun n p hn hp => h (n + 1) p (hn ▸ Nat.lt_succ_self _) hp
   intro n
-  refine Nat.strong_induction_on n ?_
-  intro n ih p hn hp
+  induction n with
+  | zero => exact fun p hn => absurd hn (Nat.not_lt_zero _)
+  | succ n ih => ?_
+  intro p hn hp
   obtain ⟨x, hx, hpx⟩ := hA.progress hr hw hp
   have htr : (m.tapeLts g T).Tr p none x := ⟨hpx, r, hr, hw, hx, Or.inl ⟨hp, rfl⟩⟩
   rcases mem_body_iff.mp hx with hxi | hxr
   · have hpx' : p < x := hA.parent_lt (List.contains_iff_mem.mp hpx)
     have hxlt : x < T.size := TapeGraph.lt_size_of_isOp T (hA.body_isOp hr hw hx)
-    obtain ⟨u, hu, hchain⟩ := ih (T.size - x) (by omega) x rfl hxi
+    obtain ⟨u, hu, hchain⟩ := ih x (Nat.lt_of_lt_of_le
+      (Nat.sub_lt_sub_left (Nat.lt_trans hpx' hxlt) hpx') (Nat.le_of_lt_succ hn)) hxi
     exact ⟨u, hu, Relation.ReflTransGen.head htr hchain⟩
   · exact ⟨x, hxr, Relation.ReflTransGen.single htr⟩
 
@@ -545,7 +553,7 @@ lemma isBisimulation_contracted {g : Provenance ν κ} {T : TapeGraph} {m : Matc
     obtain rfl : a = a' := hA.comps_inj hav hva'
     simp only [operandAt, hro, Option.map_eq_some_iff] at ha'
     obtain ⟨oc, hoc, rfl⟩ := ha'
-    refine ⟨o.result, ⟨o, List.mem_of_getElem? hro, rfl, i, oc.2, hoc, rfl⟩, ?_⟩
+    refine ⟨o.result, ⟨o, mem_of_nth? hro, rfl, i, oc.2, hoc, rfl⟩, ?_⟩
     rw [roots_eq hro] at hw
     exact hw
 
@@ -623,7 +631,7 @@ lemma isSWBisimulation_contraction {g : Provenance ν κ} {T : TapeGraph} {m : M
         · rw [hA.comps_inj hv'c hv'a'] at hvc
           exact hvc
         · exact absurd hv'a' (hA.not_mem_comps_of_mem_interior hr₀ hv'i₀ a')
-      have hdecl : o.result ∈ nodesOf g := result_declared hwf (List.mem_of_getElem? hro)
+      have hdecl : o.result ∈ nodesOf g := result_declared hwf (mem_of_nth? hro)
       rcases mem_body_iff.mp hx with hxi | hxr
       · obtain ⟨w, hw⟩ := List.exists_mem_of_ne_nil _ (hA.comps_nonempty hdecl)
         refine ⟨w, LTS.STr.single ⟨r, hr, i, ⟨a', ha', hva'⟩, ?_, o, hro, rfl⟩,
@@ -706,12 +714,12 @@ lemma occurrence_of_edge {g : Provenance ν κ} {T : TapeGraph} {m : Match ν}
     (hwf : g.WellFormed) (hA : Acc g T m) {u w : Nat} (he : T.edge u w = true)
     {a b : ν} (hu : u ∈ m.comps a) (hw : w ∈ m.comps b) :
     ∃ o ∈ g.occurrences, o.result = b ∧
-      ∃ (i : Nat) (k : κ), o.operands[i]? = some (a, k) ∧
+      ∃ (i : Nat) (k : κ), nth? o.operands i = some (a, k) ∧
         (g.kindOf? a == some k) = true ∧ (g.kindOf? b == some o.resultKind) = true := by
   have hu' : u ∈ T.parents w := List.contains_iff_mem.mp he
   obtain ⟨r, hr, hw', hwb⟩ := hA.covered (TapeGraph.isOp_of_mem_parents T hu')
   obtain ⟨o, hro⟩ := hA.occOf_some hr
-  have ho : o ∈ g.occurrences := List.mem_of_getElem? hro
+  have ho : o ∈ g.occurrences := mem_of_nth? hro
   have hwr : w ∈ m.roots g r := by
     rcases mem_body_iff.mp hwb with hwi | hwr
     · exact absurd hw (hA.not_mem_comps_of_mem_interior hr hwi b)
@@ -726,7 +734,7 @@ lemma occurrence_of_edge {g : Provenance ν κ} {T : TapeGraph} {m : Match ν}
     have ht := hwf.clauses.2.1
     simp only [Provenance.occurrencesTyped, List.all_eq_true, Bool.and_eq_true] at ht
     have hto := ht o ho
-    exact ⟨o, ho, rfl, i, oc.2, hoc, hto.1.1.2 oc (List.mem_of_getElem? hoc), hto.1.2⟩
+    exact ⟨o, ho, rfl, i, oc.2, hoc, hto.1.1.2 oc (mem_of_nth? hoc), hto.1.2⟩
 
 end Match
 
