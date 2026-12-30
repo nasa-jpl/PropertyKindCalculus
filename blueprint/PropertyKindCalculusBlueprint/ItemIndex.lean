@@ -248,6 +248,18 @@ def cellBlock : Cell → DocElabM Term
       blocks := blocks.push (← `(Verso.Doc.Block.ul #[$items,*]))
     `(Verso.Doc.Block.concat #[$blocks,*])
 
+/-- The cells of a table as an array of list items, compiled as a definition of its own. Left
+inline, a table of more than about a thousand cells overflows the compiler's recursion limit. -/
+def compileCells (cells : Array Term) : DocElabM Term := withCurrHeartbeats do
+  let type ← Term.elabType
+    (← `(Array (Verso.Doc.ListItem (Verso.Doc.Block Verso.Genre.Manual))))
+  let value ← Term.elabTermEnsuringType (← `(#[$[Verso.Doc.ListItem.mk #[$cells]],*])) type
+  Term.synthesizeSyntheticMVarsNoPostponing
+  let name ← mkAuxDeclName `_tableCells
+  addAndCompile <| .defnDecl <| mkDefinitionValEx name [] (← instantiateMVars type)
+    (← instantiateMVars value) .abbrev .safe [name]
+  return mkCIdent name
+
 /-- Build the `Block.table` term from an evaluated `DocTable`. The header row is
 prepended and rendered as `<th>` (the table extension treats row 0 as the header
 when `header := true`). -/
@@ -256,11 +268,14 @@ def docTableTerm (tbl : DocTable) : DocElabM Term := do
   let headerRow : List Cell := tbl.headers.map Cell.text
   let allCells : List Cell := headerRow ++ tbl.rows.flatten
   let cellTerms ← allCells.toArray.mapM cellBlock
+  let mut chunks : Array Term := #[]
+  for start in [0:cellTerms.size:256] do
+    chunks := chunks.push (← compileCells (cellTerms.extract start (start + 256)))
   let alignStx ←
     if tbl.center then `(some Verso.Genre.Manual.TableConfig.Alignment.center)
     else `(some Verso.Genre.Manual.TableConfig.Alignment.left)
   `(Verso.Doc.Block.other (Verso.Genre.Manual.Block.table $(quote cols) true none $alignStx)
-      #[Verso.Doc.Block.ul #[$[Verso.Doc.ListItem.mk #[$cellTerms]],*]])
+      #[Verso.Doc.Block.ul (Array.flatten #[$chunks,*])])
 
 /-! ## Resolving a declaration to a link
 
