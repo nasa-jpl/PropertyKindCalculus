@@ -16,9 +16,14 @@ tag := "introduction"
 
 _For a reader who knows first-year physics and a little programming. No Lean required._
 
-> *The principle.* Nothing meaningless is permitted. Nothing meaningful is forbidden. The
-> sources — the SI, ISO/IEC 80000, Dybkær's ontology on property — decide what is
-> meaningful.
+> *The principle.*
+
+  - Nothing meaningless is permitted.
+
+  - Nothing meaningful is forbidden.
+
+  - The sources — the SI, ISO/IEC 80000, Dybkær's ontology on property — decide what is
+    meaningful.
 
 The three sentences say what the rest of this document is for. The first asks that an
 operation with no physical meaning be rejected. The second asks that an operation the
