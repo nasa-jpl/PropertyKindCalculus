@@ -81,7 +81,7 @@ theorem emit_eq (σ : SharedTape) (ps : Array Nat) (raw : TapeM Float Nat) (n' :
     SharedTapeM.emit ps raw σ = .ok (emitPure σ { n' with parents := ps }) := by
   obtain ⟨tape, memo, seen⟩ := σ
   simp only [SharedTapeM.emit, emitPure, h, bind, Except.bind, Tape.addNode, Array.back?_push,
-    Array.pop_push, Array.size_push]
+    Array.pop_push]
   cases memo[(n'.value.shape, nodeKey #[] { n' with parents := ps })]? <;> rfl
 
 /-- `cseCompact`'s fold on a tape with one more node is one more step. -/
@@ -219,7 +219,7 @@ theorem RelSt.step {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedT
       · obtain ⟨nc', h1, h2⟩ := h.value id hlt
         refine ⟨nc', ?_, ?_⟩
         · show (c.nodes.push _)[(rm.push c.nodes.size).getD id id]? = some nc'
-          rw [getD_push_lt _ _ _ _ (h.size ▸ hlt), Array.getElem?_push, if_neg (hne h1)]
+          rw [getD_push_lt _ _ _ _ (h.size ▸ hlt), Array.getElem?_push, ite_eq_right (hne h1)]
           exact h1
         · simpa [Tape.addNode, Array.getElem_push_lt hlt] using h2
       · have hid' : id = t.nodes.size := by omega
@@ -241,7 +241,7 @@ theorem RelSt.step {s : Shape} {t : CpuTape Float} {st : CseState} {σ : SharedT
         obtain ⟨nc, h1, h2⟩ := h.key k nid hk
         refine ⟨nc, ?_, h2⟩
         show (c.nodes.push _)[nid]? = some nc
-        rw [Array.getElem?_push, if_neg (hne h1)]
+        rw [Array.getElem?_push, ite_eq_right (hne h1)]
         exact h1
     · show σ.tape.nodes.size = (rm.push c.nodes.size).getD t.nodes.size t.nodes.size
       rw [getD_push_at _ _ _ _ h.size.symm, hsz']

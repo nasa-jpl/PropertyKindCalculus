@@ -21,6 +21,9 @@ noncomputable section
 
 namespace HCP.L2_ThePair
 
+-- `series_registered_would_lie` takes the concrete instance as a hypothesis in order to refute it.
+set_option linter.concreteInstances false
+
 -- ANCHOR: opened_pair
 inductive Body | A | B
 deriving DecidableEq, Repr

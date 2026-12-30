@@ -208,13 +208,13 @@ block_extension Block.figure (key : String) (svg : String) (cssWidth : String)
       let caption ← (captionOf content).mapM goI
       let legend ← (legendOf content).mapM goB
       let attrs := #[("class", "pkc-figure")] ++ st.htmlId id
-      pure <| .element "figure" attrs {{
-        <div class="diagram" style={{s!"width: {css}"}}>{{Html.raw svg}}</div>
+      pure <| .element "figure" attrs html%{
+        <div class="diagram" style={s!"width: {css}"}>{Html.raw svg}</div>
         <figcaption>
-          <p class="figure-caption"><span class="figure-label">{{Html.text label}}</span> " " {{caption}}</p>
-          {{legend}}
+          <p class="figure-caption"><span class="figure-label">{Html.text label}</span> {... caption}</p>
+          {... legend}
         </figcaption>
-      }}
+      }
   usePackages := ["\\usepackage{svg}"]
   toTeX :=
     some <| fun goI goB _ data content => do
@@ -248,16 +248,15 @@ block_extension Block.figureList where
           let label := Html.text s!"Figure {i + 1}."
           let label ←
             match st.externalTags[f.id]? with
-            | some dest => pure {{<a href={{dest.link}}>{{label}}</a>}}
+            | some dest => pure html%{<a href={dest.link}>{label}</a>}
             | none => reportError s!"No link target for figure '{f.key}'"; pure label
           let «where» := f.sectionNumber.map (· ++ " ") |>.getD ""
-          pure {{
+          pure html%{
             <li>
-              <span class="figure-label">{{label}}</span> " " {{caption}} " "
-              <span class="figure-where">{{Html.text s!"— in {«where»}{f.sectionTitle}"}}</span>
+              <span class="figure-label">{label}</span> {... caption} <span class="figure-where">{Html.text s!"— in {«where»}{f.sectionTitle}"}</span>
             </li>
-          }}
-        pure {{<ol class="figure-list">{{items}}</ol>}}
+          }
+        pure html%{<ol class="figure-list">{... items}</ol>}
   toTeX :=
     some <| fun _ _ _ _ _ => pure (.raw "\\listoffigures\n")
 
@@ -290,7 +289,7 @@ inline_extension Inline.figref (key : String) (dest : Option Link := none) where
         let st ← state
         let number := (registeredFigures st).toOption.bind (figureNumber · key)
         let txt := number.map (s!"Figure {·}") |>.getD "the figure"
-        pure {{<a href={{dest.link}} class="figref">{{Html.text txt}}</a>}}
+        pure html%{<a href={dest.link} class="figref">{Html.text txt}</a>}
   toTeX :=
     some <| fun _ _ data _ => do
       match FromJson.fromJson? (α := FigRefInfo) data with
