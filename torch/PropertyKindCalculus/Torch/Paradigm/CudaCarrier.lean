@@ -12,10 +12,15 @@ of `Shape.size s` elements), and each `NumCarrier` operation is the correspondin
 each one FFI call (one ATen operation, except `fmin`/`fmax`, which compose `isnan`, `where` and the IEEE
 extremum). Those ops are pure `opaque Buffer → Buffer`, so they satisfy `NumCarrier`'s total
 interface directly, and `Buffer` carries a GC finalizer that releases the device tensor, so eager
-intermediates free automatically — no manual release, bounded peak memory. The device primitives exist only
-in a `-K cuda=true` build linked against a LibTorch SDK; the default build links TorchLean's
-"unavailable" backend, whose every call fails with an explanation, so a program that reaches this carrier
-must be built with the SDK (`Buffer.runtimeStatus` reports which backend is linked).
+intermediates free automatically — no manual release, bounded peak memory. The primitives need a build that
+links TorchLean's LibTorch bridge: `-K cuda=true` with a CUDA SDK, or `-K libtorch=true` with a CPU-only SDK,
+which runs them on the host. The default build links TorchLean's "unavailable" backend, whose every call
+fails with an explanation.
+
+Checking for the bridge is the job of the program that uses this carrier, since the operations here are
+pure. `LibTorch.RuntimeStatus.query` says whether LibTorch is linked and whether it selected a device; every
+application in `apps/PropertyKindCalculus/Apps/` that runs on `CudaT` calls it before its first device
+operation, and refuses to run or skips the device part when there is none.
 
 The AVS fit's transcendental surface is just `exp` (Mironov forward) and `sqrt` (Cholesky); it never calls
 `sin/cos/tanh/cosh/sinh` (those live in the dielectric stage, not the Stage-2 fit). Those `MathFunctions`
