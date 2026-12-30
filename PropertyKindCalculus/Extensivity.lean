@@ -389,7 +389,7 @@ theorem extensiveAbout_mixed_ne {A : Type} {O : Type u} {k : KindOfProperty}
   apply hc
   apply Int.add_left_cancel (a := (m a₁ d₁).numeral + (m a₂ d₂).numeral)
   refine (Eq.trans ?_ h).trans (Int.add_zero _).symm
-  simp only [Int.add_assoc, Int.add_left_comm, Int.add_comm]
+  simp only [Int.add_left_comm, Int.add_comm]
 
 /-! ### Witness — a moment of inertia is extensive about a common axis
 

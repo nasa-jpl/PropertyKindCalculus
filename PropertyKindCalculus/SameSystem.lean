@@ -488,7 +488,7 @@ theorem bearerOf_cycle :
 theorem bearerOf_stated (sites : List Site) (links : List Link) (s : Site) (b : Bearer)
     (hs : sites.find? (·.path = s.path) = some s) (hb : s.stated = some b) :
     bearerOf sites links s.path = b := by
-  simp [bearerOf, reach, reach_nil, hs, Site.settled, hb, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
+  simp [bearerOf, reach, hs, Site.settled, hb, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
 /-- **The default**: a feature of a part that does not cross an interface, with no stated
 bearer, is its owner's. -/
@@ -500,7 +500,7 @@ theorem bearerOf_owned (sites : List Site) (links : List Link) (s : Site)
     unfold Site.settled
     rw [hb, hc]
     cases h : s.owner <;> simp_all [Bearer.part?]
-  simp [bearerOf, reach, reach_nil, hs, hset, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
+  simp [bearerOf, reach, hs, hset, List.eraseDups, List.eraseDupsBy, List.eraseDupsBy.loop]
 
 /-- **A feature of no part takes the bearer a binding brings it**: it has no owner to be its
 bearer, so the feature it is bound to supplies one. -/
