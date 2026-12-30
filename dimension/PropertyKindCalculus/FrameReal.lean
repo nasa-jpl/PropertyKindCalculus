@@ -217,6 +217,41 @@ theorem component_not_invariant (f g : Frame) (k : KindOfProperty) :
   rw [hl]
   simp [InFrame.components]
 
+/-- A reader of the retained coordinates can recover component `j` after a frame change
+for every input exactly when row `j` vanishes outside those coordinates. No linearity
+is required of the reader. The argument works over any commutative ring. -/
+theorem component_recovery_iff {R : Type} [CommRing R] (c : FrameChange n R f g)
+    (j : Fin n) (keep : Finset (Fin n)) :
+    (∃ read : (↥keep → R) → R, ∀ v : Fin n → R,
+      read (fun i => v i.val) = c.mulVec v j) ↔
+    ∀ i ∉ keep, c.entry j i = 0 := by
+  have sum_eq : ∀ {m : Nat} (v : Fin m → R), sumFin v = ∑ i, v i := by
+    intro m
+    induction m with
+    | zero => intro v; simp [sumFin]
+    | succ p ih => intro v; rw [sumFin, Fin.sum_univ_succ, ih]
+  have row (v : Fin n → R) : c.mulVec v j = ∑ i, c.entry j i * v i := by
+    rw [FrameChange.mulVec, sum_eq]
+  constructor
+  · rintro ⟨read, h⟩ i hi
+    -- The reader cannot distinguish the omitted basis vector from zero.
+    have same : (fun k : ↥keep => if k.val = i then (1 : R) else 0) =
+        (fun _ : ↥keep => (0 : R)) := by
+      funext k
+      have hki : k.val ≠ i := fun e => hi (e ▸ k.property)
+      simp [hki]
+    have eq := h (fun l => if l = i then 1 else 0)
+    rw [same, h (fun _ => 0), row, row] at eq
+    simpa using eq.symm
+  · intro h
+    refine ⟨fun x => c.mulVec (fun i => if hi : i ∈ keep then x ⟨i, hi⟩ else 0) j, ?_⟩
+    intro v
+    simp only [row]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    by_cases hi : i ∈ keep
+    · simp [hi]
+    · simp [h i hi]
+
 end PropertyKindCalculus
 
 end Blanket
