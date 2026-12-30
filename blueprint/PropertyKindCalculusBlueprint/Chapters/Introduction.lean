@@ -16,21 +16,31 @@ tag := "introduction"
 
 _For a reader who knows first-year physics and a little programming. No Lean required._
 
-> *The principle.*
+> *The meaningfulness criteria.*
 
   - Nothing meaningless is permitted.
 
   - Nothing meaningful is forbidden.
 
-  - The sources — the SI, ISO/IEC 80000, Dybkær's ontology on property — decide what is
-    meaningful.
+  The sources — the SI, ISO/IEC 80000, Dybkær's ontology on property — decide what is
+  meaningful.
 
-The three sentences say what the rest of this document is for. The first asks that an
+The two criteria, and the sentence that names their authority, say what the rest of this
+document is for. The first criterion asks that an
 operation with no physical meaning be rejected. The second asks that an operation the
 science needs can still be written; if it cannot, authors fall back to bare numbers for
-that step, and the checks stop exactly where they are needed. The third says who decides:
+that step, and the checks stop exactly where they are needed. The last sentence says who decides:
 each permitted operation traces to a statement in a cited standard or reference, and
 where those are silent, the silence is recorded as an assumption someone states by name.
+
+The word _meaningful_ is Dybkær's {Manual.citep dybkaer_ontology_on_property}[]. A result
+computed from numerical values "has to be referred back to their kind-of-property to be
+meaningful" (§9.3); the differences of ordinal properties "cannot be compared
+meaningfully" (§12.5); and division and multiplication complete "the full set of
+meaningful basic algebraic operations" for rational properties (§12.7). He builds on
+Stevens's permissible operations (§12.2) and states no criteria of his own. The two
+above are what this calculus requires of itself, in his sense of the word, applied beyond
+the scale to the kind, the object, and extensivity.
 
 # The problem: units and dimensions are not enough
 
@@ -66,7 +76,7 @@ dimension:
 
 "Torque + energy" passes dimensional analysis and is still nonsense. So does "the mass of
 this satellite + the mass of that one" when a formula needs the mass of one body. This is
-the first sentence of the principle failing: with dimensions alone, something meaningless
+the first criterion failing: with dimensions alone, something meaningless
 is permitted.
 
 *PKC is a set of rules, checked by a computer, that catches these mistakes.* It tracks
@@ -122,7 +132,7 @@ $$`x : Q_k,\quad y : Q_k \;\Longrightarrow\; x + y : Q_k \qquad (k \text{ of int
 
 If $`x` is a width and $`y` is a height, $`x + y` is a type error, like adding a string to
 an integer. To add them you must first say, explicitly, that you are treating both as
-lengths, which the hierarchy allows. This is the second sentence of the principle at work:
+lengths, which the hierarchy allows. This is the second criterion at work:
 the meaningful sum is not forbidden, it is written with its justification.
 
 # Rule three: multiplying needs a permitted product
