@@ -64,7 +64,7 @@ not weigh down a plain `import PropertyKindCalculus`.
 cd blueprint
 lake update          # fetch verso + verso-blueprint (first time only)
 lake build           # type-check the document and its Lean links
-lake exe blueprint-gen --output _out/blueprint --with-html-single   # render static HTML
+lake exe vbp build --output _out/blueprint   # render static HTML (multi-page and one-page)
 ```
 
 Or run `./scripts/ci-pages.sh`, which does the render **and** the
@@ -151,7 +151,7 @@ idempotent and print absolute paths when they finish. The one that runs Python
 [Prerequisites](#prerequisites)).
 
 * **`scripts/ci-pages.sh`** — the full local/CI render. It runs `lake update`,
-  then `lake exe blueprint-gen --output _out/blueprint --with-html-single` (which
+  then `lake exe vbp build --output _out/blueprint` (which
   builds the document and emits both `html-multi/` and a self-contained
   `html-single/`), then the `file-links` pass (Lean, `lean --run`) that makes `html-multi` navigable
   over `file://`, then `render-pdf.sh` (skipped with a note if pixi is not
@@ -240,7 +240,7 @@ What helps further, in order of payoff vs. effort:
    chapter/root edit re-elaborates it. Biggest remaining CI win, no code change.
 2. **Separate "check" from "publish" in CI.** Type-checking the chapters (which
    verifies every `(lean := …)` link) does not require rendering HTML; only the
-   Pages job needs the full root render + `blueprint-gen`. Splitting them keeps PR
+   Pages job needs the full root render + `vbp build`. Splitting them keeps PR
    feedback fast and pays the cold-root cost only on publish.
 3. **Verso precompilation — not currently available.** Setting
    `precompileModules := true` for `verso`/`verso-blueprint` would make their
@@ -252,7 +252,7 @@ What helps further, in order of payoff vs. effort:
    repeated at the current pin, so it dates the failure rather than establishing it
    today; repeat it before relying on either outcome.
 
-The `blueprint-gen` render and `--with-html-single` add time *on top of* the
+The `vbp build` render and its one-page form add time *on top of* the
 `.olean` elaboration, but the elaboration of the root document is the dominant
 cost.
 

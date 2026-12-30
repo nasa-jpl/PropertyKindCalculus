@@ -393,20 +393,18 @@ jobs:
           # Missing packages are still fetched at their pinned revs on a fresh runner
           # — now only the verso stack, the rest being redirected by the step above.
           lake build
-          # Render into a CLEAN output dir. `blueprint-gen` never prunes superseded,
-          # content-hashed `searchIndex_N.<hash>.js` search shards, so on a persistent
-          # self-hosted runner a reused `_out/blueprint` accumulates several stale shard
-          # sets that stage-docs.sh would then copy into the published site. Wiping it
-          # first guarantees a single, current shard set.
+          # Render into a CLEAN output dir. `vbp build` replaces a format directory only
+          # when it carries the generator's own marker, so on a persistent self-hosted
+          # runner an `_out/blueprint` left by an earlier generator would stop the render.
           rm -rf _out/blueprint
           # The committed figures must be what their generator writes (the same
           # `make-figures.sh --check` the local render, ci-pages.sh, runs first);
           # `lake exe blueprint-figures` builds at the repository root, whose
           # dependencies the root `lake build` above materialized.
           scripts/make-figures.sh --check
-          # `--with-html-single` also emits a self-contained one-page build
-          # (html-single/) alongside the multi-page site (html-multi/).
-          lake exe blueprint-gen --output _out/blueprint --with-html-single
+          # The site (PropertyKindCalculusBlueprint/Site.lean) emits a self-contained
+          # one-page build (html-single/) alongside the multi-page site (html-multi/).
+          lake exe vbp build --output _out/blueprint
           # Spell out index.html in multi-page directory links so the site is
           # also navigable over file:// (a no-op when served over HTTP). A Lean
           # program on the core toolchain (tools/Tools/FileLinks.lean).

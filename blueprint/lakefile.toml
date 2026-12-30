@@ -1,5 +1,5 @@
 name = "propertykindcalculus-blueprint"
-defaultTargets = ["PropertyKindCalculusBlueprint", "blueprint-gen"]
+defaultTargets = ["PropertyKindCalculusBlueprint"]
 # Every chapter that cites a definition imports both `VersoBlueprint` and a library module of
 # the package it documents, and that package requires the module system. A chapter cannot
 # answer by carrying a `module` header of its own: `VersoBlueprint` is a plain file, and a
@@ -11,10 +11,9 @@ allowNonModules = true
 
 [leanOptions]
 autoImplicit = false
-# verso-blueprint (v4.37 line) requires the project every Blueprint source belongs to, and reads
-# the policy relating a node to its Lean declaration: the default one, stated rather than assumed.
+# verso-blueprint (v4.37 line) requires the project every Blueprint source belongs to. The rule
+# relating a node to its Lean declaration is its standard one, which is on by default.
 weak.verso.blueprint.project = "PropertyKindCalculus"
-weak.verso.blueprint.policies = '[{"kind":"formalization","sourceOrigin":"PropertyKindCalculus","sourceFormat":"verso","targetOrigin":"PropertyKindCalculus","targetFormat":"lean"}]'
 
 # Verso + the Blueprint genre, on the v4.37.1 toolchain. The pins (verso, VersoBlueprint,
 # verso-slides, and the subverso rev the root `lakefile.lean` requires) move in LOCKSTEP.
@@ -44,7 +43,3 @@ path = ".."
 
 [[lean_lib]]
 name = "PropertyKindCalculusBlueprint"
-
-[[lean_exe]]
-name = "blueprint-gen"
-root = "PropertyKindCalculusBlueprintMain"
