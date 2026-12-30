@@ -44,7 +44,7 @@ theorem requireValue_of_getValue {s : Shape}
     requireValue (s := s) t id = .ok y := by
   unfold requireValue
   rw [h]
-  simp [Tape.Value.ofTensor]
+  simp
 
 /-- Reading back the value of a freshly-appended node returns its stored tensor, at id
 `t.size`. -/

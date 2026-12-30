@@ -70,25 +70,25 @@ block_extension Block.crossRefTable (tableData : CrossRefTableData) where
             if r.label.isEmpty then Option.none
             else Informal.TraversalIndex.Nodes.href? st r.label.toName
           match href? with
-          | some href => {{ <a href={{href}}><code>{{.text r.shortName}}</code></a> }}
-          | Option.none => {{ <code>{{.text r.shortName}}</code> }}
-        {{ <tr>
-             <td>{{.text r.locus}}</td>
-             <td>{{.text r.term}}</td>
-             <td>{{concept}}</td>
-             <td>{{.text r.note}}</td>
-           </tr> }}
-      pure {{
+          | some href => html%{<a href={href}><code>{Html.text r.shortName}</code></a>}
+          | Option.none => html%{<code>{Html.text r.shortName}</code>}
+        html%{<tr>
+             <td>{Html.text r.locus}</td>
+             <td>{Html.text r.term}</td>
+             <td>{concept}</td>
+             <td>{Html.text r.note}</td>
+           </tr>}
+      pure html%{
         <div class="bp_crossref_table">
-          <p><strong>{{.text tableData.sourceCite}}</strong></p>
+          <p><strong>{Html.text tableData.sourceCite}</strong></p>
           <table>
             <thead>
-              <tr><th>"Locus"</th><th>"Term"</th><th>"This work"</th><th>"Note"</th></tr>
+              <tr><th>Locus</th><th>Term</th><th>This work</th><th>Note</th></tr>
             </thead>
-            <tbody>{{bodyRows}}</tbody>
+            <tbody>{... bodyRows}</tbody>
           </table>
         </div>
-      }}
+      }
 
 /-- Arguments for the `{crossrefs ...}` directive: the source tag,
 `dybkaer` or `vim4`. -/
