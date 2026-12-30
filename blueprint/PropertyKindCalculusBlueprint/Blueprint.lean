@@ -104,8 +104,13 @@ authorshipNote := "Jet Propulsion Laboratory, California Institute of Technology
 tag := "property-kind-calculus"
 %%%
 
-> *The principle.* Nothing meaningless is permitted. Nothing meaningful is forbidden. The
-  sources decide what is meaningful.
+> *The principle.*
+
+  - Nothing meaningless is permitted.
+
+  - Nothing meaningful is forbidden.
+
+  - The sources decide what is meaningful.
 
 A reader new to the calculus can start with {ref "introduction"}[the two-page
 introduction], which needs first-year physics and no Lean.
