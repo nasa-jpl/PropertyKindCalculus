@@ -286,6 +286,20 @@ theorem evalTapeT_eq_foldlM (tables : String → Option LutTable) (env : String 
   simp only [Array.mkEmpty_eq, bind_pure_comp, Array.forIn_yield_eq_foldlM, bind_pure]
   rfl
 
+/-- Fetches, like arithmetic, read only their parents. -/
+theorem evalTapeT_node_value (tables : String → Option LutTable) (env : String → Float)
+    (t : CpuTape Float) (hwf : WF t) (vals : Array Float) (hv : evalTapeT tables env t = .ok vals) :
+    vals.size = t.size ∧
+    ∀ id nd, t.getNode? id = some nd → stepValT tables env vals nd = .ok (vals.getD id 0.0) := by
+  rw [evalTapeT_eq_foldlM] at hv
+  refine foldlM_node_value (stepValT tables env) ?_ t hwf vals hv
+  intro acc v nd hp
+  have h : nd.parents.map (fun p => (acc.push v).getD p 0.0) =
+      nd.parents.map (fun p => acc.getD p 0.0) :=
+    Array.map_congr_left fun p h => getD_push_lt acc v p (hp p h)
+  unfold stepValT
+  rw [h]
+
 /-! ### The denotation theorem -/
 
 /-- The resolved table array and the interpreter's table function agree: a name resolves to the
