@@ -37,21 +37,19 @@ done
 if [ "${LAKE_UPDATE:-0}" = "1" ]; then
   lake update
 fi
-# Render into a CLEAN output dir: blueprint-gen never prunes superseded,
-# content-hashed `searchIndex_N.<hash>.js` search shards, so a reused
-# _out/blueprint accumulates stale shard sets that stage-docs.sh then copies
-# into docs/ (and thus into the published site). Wiping it first guarantees a
-# single, current shard set.
+# Render into a CLEAN output dir: `vbp build` replaces a format directory only when it
+# carries the generator's own marker, so an _out/blueprint left by an earlier generator
+# would stop the render.
 rm -rf "$OUT"
 # The hand-authored schematics under figures/ are read into the document at compile time
 # (PropertyKindCalculusBlueprint/Figures.lean), so this refuses a render whose committed
 # SVGs are not what their generator (`lake exe blueprint-figures`, Lean) emits;
 # `make-figures.sh` (no flag) rewrites them.
 "$ROOT/scripts/make-figures.sh" --check
-# `--with-html-single` also emits a one-page `html-single/index.html` (multi-page
-# stays on by default). The single page is self-contained and openable directly
-# as a file.
-lake exe blueprint-gen --output _out/blueprint --with-html-single
+# The site (PropertyKindCalculusBlueprint/Site.lean) also emits a one-page
+# `html-single/index.html` beside the multi-page site. The single page is
+# self-contained and openable directly as a file.
+lake exe vbp build --output "$OUT"
 
 # Verso writes multi-page links as directory URLs (`Chapter/#anchor`); a browser
 # opening a file:// directory shows the folder instead of its `index.html`. This

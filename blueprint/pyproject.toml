@@ -39,5 +39,5 @@ brotli-python = "*"
 
 [tool.pixi.tasks]
 # Render the blueprint PDF (the single-page HTML must already be built under
-# _out/blueprint/ — e.g. by `lake exe blueprint-gen --with-html-single`).
+# _out/blueprint/ — e.g. by `lake exe vbp build --output _out/blueprint`).
 render-pdf = "bash scripts/render-pdf.sh"

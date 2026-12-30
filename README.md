@@ -224,7 +224,7 @@ author's `torchlean-development-slim`, which uses it to collapse a multi-repo Le
 to one copy of each shared dependency; the CI workflow runs the same script between its
 root and blueprint phases.
 
-*Rendering needs a C toolchain.* `ci-pages.sh` runs `lake exe blueprint-gen`, and linking
+*Rendering needs a C toolchain.* `ci-pages.sh` runs `lake exe vbp build`, and linking
 that executable builds native code from `leansqlite`, `UnicodeBasic` and `TorchLean`. On
 a host with no `cc` on `PATH` those targets fail (`failed to execute 'cc'`) and the render
 cannot proceed — the Lean *library* still type-checks fine (`lake build

@@ -11,7 +11,7 @@
 #      base URL defaults to the page's directory, which is where the page's assets are.
 #
 # Requires pixi (https://pixi.sh); the HTML must already be rendered (ci-pages.sh, or
-# `lake exe blueprint-gen --with-html-single`).
+# `lake exe vbp build --output _out/blueprint`).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # blueprint/
 REPO="$(cd "$ROOT/.." && pwd)"
@@ -21,7 +21,7 @@ PDF="$OUT/$PDF_NAME"
 
 if [ ! -f "$OUT/html-single/index.html" ]; then
   echo "error: $OUT/html-single/index.html not found — render the blueprint first" >&2
-  echo "       (e.g. run blueprint/scripts/ci-pages.sh, or lake exe blueprint-gen --with-html-single)" >&2
+  echo "       (e.g. run blueprint/scripts/ci-pages.sh, or lake exe vbp build --output _out/blueprint)" >&2
   exit 1
 fi
 
