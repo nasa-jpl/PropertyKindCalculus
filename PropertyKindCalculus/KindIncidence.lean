@@ -100,7 +100,7 @@ introduces a `gated` source; a `@[kindConst]` declaration's own value is wired t
 mints — the sanctioned grid↔kernel shell — enter through `attested "[kindEmission]"`
 sources: the audit's tiers, carried into the graph. A carrier projection marks its
 operand as an **exit**: the erasure boundary, beyond which the byte gate carries the
-claim. The do-elaboration's administrative heads (`Id.run`, `pure`, `bind`, `letFun`,
+claim. The do-elaboration's administrative heads (`Id.run`, `pure`, `bind`,
 `ite`/`dite`, and a single-alternative matcher — tuple destructuring) are transparent
 to the walk, so a straight-line monadic body wires exactly like its pure spelling; a
 loop stays opaque. A multi-alternative matcher stays opaque too *unless its
@@ -1207,17 +1207,6 @@ partial def walkApp (h : HarvestCtx) (e : Expr) (ctx : BinderCtx)
       return ← walk h b ((nm, none) :: ctx) (t1.map fun (n, k, o) => .one n k o) st
     | f =>
       let st ← walk h args[4]! ctx none st
-      return ← walk h f ctx none st
-  if e.isAppOfArity ``letFun 4 then
-    match args[3]! with
-    | .lam nm t b _ =>
-      let st ← walk h t ctx none st
-      let bt ← bindingTarget h ctx (toString nm) t
-      let st ← if bt.isSome then registerBodyName st h.site nm else pure st
-      let st ← walk h args[2]! ctx bt st
-      return ← walk h b ((nm, some args[2]!) :: ctx) (t1.map fun (n, k, o) => .one n k o) st
-    | f =>
-      let st ← walk h args[2]! ctx none st
       return ← walk h f ctx none st
   if e.isAppOfArity ``ite 5 || e.isAppOfArity ``dite 5 then
     let st ← walk h args[1]! ctx none st
