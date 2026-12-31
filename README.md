@@ -63,7 +63,7 @@ The package ships six libraries so the core is exportable on its own:
 |---|---|---|---|
 | `PropertyKindCalculus` (default target) | `PropertyKindCalculus/` | the exportable, Mathlib-free ontological spine | `lake build` |
 | `Examples` | `examples/` | worked examples for the spine (`PropertyKindCalculus.Examples.*`), Mathlib-free | `lake build Examples` |
-| `Dimension` | `dimension/` | the PhysLib-backed coherence layer (library modules only, no examples) — `dim` as the forgetful functor into PhysLib's `Dimension` (`PropertyKindCalculus.Dimension`), the scale-spanning unit classification (R13, `PropertyKindCalculus.ScaleSpanning`), Flater's interaction algebra `KMul`/`KDiv` (`PropertyKindCalculus.Interaction`), the `ℝ` quantity carrier (`PropertyKindCalculus.QuantityReal`), the real-valued chosen-reference unit (`PropertyKindCalculus.UnitReal`) and the two Mathlib-needing aggregation laws (`PropertyKindCalculus.AggregationLaws`); pulls in PhysLib + Mathlib | `lake build Dimension` |
+| `Dimension` | `dimension/` | the PhysLib-backed coherence layer (library modules only, no examples) — `dim` as the forgetful functor into PhysLib's `Dimension` (`PropertyKindCalculus.Dimension`), the scale-spanning unit classification (R13, `PropertyKindCalculus.ScaleSpanning`), Flater's interaction algebra `KMul`/`KDiv` (`PropertyKindCalculus.Interaction`), the `ℝ` quantity carrier (`PropertyKindCalculus.QuantityReal`), the `ℝ` charts of a level with the law of a change of reference (`PropertyKindCalculus.LevelReal`), the real-valued chosen-reference unit (`PropertyKindCalculus.UnitReal`) and the two Mathlib-needing aggregation laws (`PropertyKindCalculus.AggregationLaws`); pulls in PhysLib + Mathlib | `lake build Dimension` |
 | `DimensionExamples` | `examples/` | worked examples for the Mathlib-backed `Dimension` layer (dimension functor, interaction algebra, `ℝ` quantity carrier, the ISO 80000 catalogue, and the ISO 80000-2 §18 vector quantity) — kept under `examples/` so no library module carries example code; PhysLib + Mathlib-backed (transitively) | `lake build DimensionExamples` |
 | `Iso80000` | `iso80000/` | the standards-grounded layer: a references catalogue citing the ISO/IEC 80000 parts by name + version only (no normative content), plus the full catalogues of **eleven** of the thirteen parts — ISO 80000-3 *Space and time* (42 items), ISO 80000-4 *Mechanics* (54 items), ISO 80000-5 *Thermodynamics* (54 items), IEC 80000-6 *Electromagnetism* (85 items), ISO 80000-7 *Light and radiation* (66 items), ISO 80000-8 *Acoustics* (18), ISO 80000-9 *Physical chemistry and molecular physics* (62), ISO 80000-10 *Atomic and nuclear physics* (125), ISO 80000-11 *Characteristic numbers* (115, all dimension one), ISO 80000-12 *Condensed matter physics* (60), and IEC 80000-13 *Information science and technology* (42) — quantity-kinds, units, the length/force/energy/power/radiation specialization lattices, the sub-suffixed characteristic-number homonyms, the gray/sievert and mole-reduction collisions, the dimension-collision, scale-type, and scale-spanning (R13) capstones, and the formalized *Remarks* (several crossing between parts); PhysLib-backed | `lake build Iso80000` |
 | `Torch` | `torch/` | the TorchLean-backed instance of the R10 exec/spec refinement bridge — the binary32 `FP32` (rounding spec) and `IEEE32Exec` (executable) carriers realizing `CarrierRefinement`; depends on TorchLean | `lake build Torch` |
@@ -125,6 +125,11 @@ into the DSL, a reader of OpenSysML's API element form, and an emitter of a Lean
 kernel re-checks; `scripts/emit-sysml.lean`, `scripts/ingest-sysml.sh` and
 `scripts/roundtrip-sysml.sh` run the two directions and the round trip. See
 [`sysml/README.md`](sysml/README.md).
+
+## Contributing
+
+An example or a test enters numbers only as named quantities of a root kind and builds
+everything else with the public operations: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Tools
 

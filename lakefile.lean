@@ -269,7 +269,9 @@ code — worked examples live in the `DimensionExamples` library below):
   * `PropertyKindCalculus.Interaction`  — Flater's interaction algebra (`KMul`/`KDiv`),
     with the dimensional-coherence homomorphism (Flater, NIST TN 1943, App. C).
   * `PropertyKindCalculus.QuantityReal` — the `ℝ` carrier for the representation-parametric
-    `Quantity k R` (R10): the proof representation, which needs Mathlib's `ℝ`. -/
+    `Quantity k R` (R10): the proof representation, which needs Mathlib's `ℝ`.
+  * `PropertyKindCalculus.LevelReal`    — the `ℝ` charts of a level (`LogCarrier ℝ`) and the law
+    of a change of reference (`LevelKind.ofRoot_shift`). -/
 lean_lib «Dimension» where
   srcDir := "dimension"
   globs := #[
@@ -285,6 +287,7 @@ lean_lib «Dimension» where
     .one `PropertyKindCalculus.ExaminationCoverage,
     .one `PropertyKindCalculus.AggregationLaws,
     .one `PropertyKindCalculus.QuantityReal,
+    .one `PropertyKindCalculus.LevelReal,
     .one `PropertyKindCalculus.Observable,
     .one `PropertyKindCalculus.FrameReal,
     .one `PropertyKindCalculus.BoundsReal,

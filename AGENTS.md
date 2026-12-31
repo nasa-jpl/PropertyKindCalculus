@@ -28,3 +28,28 @@ When looking for unused code:
    that is no longer a finding (delete the line). Never add a line to the baseline, by hand or
    with `--write-baseline`: on a pull request CI compares it with the target branch's and fails
    on a line the target lacks.
+
+## Examples and tests enter numbers only as named quantities
+
+An example or a test in this repository enters a number only as a measured input: a named
+quantity of a root kind, declared with its type. Everything else is built from those
+quantities with the public operations. The human-facing statement, with the reason, is in
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+1. No bare number as an argument, and no number that stands for a quantity without its kind.
+   Declare `def metre : Quantity radialDistance ℝ := ⟨1⟩`, say in which unit the magnitudes
+   are, and pass `metre`.
+2. No value computed by hand. A derived value is a theorem about a term built with the public
+   API (`(wireLevel reMetre metre tenMetres).magnitude = Real.log 10`), never a literal with a
+   comment.
+3. Levels are the worked case:
+   - a level is built with `LevelKind.ofRoot` from a reference and a quantity of the root kind;
+   - a change of reference is the new reference read as a level re the old one
+     (`LevelKind.ofRoot_shift`), not a number;
+   - a tolerance is a typed gain (`Quantity lk.gainKind R`). A gain has no reference, so it
+     may be entered as a typed quantity;
+   - interval membership is a named predicate (`IccQ.Mem`), not two inline inequalities.
+4. Where a file does not follow the rule (an experiment on an upstream definition that takes
+   bare reals, for instance), say so in the file and in the pull request description.
+
+`ForPhysLib/Electromagnetism/Current/InfiniteWire/` follows the rule and is the model.
