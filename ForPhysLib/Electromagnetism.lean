@@ -8,6 +8,7 @@ module
 
 public import ForPhysLib.Electromagnetism.Kinematics
 public import ForPhysLib.Electromagnetism.Annex
+public import ForPhysLib.Electromagnetism.Current
 
 @[expose] public section
 
