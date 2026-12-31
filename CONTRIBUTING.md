@@ -41,6 +41,16 @@ theorem wireLevel_metre_reCentimetre :
   quantity is fine.
 * Interval membership is a named predicate (`IccQ.Mem`), not two inline inequalities.
 
+### What the build checks, and what review checks
+
+A linter checks one part of the rule in every example and test (`examples/`, `tests/`,
+`ForPhysLib/`): a quantity of a level kind built from a numeral, such as
+`(⟨30⟩ : Quantity dBm.toKind Int)`, is a build error. It is described in
+[`TOOLS.md` §8](TOOLS.md#8-the-level-literal-lint).
+
+The linter cannot judge a name, a comment, the unit stated in a doc comment, or whether an
+expected value was computed by hand. Review covers those.
+
 A file that cannot follow the rule says so and says why. An experiment on an upstream
 definition that takes bare reals is the usual case.
 

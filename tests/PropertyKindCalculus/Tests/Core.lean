@@ -10,6 +10,7 @@ so a probe cannot silently go unbuilt.
 module
 
 public import PropertyKindCalculus.Tests.Core.Level
+public import PropertyKindCalculus.Tests.Core.LevelLiteralLint
 public import PropertyKindCalculus.Tests.Core.KindStructure
 public import PropertyKindCalculus.Tests.Core.OperationGating
 public import PropertyKindCalculus.Tests.Core.SoundnessBridges

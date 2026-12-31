@@ -193,8 +193,24 @@ lean_lib «PropertyKindCalculus» where
   -- `PropertyKindCalculus/`. Examples live elsewhere, so they are not swept in here.
   globs := #[.andSubmodules `PropertyKindCalculus]
 
+/-- **The level-literal lint** (`TOOLS.md` §8): a linter that reports a `Quantity` of a level kind
+built from a numeral. The libraries of examples and tests load it as a plugin (`plugins :=
+#[levelLiteralPlugin]`), so it runs on each of their files whatever the file imports. -/
+lean_lib ToolsLevelLiterals where
+  srcDir := "tools"
+  roots := #[`Tools.LevelLiterals]
+
+/-- The shared library of `Tools.LevelLiterals`, in the form `plugins` takes. A target of the
+package, and not the module's facet named in each library's `plugins`: named that way, Lake
+built the module once for each library and at the same time, each build writing the same files. -/
+target levelLiteralPlugin pkg : Lake.Dynlib := do
+  let some mod := pkg.findTargetModule? `Tools.LevelLiterals
+    | error "the level-literal lint: module `Tools.LevelLiterals` is not in this package"
+  mod.dynlib.fetch
+
 /-- Worked examples — a separate library so the core can be imported alone. -/
 lean_lib «Examples» where
+  plugins := #[levelLiteralPlugin]
   srcDir := "examples"
   -- `PropertyKindCalculus.Examples.TapeCodegenLutEndToEnd` is a plain file, and the obstacle is
   -- in core rather than here: its `rfl` over
@@ -220,6 +236,7 @@ is Mathlib-free; `Tutorial.HarmonicOscillatorRequirements` imports the ForPhysLi
 and so Mathlib, which keeps this library out of the API docs' Mathlib-free tier. Build with
 `lake build Tutorial`. -/
 lean_lib «Tutorial» where
+  plugins := #[levelLiteralPlugin]
   srcDir := "examples"
   roots := #[`Tutorial]
   globs := #[.andSubmodules `Tutorial]
@@ -252,6 +269,7 @@ indexing is part of landing one. Build with `lake build Tests`; CI builds it (an
 Dimension/Uncertainty layers it reaches into) so all sixteen verifiable requirements are
 CI-enforced, not just the nine in the core spine. -/
 lean_lib «Tests» where
+  plugins := #[levelLiteralPlugin]
   srcDir := "tests"
   -- `PropertyKindCalculus.Tests.Torch.Refinement` is a plain file, and the two index modules
   -- that reach it (`…Tests.Torch` and the `…Tests` root) follow it. Its probes read FloatLib's
@@ -302,6 +320,7 @@ carries `example`/`#eval`/`#guard` code; it pulls in PhysLib + Mathlib
 transitively, through the `Dimension`-library modules it imports. Build with
 `lake build DimensionExamples`. -/
 lean_lib «DimensionExamples» where
+  plugins := #[levelLiteralPlugin]
   srcDir := "examples"
   globs := #[.andSubmodules `PropertyKindCalculus.DimensionExamples]
 
@@ -621,6 +640,7 @@ lean_exe «file-links» where
 example; Willink 2005 gauge-block), in the `examples/` source tree as a **separate library** so
 no *library* module carries `#eval`/`#guard`. Build with `lake build UncertaintyExamples`. -/
 lean_lib «UncertaintyExamples» where
+  plugins := #[levelLiteralPlugin]
   srcDir := "examples"
   globs := #[.andSubmodules `PropertyKindCalculus.UncertaintyExamples]
 
@@ -722,5 +742,6 @@ room for the second case study. `PLAN.md`'s `Exhibits/`, `Kinds/`, `Examination/
 Pulls in PhysLib + Mathlib through the `Dimension` layer it imports. Build with
 `lake build ForPhysLib`. -/
 lean_lib «ForPhysLib» where
+  plugins := #[levelLiteralPlugin]
   roots := #[`ForPhysLib]
   globs := #[.andSubmodules `ForPhysLib]

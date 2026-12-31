@@ -212,6 +212,13 @@ jobs:
           cmp /tmp/print-fixture.html tools/fixtures/blueprint-print/expected.html
           cmp /tmp/print-fixture.stderr tools/fixtures/blueprint-print/expected.stderr
 
+      # The level-literal lint (TOOLS.md §8) is a linter the example and test libraries load as a
+      # plugin, so the step after this one is its gate: a level entered as a number in examples/,
+      # tests/ or ForPhysLib/ is an error of that build. This step builds the linter and the
+      # module that pins its messages first, so a change to what it reports fails under its name.
+      - name: The level-literal lint reports what its tests pin
+        run: lake build +PropertyKindCalculus.Tests.Core.LevelLiteralLint
+
       - name: Build every declared target
         run: |
           # `scripts/build-all-libs-examples.sh` derives its target list from the

@@ -306,3 +306,80 @@ the baseline takes a change to the gate itself, which a reviewer sees.
 
 **The numbers on `main` when this was introduced.** 165 findings; 41 gained a law in `ApiLaws.lean`,
 8 were registered with a reason (3 more are reached through one of them), 113 are the baseline.
+
+## 8. The level-literal lint
+
+The rule in [`CONTRIBUTING.md`](CONTRIBUTING.md) ("Examples and tests are explicit about every
+number") says that a level is built with `LevelKind.ofRoot` from a reference and a quantity of
+the root kind. `tools/Tools/LevelLiterals.lean` is the part of that rule a program can decide. It
+is a Lean linter, and it reports a level entered as a number:
+
+```lean
+example : Quantity dBm.toKind Int := ⟨30⟩
+```
+
+```
+error: a level is entered as a number: this builds a quantity of the level kind `dBm.toKind`
+from a numeral, and nothing relates the numeral to the reference of that kind.
+Build the level with `LevelKind.ofRoot` from a reference and a quantity of the root kind
+(CONTRIBUTING.md, "Examples and tests are explicit about every number"), or exempt this command
+with `set_option pkc.levelLiteral.allow "the reason" in`.
+```
+
+**What it decides.** A finding is a term written in the source that elaborates to the structure
+constructor `Quantity.mk` applied to a numeral, at a kind that unfolds to `LevelKind.toKind _`.
+The anonymous constructor `⟨30⟩`, `Quantity.mk 30` and `{ magnitude := 30 }` all elaborate to
+that constructor. A numeral is a literal or a closed arithmetic expression of literals (`30`,
+`-3`, `1 / 100`, `94.0`); `⟨g⟩` with `g` a variable is not a finding. The linter reads the
+elaborated term from the info trees of each command, so the kind is the one Lean inferred: the
+second operand of `(⟨80⟩ : Quantity spl.toKind Int) ≤ ⟨85⟩` is reported although no type is
+written there, a kind behind a definition is unfolded, and `⟨1⟩ : Quantity power Float` at a
+root kind is never reported. A search of the text can do none of the three.
+
+**Gains.** A `Quantity` of a gain kind (`LevelKind.gainKind _`) built from a numeral is a
+second class of finding. The rule allows it, because a gain has no reference, so it is off by
+default. `set_option linter.pkc.gainLiteral true` reports each as a warning.
+
+**Where it runs.** `lakefile.lean` loads the linter as a plugin (`plugins :=
+#[levelLiteralPlugin]`) in the libraries that hold examples and tests: `Examples`, `Tutorial`,
+`DimensionExamples`, `UncertaintyExamples` (source tree `examples/`), `Tests` (`tests/`) and
+`ForPhysLib`. A plugin runs on every file of a library whatever the file imports, so a new test
+cannot miss it, and a finding is an error of `lake build`: the step "Build every declared
+target" of CI is the gate. The core library does not load it. The core is where
+`LevelKind.ofRoot` applies the constructor, and the examples in its doc comments are text that
+Lean does not elaborate.
+
+**Why a linter and not an executable.** An executable over the built environment sees the
+constants a file declares, and an `example` or a `#guard` declares none. An executable over the
+sources would have to elaborate every file a second time. The linter runs where the term is
+elaborated, sees the source position, and reports in the editor as well as in CI.
+
+**Modules awaiting a decision.** Four modules entered levels as numbers before the rule:
+`PropertyKindCalculus.Tests.Core.Level`, `ForPhysLib.Electromagnetism.Annex.Levels`,
+`ForPhysLib.Exhibits.Electromagnetism.Findings` and `ForPhysLib.Scorecard`. They are listed in
+`awaitingDecision`, and there a finding is a warning, printed by every build. Most of them
+state exact results at `Int` (`shift`, `sub`, the order), where `LevelKind.ofRoot` is not
+available, so what replaces each one is a decision for a maintainer and not a rewrite. A module
+leaves the list when its findings are gone. Do not add one: a new file follows the rule.
+
+**The exemption.** One command is exempted with
+
+```lean
+set_option pkc.levelLiteral.allow "pins the magnitude `LevelKind.shift` returns" in
+example : dBm.shift (relabel 30) cableLoss = ⟨27⟩ := rfl
+```
+
+The reason is mandatory: a blank one is an error. The `in` is mandatory too: `set_option
+pkc.levelLiteral.allow "…"` on a line of its own, for the commands that follow, is an error, so no
+build passes with one. Nothing but the linter's own tests
+(`tests/PropertyKindCalculus/Tests/Core/LevelLiteralLint.lean`) uses it.
+
+**What it cannot check.** The linter decides one thing. Review still covers the rest of the
+rule:
+
+- that a name says what a quantity is (`metre`, not `x`);
+- that a comment or a doc comment states the unit of a magnitude, and states it correctly;
+- that a bare number passed to something other than `Quantity.mk` (a function taking a `Float`,
+  an upstream definition) is not a quantity without its kind;
+- that an expected value on the other side of an equation was derived and not computed by hand;
+- that a level entered through a variable (`⟨g⟩`) was built under the rule where `g` came from.
