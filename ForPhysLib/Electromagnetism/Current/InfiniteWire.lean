@@ -14,17 +14,20 @@ unit as its reference, and it puts upstream in the situation of issue #164
   (`wireProfile_rescale`). Differences are unaffected (`wireProfile_sub_rescale`), which is
   why upstream's Maxwell result holds. A comparison of the *value* with a fixed bound gives
   two answers for one point (`threshold_depends_on_unit`), and no type forbids writing it.
-* **Kinded.** The same reading is a `LevelKind` on radial distance (item 3-1.9), one kind
-  per reference (`wireProfile_eq_level`). The certified sum of two such levels is refused;
+* **Kinded.** The same reading is a `LevelKind` on radial distance (item 3-1.9) with the
+  natural-logarithm chart, one kind per reference. Upstream's profile is the constant
+  `-I·μ₀ / 2π` times that level, exactly (`wireProfile_eq_level`). The certified sum of two such levels is refused;
   their difference is a gain and is independent of the reference (`gain_ref_free`).
 * **The defect, reproduced.** `IccQ.about` still accepts two of these levels, and its
   answer depends on the reference (`about_depends_on_ref`): the wire is a second,
   independent instance of the issue. The level-with-gain interval that would be
   meaningful is refused.
 
-`LevelKind` needs a role, which fixes the factor (10 or 20). A distance is neither a power
-nor a root-power quantity; `rootPower` is taken here as a labelled choice, and it only
-changes the constant in `wireProfile_eq_level`.
+A distance is neither a power nor a root-power quantity, so this level is not a decibel
+level. It is the plain chart `LevelChart.natural` (`ln`, factor 1), the case of Dybkær
+§12.6 Note 6 and of ISO 80000-3 item 3-25, and this potential is the example for which
+`LevelKind` was generalized beyond the two decibel roles. The energetic sum of two such
+levels does not form.
 -/
 
 module
@@ -97,15 +100,17 @@ theorem threshold_depends_on_unit {k : ℝ} (hk : 0 < k) {r : Space 2} (hr : ‖
 def radialDistance : KindOfProperty := (Iso80000.Part3.radialDistance).kind
 
 /-- The level of the radial distance re 1 m. -/
-def reMetre : LevelKind := ⟨radialDistance, .rootPower, "1 m"⟩
+def reMetre : LevelKind := ⟨radialDistance, .natural, "1 m"⟩
 
-/-- The level of the radial distance re 1 cm: same root, same role, another reference. -/
-def reCentimetre : LevelKind := ⟨radialDistance, .rootPower, "1 cm"⟩
+/-- The level of the radial distance re 1 cm: same root, same chart, another reference. -/
+def reCentimetre : LevelKind := ⟨radialDistance, .natural, "1 cm"⟩
 
-/-- The chart at `ℝ`, local to this file: `lg` is `Real.logb 10`. -/
+/-- The charts at `ℝ`, local to this file. -/
 noncomputable local instance : LogCarrier ℝ where
   exp10 x := (10 : ℝ) ^ x
   log10 := Real.logb 10
+  ln := Real.log
+  log2 := Real.logb 2
   ofNat := Nat.cast
 
 /-- The wire level of a point at distance `d` (in metres), read against a reference of
@@ -113,20 +118,24 @@ noncomputable local instance : LogCarrier ℝ where
 noncomputable def wireLevel (lk : LevelKind) (ref d : ℝ) : Quantity lk.toKind ℝ :=
   lk.ofRoot ⟨ref⟩ ⟨d⟩
 
-theorem wireLevel_magnitude (lk : LevelKind) (ref d : ℝ) :
-    (wireLevel lk ref d).magnitude = (lk.role.factor : ℝ) * Real.logb 10 (d / ref) := by
-  simp [wireLevel, LevelKind.ofRoot, LogCarrier.ofNat, LogCarrier.log10]
+@[simp] theorem wireLevel_reMetre (ref d : ℝ) :
+    (wireLevel reMetre ref d).magnitude = Real.log (d / ref) := by
+  simp [wireLevel, LevelKind.ofRoot, LogCarrier.ofNat, LogCarrier.logAt, LogCarrier.ln,
+    reMetre, LevelChart.factor, LevelChart.base]
 
-/-- **Upstream's potential is this level**, up to a constant factor, when the reference
-is the coordinate unit. -/
+@[simp] theorem wireLevel_reCentimetre (ref d : ℝ) :
+    (wireLevel reCentimetre ref d).magnitude = Real.log (d / ref) := by
+  simp [wireLevel, LevelKind.ofRoot, LogCarrier.ofNat, LogCarrier.logAt, LogCarrier.ln,
+    reCentimetre, LevelChart.factor, LevelChart.base]
+
+/-- **Upstream's potential is this level** times the constant `-k / 2π`, when the
+reference is the coordinate unit. -/
 theorem wireProfile_eq_level (k : ℝ) (r : Space 2) :
-    wireProfile k r =
-      (- k / (2 * Real.pi)) * (Real.log 10 / 20) * (wireLevel reMetre 1 ‖r‖).magnitude := by
-  have h10 : Real.log 10 ≠ 0 := by
-    have : 0 < Real.log 10 := Real.log_pos (by norm_num)
-    exact this.ne'
-  simp [wireLevel_magnitude, wireProfile, reMetre, PowerRole.factor, Real.logb]
-  field_simp
+    wireProfile k r = (- k / (2 * Real.pi)) * (wireLevel reMetre 1 ‖r‖).magnitude := by
+  simp [wireProfile]
+
+/-- The wire level is not a decibel level: its energetic sum does not form. -/
+theorem reMetre_not_isEnergetic : ¬ reMetre.chart.IsEnergetic := by decide
 
 /-- The two references are two kinds. -/
 theorem reMetre_ne_reCentimetre : reMetre.toKind ≠ reCentimetre.toKind := by decide
@@ -140,11 +149,11 @@ theorem gain_ref_free {d₁ d₂ : ℝ} (h₁ : 0 < d₁) (h₂ : 0 < d₂) :
     (reMetre.sub (wireLevel reMetre 1 d₁) (wireLevel reMetre 1 d₂)).magnitude =
     (reCentimetre.sub (wireLevel reCentimetre (1 / 100) d₁)
       (wireLevel reCentimetre (1 / 100) d₂)).magnitude := by
-  simp only [LevelKind.sub_magnitude, wireLevel_magnitude, reMetre, reCentimetre]
+  simp only [LevelKind.sub_magnitude, wireLevel_reMetre, wireLevel_reCentimetre]
   have e₁ : d₁ / (1 / 100) = d₁ * 100 := by ring
   have e₂ : d₂ / (1 / 100) = d₂ * 100 := by ring
-  rw [e₁, e₂, div_one, div_one, Real.logb_mul h₁.ne' (by norm_num),
-    Real.logb_mul h₂.ne' (by norm_num)]
+  rw [e₁, e₂, div_one, div_one, Real.log_mul h₁.ne' (by norm_num),
+    Real.log_mul h₂.ne' (by norm_num)]
   ring
 
 /-! ## The defect of issue #164, on the wire
@@ -152,28 +161,29 @@ theorem gain_ref_free {d₁ d₂ : ℝ} (h₁ : 0 < d₁) (h₂ : 0 < d₂) :
 A point 1 m from the wire and a point 10 m from it. "Is the second inside the interval
 about the first, with the first's own level as half-width?" -/
 
-private theorem logb_ten_pow (n : ℕ) : Real.logb 10 ((10 : ℝ) ^ n) = n := by
-  rw [Real.logb_pow, Real.logb_self_eq_one (by norm_num), mul_one]
-
 /-- **`IccQ.about` answers by the reference**: no re 1 m, yes re 1 cm. -/
 theorem about_depends_on_ref :
     ¬ (IccQ.about (wireLevel reMetre 1 1) (wireLevel reMetre 1 1)).Mem
         (wireLevel reMetre 1 10) ∧
     (IccQ.about (wireLevel reCentimetre (1 / 100) 1) (wireLevel reCentimetre (1 / 100) 1)).Mem
         (wireLevel reCentimetre (1 / 100) 10) := by
-  have h1 : Real.logb 10 (10 : ℝ) = 1 := Real.logb_self_eq_one (by norm_num)
-  have h2 : Real.logb 10 (100 : ℝ) = 2 := by
-    have := logb_ten_pow 2; norm_num at this; exact this
-  have h3 : Real.logb 10 (1000 : ℝ) = 3 := by
-    have := logb_ten_pow 3; norm_num at this; exact this
+  have h0 : 0 < Real.log 10 := Real.log_pos (by norm_num)
+  have h2 : Real.log (100 : ℝ) = 2 * Real.log 10 := by
+    rw [show (100 : ℝ) = 10 ^ 2 by norm_num, Real.log_pow]; norm_num
+  have h3 : Real.log (1000 : ℝ) = 3 * Real.log 10 := by
+    rw [show (1000 : ℝ) = 10 ^ 3 by norm_num, Real.log_pow]; norm_num
   have e1 : (1 : ℝ) / (1 / 100) = 100 := by norm_num
   have e2 : (10 : ℝ) / (1 / 100) = 1000 := by norm_num
-  simp only [IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.about,
-    wireLevel_magnitude, reMetre, reCentimetre, PowerRole.factor, div_one, e1, e2,
-    Real.logb_one, h1, h2, h3]
-  norm_num
+  simp only [IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.about, wireLevel_reMetre,
+    wireLevel_reCentimetre, div_one, e1, e2, Real.log_one, h2, h3]
+  constructor
+  · intro h; linarith [h.1]
+  · constructor <;> linarith
+
+-- Nor do they combine energetically: that sum is for decibel levels.
+#check_failure fun (x y : Quantity reMetre.toKind ℝ) => reMetre.combineEnergetic x y
 
 -- The meaningful interval, a level with a gain as half-width, is refused.
-#check_failure IccQ.about (wireLevel reMetre 1 1) (⟨20⟩ : Quantity reMetre.gainKind ℝ)
+#check_failure IccQ.about (wireLevel reMetre 1 1) (⟨1⟩ : Quantity reMetre.gainKind ℝ)
 
 end ForPhysLib.Electromagnetism.Current.InfiniteWire

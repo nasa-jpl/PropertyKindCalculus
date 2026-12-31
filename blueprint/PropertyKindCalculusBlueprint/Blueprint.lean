@@ -1145,8 +1145,8 @@ and mole (ISO 80000-7) and the kelvin (ISO 80000-5) are where this lands on the 
 the ampere (IEC 80000-6) the base-unit foil. The category's *nonlinear* extreme is the
 level — the decibel of ISO 80000-8 and of EM practice (dBm, field levels) — and it is now
 construction rather than aspiration: `LevelKind` presents a ratio root kind through a
-logarithmic chart against a *named reference*, with the reference and the ISO 80000-1
-power/root-power role carried as kind identity (dBm and dBW are distinct kinds), the
+logarithmic chart against a *named reference*, with the reference and the chart (a
+decibel role or a plain logarithm) carried as kind identity (dBm and dBW are distinct kinds), the
 level kind ordinal-as-a-kind so the certified addition is unprovable at it (`L₁ + L₂`,
 the classic domain error, is a type error), differences landing in a provably
 reference-free *gain* kind that composes by ordinary certified addition, and the

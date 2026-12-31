@@ -1387,7 +1387,7 @@ ForPhysLib/
       Kinematics.checked_by.yaml     ✓   map-linked entries use Lean References; unmatched TODOs noted
       README.md                      ✓   the findings and the measured cost line
     Current.lean  Current/           ✓ a module mirroring `Physlib/Electromagnetism/Current/`
-      InfiniteWire.lean              ✓   the wire potential as a level of the radial distance; issue #164 reproduced (`about_depends_on_ref`)
+      InfiniteWire.lean              ✓   the wire potential as a natural-logarithm level of the radial distance; issue #164 reproduced (`about_depends_on_ref`)
   ClassicalMechanics.lean  ClassicalMechanics/ ✓ the campaign's third directory (see “Directory 3”)
     Feasibility.lean                 ✓   F1–F6 as build artifacts, both subtrees probed
     Kinds.lean  Metrology.lean       ✓   Stages 0–1: one vocabulary; six joules, two ω's; fourteen edges, coverage pinned
@@ -1478,9 +1478,10 @@ hypothetical until built, chosen so the requirement is load-bearing rather than 
   classic domain error. PhysLib has no acoustics directory yet — which makes this the
   *green-field* case study: the first module written kinded from the start, rather than
   re-authored. The groundwork has since landed (`PropertyKindCalculus.Level`): a level is
-  a *construction* over a ratio root kind — reference and power/root-power role as kind
-  identity, levels ordinal-as-a-kind so `L₁ + L₂` is structurally unavailable, differences
-  landing in a reference-free gain kind, and the role-independent energetic combination —
+  a *construction* over a ratio root kind — reference and chart (a decibel role
+  or a plain logarithm) as kind identity, levels ordinal-as-a-kind so `L₁ + L₂` is
+  structurally unavailable, differences landing in a reference-free gain kind, and the
+  role-independent energetic combination —
   not a fifth scale type. The same machinery is what a kinded treatment of PhysLib's
   *electromagnetism* needs first: dBm vs dBW (same root, same role, different reference —
   different kinds) and field level vs power level (same dB figure, disambiguated by kind)

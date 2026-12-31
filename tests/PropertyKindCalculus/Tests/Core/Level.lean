@@ -136,6 +136,36 @@ example : eFieldLevel.toKind ≠ dBm.toKind := by decide
 #guard ((eFieldLevel.combineEnergetic (⟨40⟩ : Quantity eFieldLevel.toKind Float) ⟨40⟩).magnitude
     - 43.0102999566398).abs < 1e-9
 
+/-! ## The plain logarithmic chart — a level that is not a decibel level
+
+ISO 80000-8 item 8-1, the logarithmic frequency range: `lb(f₂/f₁)`, in octaves. A frequency
+is neither a power nor a root-power quantity, so the chart is plain: factor 1, base 2. -/
+
+/-- Frequency — the root of the logarithmic frequency range. -/
+def frequency : KindOfProperty := { id := "frequency", scale := .ratio }
+/-- The logarithmic frequency range re 440 Hz, in octaves. -/
+def octavesRe440 : LevelKind := ⟨frequency, .plain .two, "440 Hz"⟩
+/-- The natural-logarithm level of the same root and reference. -/
+def lnRe440 : LevelKind := ⟨frequency, .natural, "440 Hz"⟩
+
+-- 1760 Hz is two octaves above 440 Hz: factor 1, base 2.
+#guard ((octavesRe440.ofRoot (⟨440.0⟩ : Quantity frequency Float) ⟨1760.0⟩).magnitude
+    - 2.0).abs < 1e-9
+-- The natural chart of the same ratio is `ln 4`.
+#guard ((lnRe440.ofRoot (⟨440.0⟩ : Quantity frequency Float) ⟨1760.0⟩).magnitude
+    - 1.3862943611198906).abs < 1e-9
+
+-- The chart is kind identity: octaves and nepers of one root and reference are two kinds.
+example : octavesRe440.toKind ≠ lnRe440.toKind := by decide
+
+-- The kind-level structure is the same as for a decibel level: no sum, a gain as difference.
+example : ¬ octavesRe440.toKind.scale.AllowsDifference := octavesRe440.toKind_not_allowsDifference
+example : octavesRe440.sub (⟨3⟩ : Quantity octavesRe440.toKind Int) ⟨1⟩ = ⟨2⟩ := rfl
+
+-- The energetic combination is for decibel levels: it does not form at a plain chart.
+example : ¬ octavesRe440.chart.IsEnergetic := LevelChart.plain_not_isEnergetic _
+#check_failure octavesRe440.combineEnergetic (⟨1⟩ : Quantity octavesRe440.toKind Float) ⟨1⟩
+
 end PropertyKindCalculus.Tests.Level
 
 end Blanket

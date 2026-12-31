@@ -313,10 +313,14 @@ The unit-layer half of R13 (base / derived / scale-spanning, the kelvin example)
 annotated in `DimensionAnnotations`; the level construction — the category's nonlinear,
 chart-bearing member — lives in the core spine and is annotated here. -/
 
-attribute [requirement "R13" specifies "a level kind: the logarithmic presentation of a ratio root kind against a named reference — reference and power-role are kind identity (dBm ≠ dBW)"]
+attribute [requirement "R13" specifies "a level kind: the logarithmic presentation of a ratio root kind against a named reference — reference and chart are kind identity (dBm ≠ dBW)"]
   LevelKind
 attribute [requirement "R13" specifies "ISO 80000-1's power / root-power dichotomy, as kind data fixing the level factor (10 vs 20)"]
   PowerRole
+attribute [requirement "R13" specifies "the chart of a level: a decibel chart with its ISO 80000-1 role, or a plain logarithm of the ratio to the reference (Dybkær §12.6 Note 6; ISO 80000-8 item 8-1; ISO 80000-3 item 3-25)"]
+  LevelChart
+attribute [requirement "R13" specifies "the energetic combination has a meaning at a decibel chart only"]
+  LevelChart.IsEnergetic
 attribute [requirement "R13" specifies "a level is ordinal as a kind: its only same-kind operation is order; its differences are heterogeneous"]
   LevelKind.toKind
 attribute [requirement "R13" proves "the certified addition is unprovable at a level kind — L₁ + L₂ is a type error, not a lint"]

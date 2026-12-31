@@ -48,8 +48,36 @@ The numeric boundary — actually taking `lg` — is carrier business (`LogCarri
 mathematics lives. The kind-level structure (`toKind`, `gainKind`, `sub`, `shift`, the
 certificates) is carrier-generic and needs no logarithm at all: the torsor is exact.
 
-Deferred, deliberately: the neper (base e, factor 1 — a second chart on the same root;
-add a base field when the first consumer lands) and the cross-role comparability of gains
+**Beyond the decibel: the plain logarithmic chart.** A level need not be the decibel of a
+power or root-power quantity. The sources give the general case:
+
+  * Dybkær §12.6, Note 6: "Properties with exponential values can be transformed into
+    logarithmic properties which behave as differential properties" — stated for any
+    property, with no restriction to power. §12.2 lists Stevens' logarithmic interval
+    scale among the scale types the chapter builds on.
+  * ISO 80000-8 item 8-1, the logarithmic frequency range `lb(f₂/f₁)` (the octave; the
+    decade with `lg`): a logarithm of a ratio of two frequencies, which are neither power
+    nor root-power quantities, and in base 2.
+  * ISO 80000-3 item 3-25, the logarithmic decrement: a natural logarithm of a ratio of
+    two amplitudes, with no factor.
+  * ISO 80000-1 keeps the power / root-power dichotomy for the decibel only.
+
+So the chart of a level (`LevelChart`) is either a *decibel* chart, which carries the
+ISO 80000-1 role and its factor, or a *plain* logarithm of the ratio to the reference, with
+factor 1 and a base (`e`, 2 or 10). Everything at the kind level — the level kind, the gain
+kind, `sub`, `shift`, the reference as kind identity — is the same for both. What is *not*
+the same is the energetic combination: `10^(L/10)` is a power ratio only at a decibel
+chart, so `powerRatio` and `combineEnergetic` ask for one (`LevelChart.IsEnergetic`) and
+do not form at a plain chart.
+
+The consumer that prompted this generalization is Physlib's
+`Electromagnetism.TempDistElectromagneticPotential.infiniteWire`, whose potential is
+`(-I·μ₀ / 2π)·ln ‖r‖`: the natural logarithm of a radial distance, which is neither a power
+nor a root-power quantity (`ForPhysLib/Electromagnetism/Current/InfiniteWire.lean`). No
+ISO item defines a level of a distance; the sources above justify the construction, and
+the reference length of that potential is a gauge constant of the physics.
+
+Deferred, deliberately: the cross-role comparability of gains
 (a field gain and a power gain of one device agree in dB by design; when needed, that is
 an application-registered `Specializes`/`KindJoin` family over a general gain kind — the
 lattice machinery, not new level machinery).
@@ -78,7 +106,7 @@ inductive PowerRole
 deriving DecidableEq, Repr
 
 /-- The level factor: 10 for a power quantity, 20 for a root-power quantity. -/
-def PowerRole.factor : PowerRole → Nat
+@[expose] def PowerRole.factor : PowerRole → Nat
   | .power     => 10
   | .rootPower => 20
 
@@ -86,6 +114,77 @@ def PowerRole.factor : PowerRole → Nat
 def PowerRole.tag : PowerRole → String
   | .power     => "10lg"
   | .rootPower => "20lg"
+
+/-- **The base of a plain logarithmic chart.** `e` is the natural logarithm (the neper
+family, ISO 80000-3 item 3-25), `two` the binary one (the octave of ISO 80000-8 item 8-1),
+`ten` the decadic one (the decade of the same item). -/
+inductive LogBase
+  /-- `ln`. -/
+  | e
+  /-- `lb`. -/
+  | two
+  /-- `lg`. -/
+  | ten
+deriving DecidableEq, Repr
+
+/-- Rendered tag of a base, in the ISO 80000-2 notation. -/
+def LogBase.tag : LogBase → String
+  | .e   => "ln"
+  | .two => "lb"
+  | .ten => "lg"
+
+/-- **The chart of a level.** Either the decibel chart of a power or root-power quantity
+(ISO 80000-1), or the plain logarithm of the ratio to the reference (Dybkær §12.6 Note 6;
+ISO 80000-8 item 8-1; ISO 80000-3 item 3-25). The chart is kind information: it fixes the
+factor and the base, and whether the energetic combination has a meaning. -/
+inductive LevelChart
+  /-- `L = f·lg(x/x₀)` with `f` the factor of the role (10 or 20). -/
+  | decibel (role : PowerRole)
+  /-- `L = log_b(x/x₀)`: factor 1, base `b`. -/
+  | plain (base : LogBase)
+deriving DecidableEq, Repr
+
+namespace LevelChart
+
+/-- The decibel chart of a power quantity. -/
+@[match_pattern] abbrev power : LevelChart := decibel .power
+
+/-- The decibel chart of a root-power quantity. -/
+@[match_pattern] abbrev rootPower : LevelChart := decibel .rootPower
+
+/-- The natural-logarithm chart, factor 1. -/
+@[match_pattern] abbrev natural : LevelChart := plain .e
+
+/-- The factor of the chart: the role's for a decibel chart, 1 for a plain one. -/
+@[expose] def factor : LevelChart → Nat
+  | decibel r => r.factor
+  | plain _   => 1
+
+/-- The base of the chart: 10 for a decibel chart. -/
+@[expose] def base : LevelChart → LogBase
+  | decibel _ => .ten
+  | plain b   => b
+
+/-- Rendered tag, used to individuate the constructed kinds. -/
+def tag : LevelChart → String
+  | decibel r => r.tag
+  | plain b   => b.tag
+
+/-- **The charts at which `10^(L/10)` is a power ratio**: the decibel charts. Incoherent
+sources add in power; a plain logarithm of a quantity that is not a power or root-power
+quantity has no such sum. -/
+@[expose] def IsEnergetic : LevelChart → Prop
+  | decibel _ => True
+  | plain _   => False
+
+instance : DecidablePred IsEnergetic
+  | decibel _ => isTrue trivial
+  | plain _   => isFalse (fun h => h)
+
+/-- A plain chart is not energetic. -/
+theorem plain_not_isEnergetic (b : LogBase) : ¬ (plain b).IsEnergetic := fun h => h
+
+end LevelChart
 
 /-- **A level kind, as a construction** — the logarithmic presentation of a ratio-scale
 root kind against a named reference. `root` should be ratio-scale (only ratio quantities
@@ -96,8 +195,9 @@ place-of-use discipline every witness in this calculus follows. -/
 structure LevelKind where
   /-- The ratio-scale kind the level presents (sound pressure, power, field strength). -/
   root : KindOfProperty
-  /-- Power or root-power: fixes the factor (10 or 20). -/
-  role : PowerRole
+  /-- The chart: a decibel chart (power or root-power) or a plain logarithm. Fixes the
+  factor and the base. -/
+  chart : LevelChart
   /-- The conventional reference, by name: "20 µPa", "1 mW", "1 W". Part of the kind. -/
   ref : String
 deriving DecidableEq, Repr
@@ -111,9 +211,9 @@ deliberately unprovable here and the certified `Quantity.add`/`mulK` are unavail
 defining chart is recorded as the examination principle: kinds are individuated by *how
 they are examined*, and a level is examined by taking the chart. -/
 @[expose] def toKind (lk : LevelKind) : KindOfProperty :=
-  { id := "level[" ++ lk.role.tag ++ "] of " ++ lk.root.id ++ " re " ++ lk.ref
+  { id := "level[" ++ lk.chart.tag ++ "] of " ++ lk.root.id ++ " re " ++ lk.ref
     scale := .ordinal
-    examPrinciple := some (lk.role.tag ++ "(" ++ lk.root.id ++ " / " ++ lk.ref ++ ")") }
+    examPrinciple := some (lk.chart.tag ++ "(" ++ lk.root.id ++ " / " ++ lk.ref ++ ")") }
 
 /-- **The gain kind** — the *extent* of the level axis: what a difference of levels is,
 and what an amplifier contributes. Ratio-scale: 0 dB is the canonical identity, gains
@@ -121,9 +221,9 @@ compose by the ordinary certified addition, and attenuation is negation at a sig
 carrier. Note what is absent: `ref`. The reference cancels in every difference, and
 `gainKind_ref_irrelevant` below makes that a theorem rather than a remark. -/
 @[expose] def gainKind (lk : LevelKind) : KindOfProperty :=
-  { id := "gain[" ++ lk.role.tag ++ "] of " ++ lk.root.id
+  { id := "gain[" ++ lk.chart.tag ++ "] of " ++ lk.root.id
     scale := .ratio
-    examPrinciple := some ("difference of level[" ++ lk.role.tag ++ "] of " ++ lk.root.id) }
+    examPrinciple := some ("difference of level[" ++ lk.chart.tag ++ "] of " ++ lk.root.id) }
 
 /-! ### The gate profile, as theorems -/
 
@@ -145,9 +245,9 @@ theorem gainKind_isRational (lk : LevelKind) : lk.gainKind.IsRational := by
 
 /-- **The reference cancels in differences** — the gain kind does not depend on `ref`, by
 construction: two level kinds differing only in reference share their gain kind. -/
-theorem gainKind_ref_irrelevant (root : KindOfProperty) (role : PowerRole)
+theorem gainKind_ref_irrelevant (root : KindOfProperty) (chart : LevelChart)
     (ref₁ ref₂ : String) :
-    (LevelKind.mk root role ref₁).gainKind = (LevelKind.mk root role ref₂).gainKind := by
+    (LevelKind.mk root chart ref₁).gainKind = (LevelKind.mk root chart ref₂).gainKind := by
   rw [gainKind]; rfl
 
 /-! ## The torsor — the licensed heterogeneous operations
@@ -198,7 +298,8 @@ realizes it computably below; a lawful carrier realizes it wherever its mathemat
 (for `ℝ`, in the Mathlib-backed layers, with the algebraic laws stated there). -/
 
 /-- The operations a carrier needs to realize a level numerically: the base-10 chart in
-both directions, and the embedding of the small natural factors (10, 20). Laws are
+both directions, the natural and binary logarithms of the plain charts, and the embedding
+of the small natural factors (1, 10, 20). Laws are
 deliberately not bundled here, exactly as `Carrier` carries no laws: `Float` must be an
 instance, and `Float.log10` obeys no exact algebra. -/
 class LogCarrier (R : Type) extends Carrier R where
@@ -206,14 +307,26 @@ class LogCarrier (R : Type) extends Carrier R where
   exp10 : R → R
   /-- `lg x`. -/
   log10 : R → R
-  /-- Embed a natural factor (the level factors 10 and 20). -/
+  /-- `ln x`. -/
+  ln : R → R
+  /-- `lb x`. -/
+  log2 : R → R
+  /-- Embed a natural factor (the level factors 1, 10 and 20). -/
   ofNat : Nat → R
+
+/-- The logarithm of a carrier in a given base. -/
+@[expose] def LogCarrier.logAt {R : Type} [LogCarrier R] : LogBase → R → R
+  | .e   => LogCarrier.ln
+  | .two => LogCarrier.log2
+  | .ten => LogCarrier.log10
 
 /-- `Float` realizes the chart computably — the executable carrier for level arithmetic,
 with IEEE semantics and no exact laws, as for `Carrier Float`. -/
 instance : LogCarrier Float where
   exp10 x := Float.pow 10.0 x
   log10 := Float.log10
+  ln := Float.log
+  log2 := Float.log2
   ofNat := Nat.toFloat
 
 namespace LevelKind
@@ -221,18 +334,20 @@ namespace LevelKind
 variable {R : Type} {lk : LevelKind}
 
 /-- **Realize a level from its root quantity** — the chart, taken at the point of use:
-`L = f·lg(x/ref)`, with the reference's *numeric value* supplied here, at the same kind as
+`L = f·log_b(x/ref)` with `f` and `b` the factor and base of the chart, and the reference's *numeric value* supplied here, at the same kind as
 `x`. The kind pinned the reference's identity; the call site supplies its magnitude — the
 witness-where-used discipline, at the numeric boundary. -/
 def ofRoot [LogCarrier R] [Mul R] [Div R] (lk : LevelKind)
     (ref x : Quantity lk.root R) : Quantity lk.toKind R :=
-  ⟨LogCarrier.ofNat lk.role.factor * LogCarrier.log10 (x.magnitude / ref.magnitude)⟩
+  ⟨LogCarrier.ofNat lk.chart.factor *
+    LogCarrier.logAt lk.chart.base (x.magnitude / ref.magnitude)⟩
 
 /-- **The power ratio of a level** — `10^(L/10)`, *role-independent*: for a root-power
 level the 20 in the chart is exactly what makes `L/10` the power exponent. This is the
-quantity the energetic combination adds. -/
+quantity the energetic combination adds. Asked for at a decibel chart only: at a plain
+chart `10^(L/10)` is not a power ratio. -/
 def powerRatio [LogCarrier R] [Div R] (lk : LevelKind)
-    (x : Quantity lk.toKind R) : R :=
+    (x : Quantity lk.toKind R) (_h : lk.chart.IsEnergetic := by decide) : R :=
   LogCarrier.exp10 (x.magnitude / LogCarrier.ofNat 10)
 
 /-- **The energetic combination** — the domain's real "sum" of two levels: incoherent
@@ -240,11 +355,13 @@ sources add in *power*, so `L = 10·lg(10^(L₁/10) + 10^(L₂/10))`, for **both
 (`powerRatio` is role-independent). Two equal sources sit ≈3 dB above one, never double:
 94 dB ⊕ 94 dB ≈ 97 dB. This licensed combinator, next to the unprovability of
 `DifferenceKind` at the level kind, is the whole point: `+` is forbidden *and* the
-legitimate combination is provided, so rejecting the error costs no expressiveness. -/
+legitimate combination is provided, so rejecting the error costs no expressiveness. It forms at a decibel chart only
+(`LevelChart.IsEnergetic`): a plain logarithmic level has no energetic sum. -/
 def combineEnergetic [LogCarrier R] [Mul R] [Div R] (lk : LevelKind)
-    (x y : Quantity lk.toKind R) : Quantity lk.toKind R :=
+    (x y : Quantity lk.toKind R) (h : lk.chart.IsEnergetic := by decide) :
+    Quantity lk.toKind R :=
   ⟨LogCarrier.ofNat 10 *
-    LogCarrier.log10 (Carrier.add (lk.powerRatio x) (lk.powerRatio y))⟩
+    LogCarrier.log10 (Carrier.add (lk.powerRatio x h) (lk.powerRatio y h))⟩
 
 end LevelKind
 
