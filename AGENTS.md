@@ -52,4 +52,13 @@ quantities with the public operations. The human-facing statement, with the reas
 4. Where a file does not follow the rule (an experiment on an upstream definition that takes
    bare reals, for instance), say so in the file and in the pull request description.
 
+5. The level-literal lint (`TOOLS.md` §8) fails the build on a quantity of a level kind built
+   from a numeral (`⟨30⟩ : Quantity dBm.toKind Int`) in `examples/`, `tests/` and `ForPhysLib/`.
+   - Fix a finding by building the level with `LevelKind.ofRoot`. Do not add a module to
+     `awaitingDecision` in `tools/Tools/LevelLiterals.lean`, and do not use
+     `set_option pkc.levelLiteral.allow` unless a maintainer agreed to the reason.
+   - A clean build does not show that the rule is followed. The lint cannot check names,
+     comments, units stated in doc comments, or hand-computed expected values: items 1, 2 and
+     4 are still yours to check.
+
 `ForPhysLib/Electromagnetism/Current/InfiniteWire/` follows the rule and is the model.
