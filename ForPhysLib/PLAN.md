@@ -1387,7 +1387,10 @@ ForPhysLib/
       Kinematics.checked_by.yaml     ✓   map-linked entries use Lean References; unmatched TODOs noted
       README.md                      ✓   the findings and the measured cost line
     Current.lean  Current/           ✓ a module mirroring `Physlib/Electromagnetism/Current/`
-      InfiniteWire.lean              ✓   the wire potential as a natural-logarithm level of the radial distance; issue #164 reproduced (`about_depends_on_ref`)
+      InfiniteWire.lean  InfiniteWire/ ✓ the wire potential as a natural-logarithm level of the radial distance, one file per experiment
+        UnitDependence.lean          ✓   upstream: one point, two answers under a change of length unit
+        RadialDistanceLevel.lean     ✓   kinded: a `LevelKind` at the natural chart; sums refused, the gain reference-free
+        Issue164.lean                ✓   issue #164 reproduced: `IccQ.about` answers by the reference (`about_depends_on_ref`)
   ClassicalMechanics.lean  ClassicalMechanics/ ✓ the campaign's third directory (see “Directory 3”)
     Feasibility.lean                 ✓   F1–F6 as build artifacts, both subtrees probed
     Kinds.lean  Metrology.lean       ✓   Stages 0–1: one vocabulary; six joules, two ω's; fourteen edges, coverage pinned
