@@ -87,6 +87,18 @@ Build the level with `LevelKind.ofRoot` from a reference and a quantity of the r
 #guard_msgs in
 example : (⟨80⟩ : Quantity dBm.toKind Int) ≤ ⟨85⟩ := by decide
 
+/-! ## A remainder of literals is a numeral; a scientific numeral with a variable exponent is not -/
+
+/--
+error: a level is entered as a number: this builds a quantity of the level kind `dBm.toKind` from a numeral, and nothing relates the numeral to the reference of that kind.
+Build the level with `LevelKind.ofRoot` from a reference and a quantity of the root kind (CONTRIBUTING.md, "Examples and tests are explicit about every number"), or exempt this command with `set_option pkc.levelLiteral.allow "the reason" in`.
+-/
+#guard_msgs in
+example : Quantity dBm.toKind Int := ⟨7 % 4⟩
+
+#guard_msgs in
+def scaled (n : Nat) : Quantity dBm.toKind Float := ⟨OfScientific.ofScientific 5 true n⟩
+
 /-! ## Flagged as arguments of a lemma, in the proof term of an `example`
 
 The levels are arguments of a lemma applied in a proof term, between a bare number and two
@@ -146,5 +158,24 @@ Build the level with `LevelKind.ofRoot` from a reference and a quantity of the r
 #guard_msgs in
 set_option pkc.levelLiteral.allow " " in
 example : Quantity dBm.toKind Int := ⟨30⟩
+
+/-! ## The exemption set for the commands that follow is an error and exempts none -/
+
+section
+
+/--
+error: `pkc.levelLiteral.allow` exempts one command: write `set_option pkc.levelLiteral.allow "the reason" in` before that command. Set for the commands that follow, it exempts none of them.
+-/
+#guard_msgs in
+set_option pkc.levelLiteral.allow "every level in this section"
+
+/--
+error: a level is entered as a number: this builds a quantity of the level kind `dBm.toKind` from a numeral, and nothing relates the numeral to the reference of that kind.
+Build the level with `LevelKind.ofRoot` from a reference and a quantity of the root kind (CONTRIBUTING.md, "Examples and tests are explicit about every number"), or exempt this command with `set_option pkc.levelLiteral.allow "the reason" in`.
+-/
+#guard_msgs in
+example : Quantity dBm.toKind Int := ⟨30⟩
+
+end
 
 end PropertyKindCalculus.Tests.LevelLiteralLint

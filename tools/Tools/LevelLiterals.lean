@@ -104,7 +104,7 @@ def unaryOps : List Name :=
 /-- Operations with two operands that keep numerals a numeral. -/
 def binaryOps : List Name :=
   [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv, ``HPow.hPow, ``Add.add, ``Sub.sub,
-   ``Mul.mul, ``Div.div, ``Float.add, ``Float.sub, ``Float.mul, ``Float.div]
+   ``Mul.mul, ``Div.div, ``HMod.hMod, ``Mod.mod, ``Float.add, ``Float.sub, ``Float.mul, ``Float.div]
 
 /-- A literal, or a closed arithmetic expression of literals. -/
 partial def isNumeral (e : Expr) : Bool :=
@@ -118,7 +118,9 @@ partial def isNumeral (e : Expr) : Bool :=
     | some f =>
       if f == ``OfNat.ofNat then args.size == 3 && isNumeral args[1]!
       else if f == ``OfScientific.ofScientific || f == ``Float.ofScientific then
-        args.size ≥ 3 && isNumeral args[args.size - 3]!
+        args.size ≥ 3 && isNumeral args[args.size - 3]! &&
+          (args[args.size - 2]!.isConstOf ``true || args[args.size - 2]!.isConstOf ``false) &&
+          isNumeral args.back!
       else if unaryOps.contains f then args.size ≥ 1 && isNumeral args.back!
       else if binaryOps.contains f then
         args.size ≥ 2 && isNumeral args[args.size - 2]! && isNumeral args.back!
@@ -190,13 +192,22 @@ def Finding.message (f : Finding) : IO MessageData := do
       this is reported because `linter.pkc.gainLiteral` is set."
 
 /-- The linter: an error for each level finding (a warning in a module of `awaitingDecision`),
-a warning for each gain finding when asked. -/
+a warning for each gain finding when asked. An exemption holds for one command: the option is
+honoured when `set_option … in` sets it on that command, and set for the commands that follow
+it is an error and exempts none of them. -/
 def levelLiteralLinter : Linter where
-  run := withSetOptionIn fun stx => do
+  run := fun cmd => do
+    let standing := (← getOptions).contains pkc.levelLiteral.allow.name
+    if standing && cmd.isOfKind ``Lean.Parser.Command.set_option
+        && cmd[1].getId == pkc.levelLiteral.allow.name then
+      logErrorAt cmd "`pkc.levelLiteral.allow` exempts one command: write \
+        `set_option pkc.levelLiteral.allow \"the reason\" in` before that command. Set for the \
+        commands that follow, it exempts none of them."
+    withSetOptionIn (fun stx => do
     let opts ← getOptions
     let reason := pkc.levelLiteral.allow.get opts
-    let allowed := !reason.all Char.isWhitespace
-    if opts.contains pkc.levelLiteral.allow.name && !allowed then
+    let allowed := !standing && !reason.all Char.isWhitespace
+    if !standing && opts.contains pkc.levelLiteral.allow.name && !allowed then
       logErrorAt stx "`pkc.levelLiteral.allow` needs a reason: an exemption without one \
         silences the level-literal lint instead of recording why the level is a number"
     let reportGains := linter.pkc.gainLiteral.get opts
@@ -206,7 +217,7 @@ def levelLiteralLinter : Linter where
       | .level =>
         unless allowed do
           if pending then logWarningAt f.stx (← f.message) else logErrorAt f.stx (← f.message)
-      | .gain => if reportGains then logWarningAt f.stx (← f.message)
+      | .gain => if reportGains then logWarningAt f.stx (← f.message)) cmd
 
 initialize addLinter levelLiteralLinter
 
