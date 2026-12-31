@@ -1391,6 +1391,7 @@ ForPhysLib/
         UnitDependence.lean          ✓   upstream: one point, two answers under a change of length unit
         RadialDistanceLevel.lean     ✓   kinded: a `LevelKind` at the natural chart; sums refused, the gain reference-free
         Issue164.lean                ✓   issue #164 reproduced: `IccQ.about` answers by the reference (`about_depends_on_ref`)
+        ReferenceShift.lean          ✓   issue #164 requirement for a gain half-width, with separate checks of citation and scope
   ClassicalMechanics.lean  ClassicalMechanics/ ✓ the campaign's third directory (see “Directory 3”)
     Feasibility.lean                 ✓   F1–F6 as build artifacts, both subtrees probed
     Kinds.lean  Metrology.lean       ✓   Stages 0–1: one vocabulary; six joules, two ω's; fourteen edges, coverage pinned

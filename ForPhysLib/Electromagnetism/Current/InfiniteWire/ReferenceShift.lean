@@ -7,14 +7,23 @@ means a reference in the proof term. The lemma is logically dispensable
 in both proofs. The hypothesis that the gain half-width is unchanged
 still matters, even at zero.
 
-These are changes of reference within a chart, with the same additive
-shift for both readings. No conversion between charts is assumed.
+The algebraic statement `AtShift` assumes a common additive shift. It
+does not constrain the two level kinds. In the physical examples,
+`ofRoot_shift` derives that shift for positive quantities with the same
+root and chart. No conversion between charts is assumed.
+
+The general lemmas live beside the wire experiment because they use
+Mathlib's ordered groups, which the PKC core does not import.
+
+This file does not repair `IccQ.about`. It states the requirement a
+repair must meet and compares two proofs of it with a proof at zero only.
 -/
 
 module
 
 public import ForPhysLib.Electromagnetism.Current.InfiniteWire.Issue164
 import all PropertyKindCalculus.Bounds
+import all PropertyKindCalculus.Level
 
 @[expose] public section
 
@@ -69,10 +78,6 @@ theorem zero_only : AtShift R k k' 0 := by
 
 end
 
--- Even at zero, changing the gain from 0 to 1 admits the point 1 about 0.
-example : ¬ ((0 - (0 : Int) ≤ 1 ∧ 1 ≤ 0 + (0 : Int)) ↔
-    (0 - (1 : Int) ≤ 1 ∧ 1 ≤ 0 + (1 : Int))) := by decide
-
 -- The defective level-as-width operation also passes the zero-shift test.
 example (c h x : Quantity k.toKind Int) (c' h' x' : Quantity k'.toKind Int)
     (hc : c'.magnitude = c.magnitude - 0) (hh : h'.magnitude = h.magnitude - 0)
@@ -80,6 +85,46 @@ example (c h x : Quantity k.toKind Int) (c' h' x' : Quantity k'.toKind Int)
     (IccQ.about c h).Mem x ↔ (IccQ.about c' h').Mem x' := by
   simp only [IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.about_lo, IccQ.about_hi]
   omega
+
+/-! ## Instances
+
+The only numbers entered are quantities of the root kind. Every level is built from them with
+`LevelKind.ofRoot`. Each tolerance is a typed gain. -/
+
+/-- "`x` lies within `g` of `c`": the test `LevelKind.about` of #164 (option 2) would have. -/
+private def Within [Sub R] [Add R] [LE R] (c : Quantity k.toKind R) (g : Quantity k.gainKind R)
+    (x : Quantity k.toKind R) : Prop :=
+  c.magnitude - g.magnitude ≤ x.magnitude ∧ x.magnitude ≤ c.magnitude + g.magnitude
+
+/-- Changing the reference within one root and chart lowers every reading by the level of
+the new reference re the old one. -/
+private theorem ofRoot_shift (root : KindOfProperty) (chart : LevelChart) (s s' : String)
+    {ref ref' p : Quantity root ℝ} (h : 0 < ref.magnitude) (h' : 0 < ref'.magnitude)
+    (hp : 0 < p.magnitude) :
+    ((⟨root, chart, s'⟩ : LevelKind).ofRoot ref' p).magnitude =
+      ((⟨root, chart, s⟩ : LevelKind).ofRoot ref p).magnitude -
+        ((⟨root, chart, s⟩ : LevelKind).ofRoot ref ref').magnitude := by
+  have key (b : ℝ) : Real.logb b (p.magnitude / ref'.magnitude) =
+      Real.logb b (p.magnitude / ref.magnitude) - Real.logb b (ref'.magnitude / ref.magnitude) := by
+    rw [Real.logb_div hp.ne' h'.ne', Real.logb_div hp.ne' h.ne', Real.logb_div h'.ne' h.ne']
+    ring
+  have keyLn : Real.log (p.magnitude / ref'.magnitude) =
+      Real.log (p.magnitude / ref.magnitude) - Real.log (ref'.magnitude / ref.magnitude) := by
+    rw [Real.log_div hp.ne' h'.ne', Real.log_div hp.ne' h.ne', Real.log_div h'.ne' h.ne']
+    ring
+  rcases chart with r | (_ | _ | _) <;>
+    simp only [LevelKind.ofRoot, LogCarrier.logAt, LogCarrier.ln, LogCarrier.log2,
+      LogCarrier.log10, LevelChart.base, key, keyLn] <;> ring
+
+/-- With no change of reference the answer still depends on the tolerance, so `zero_only`
+needs its hypothesis on the gain: the gain from `c` to itself excludes `x`. -/
+example (c x : Quantity k.toKind ℝ) (h : c.magnitude < x.magnitude) :
+    ¬ (Within c (k.sub c c) x ↔ Within c (k.sub x c) x) := by
+  simp only [Within, LevelKind.sub_magnitude]
+  intro hiff
+  linarith [(hiff.mpr ⟨by linarith, by linarith⟩).2]
+
+/-! ### Power: is a 100 W signal within `g` dB of a 1 W source? Re 1 mW, and re 1 W. -/
 
 private def power : KindOfProperty := { id := "power", scale := .ratio }
 private def dBm : LevelKind := ⟨power, .power, "1 mW"⟩
@@ -93,29 +138,43 @@ example : AtShift Int dBm dBW 0 := zero_only
 #check_failure (zero_only (k := dBm) (k' := dBW) (R := Int) :
   ∀ d : Int, AtShift Int dBm dBW d)
 
--- 1 W and 100 W read 30 and 50 dBm, or 0 and 20 dBW.
-example (g : Int) :
-    (30 - g ≤ 50 ∧ 50 ≤ 30 + g) ↔ (0 - g ≤ 20 ∧ 20 ≤ 0 + g) :=
-  gain_halfWidth_agrees (k := dBm) (k' := dBW) (30 : Int)
-    ⟨30⟩ ⟨50⟩ ⟨g⟩ ⟨0⟩ ⟨20⟩ ⟨g⟩ (by decide) rfl (by decide)
+-- Powers, with magnitudes in milliwatts.
+private noncomputable def milliwatt    : Quantity power ℝ := ⟨1⟩
+private noncomputable def watt         : Quantity power ℝ := ⟨1000⟩
+private noncomputable def hundredWatts : Quantity power ℝ := ⟨100000⟩
 
--- From centimetres to metres the reading decreases by ln 100.
-private theorem wire_shift {r : ℝ} (hr : 0 < r) :
-    (wireLevel reMetre 1 r).magnitude =
-      (wireLevel reCentimetre (1 / 100) r).magnitude - Real.log 100 := by
-  rw [wireLevel_reMetre, wireLevel_reCentimetre, div_one,
-    show r / (1 / 100) = r * 100 by ring, Real.log_mul hr.ne' (by norm_num)]
-  ring
-
--- The same two radii as about_depends_on_ref, now with a gain half-width.
 example (g : ℝ) :
-    (Real.log (1 / (1 / 100)) - g ≤ Real.log (10 / (1 / 100)) ∧
-      Real.log (10 / (1 / 100)) ≤ Real.log (1 / (1 / 100)) + g) ↔
-    (Real.log 1 - g ≤ Real.log 10 ∧ Real.log 10 ≤ Real.log 1 + g) := by
-  simpa only [wireLevel_reMetre, wireLevel_reCentimetre, div_one] using
-    gain_halfWidth_agrees (k := reCentimetre) (k' := reMetre) (Real.log 100)
-      (wireLevel reCentimetre (1 / 100) 1) (wireLevel reCentimetre (1 / 100) 10) ⟨g⟩
-      (wireLevel reMetre 1 1) (wireLevel reMetre 1 10) ⟨g⟩
-      (wire_shift (by norm_num)) rfl (wire_shift (by norm_num))
+    Within (dBm.ofRoot milliwatt watt) ⟨g⟩ (dBm.ofRoot milliwatt hundredWatts) ↔
+    Within (dBW.ofRoot watt watt) ⟨g⟩ (dBW.ofRoot watt hundredWatts) :=
+  gain_halfWidth_agrees (dBm.ofRoot milliwatt watt).magnitude _ _ ⟨g⟩ _ _ ⟨g⟩
+    (ofRoot_shift _ _ _ _ (by simp [milliwatt]) (by simp [watt]) (by simp [watt])) rfl
+    (ofRoot_shift _ _ _ _ (by simp [milliwatt]) (by simp [watt]) (by simp [hundredWatts]))
 
+/-! ### The wire: is the point at 10 m within `g` of the point at 1 m? Re 1 cm, and re 1 m.
+The same two radii as `about_depends_on_ref`. -/
+
+-- Radial distances, with magnitudes in metres.
+private noncomputable def centimetre : Quantity radialDistance ℝ := ⟨1 / 100⟩
+private noncomputable def metre      : Quantity radialDistance ℝ := ⟨1⟩
+private noncomputable def tenMetres  : Quantity radialDistance ℝ := ⟨10⟩
+
+example (g : ℝ) :
+    Within (reCentimetre.ofRoot centimetre metre) ⟨g⟩ (reCentimetre.ofRoot centimetre tenMetres) ↔
+    Within (reMetre.ofRoot metre metre) ⟨g⟩ (reMetre.ofRoot metre tenMetres) :=
+  gain_halfWidth_agrees (reCentimetre.ofRoot centimetre metre).magnitude _ _ ⟨g⟩ _ _ ⟨g⟩
+    (ofRoot_shift _ _ _ _ (by simp [centimetre]) (by simp [metre]) (by simp [metre])) rfl
+    (ofRoot_shift _ _ _ _ (by simp [centimetre]) (by simp [metre]) (by simp [tenMetres]))
+
+/-! ### The citation table, checked by Lean -/
+
+open Lean in
+run_cmd do
+  let env ← getEnv
+  for (n, expected) in [(``gain_halfWidth_agrees, true), (``without_citation, false),
+      (``zero_only, true)] do
+    let some ci := env.find? n | throwError "missing {n}"
+    let some v := ci.value? (allowOpaque := true) | throwError "{n} has no proof term here"
+    let cites := v.getUsedConstants.contains ``gain_ref_free_of_shift
+    unless cites == expected do
+      throwError "{n}: cites gain_ref_free_of_shift = {cites}, expected {expected}"
 end ForPhysLib.Electromagnetism.Current.InfiniteWire.ReferenceShift
