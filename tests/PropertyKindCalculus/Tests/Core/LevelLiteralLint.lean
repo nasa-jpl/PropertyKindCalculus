@@ -87,6 +87,38 @@ Build the level with `LevelKind.ofRoot` from a reference and a quantity of the r
 #guard_msgs in
 example : (⟨80⟩ : Quantity dBm.toKind Int) ≤ ⟨85⟩ := by decide
 
+/-! ## Flagged as arguments of a lemma, in the proof term of an `example`
+
+The levels are arguments of a lemma applied in a proof term, between a bare number and two
+constructors applied to a variable. Each of the four numerals is a finding, at the kind the
+lemma's signature gives it; `⟨g⟩` is not one, and neither is `(30 : Int)`, which is not a
+quantity. -/
+
+/-- Power level re 1 W: the same root as `dBm`, another reference. -/
+def dBW : LevelKind := ⟨power, .power, "1 W"⟩
+
+/-- A lemma about two levels and a gain at each of two references. -/
+theorem sameWidth (_d : Int)
+    (_a _b : Quantity dBm.toKind Int) (_g : Quantity dBm.gainKind Int)
+    (_a' _b' : Quantity dBW.toKind Int) (_g' : Quantity dBW.gainKind Int) : True := trivial
+
+/--
+error: a level is entered as a number: this builds a quantity of the level kind `dBm.toKind` from a numeral, and nothing relates the numeral to the reference of that kind.
+Build the level with `LevelKind.ofRoot` from a reference and a quantity of the root kind (CONTRIBUTING.md, "Examples and tests are explicit about every number"), or exempt this command with `set_option pkc.levelLiteral.allow "the reason" in`.
+---
+error: a level is entered as a number: this builds a quantity of the level kind `dBm.toKind` from a numeral, and nothing relates the numeral to the reference of that kind.
+Build the level with `LevelKind.ofRoot` from a reference and a quantity of the root kind (CONTRIBUTING.md, "Examples and tests are explicit about every number"), or exempt this command with `set_option pkc.levelLiteral.allow "the reason" in`.
+---
+error: a level is entered as a number: this builds a quantity of the level kind `dBW.toKind` from a numeral, and nothing relates the numeral to the reference of that kind.
+Build the level with `LevelKind.ofRoot` from a reference and a quantity of the root kind (CONTRIBUTING.md, "Examples and tests are explicit about every number"), or exempt this command with `set_option pkc.levelLiteral.allow "the reason" in`.
+---
+error: a level is entered as a number: this builds a quantity of the level kind `dBW.toKind` from a numeral, and nothing relates the numeral to the reference of that kind.
+Build the level with `LevelKind.ofRoot` from a reference and a quantity of the root kind (CONTRIBUTING.md, "Examples and tests are explicit about every number"), or exempt this command with `set_option pkc.levelLiteral.allow "the reason" in`.
+-/
+#guard_msgs in
+example (g : Int) : True :=
+  sameWidth (30 : Int) ⟨30⟩ ⟨50⟩ ⟨g⟩ ⟨0⟩ ⟨20⟩ ⟨g⟩
+
 /-! ## Gain kinds: silent unless asked, then a warning -/
 
 #guard_msgs in
