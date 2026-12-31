@@ -28,5 +28,6 @@ module
 public import ForPhysLib.Electromagnetism.Current.InfiniteWire.UnitDependence
 public import ForPhysLib.Electromagnetism.Current.InfiniteWire.RadialDistanceLevel
 public import ForPhysLib.Electromagnetism.Current.InfiniteWire.Issue164
+public import ForPhysLib.Electromagnetism.Current.InfiniteWire.ReferenceShift
 
 @[expose] public section
