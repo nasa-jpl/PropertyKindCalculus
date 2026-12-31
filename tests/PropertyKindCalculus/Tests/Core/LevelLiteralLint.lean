@@ -159,22 +159,21 @@ Build the level with `LevelKind.ofRoot` from a reference and a quantity of the r
 set_option pkc.levelLiteral.allow " " in
 example : Quantity dBm.toKind Int := ⟨30⟩
 
-/-! ## The exemption set for the commands that follow is an error and exempts none -/
+/-! The exemption may be written outside the message guard. -/
+
+set_option pkc.levelLiteral.allow "pins the magnitude `LevelKind.shift` returns" in
+#guard_msgs in
+example : dBm.shift (relabel 30) cableLoss = ⟨27⟩ := rfl
+
+/-! ## The exemption set for the commands that follow is an error -/
 
 section
 
 /--
-error: `pkc.levelLiteral.allow` exempts one command: write `set_option pkc.levelLiteral.allow "the reason" in` before that command. Set for the commands that follow, it exempts none of them.
+error: `pkc.levelLiteral.allow` exempts one command: write `set_option pkc.levelLiteral.allow "the reason" in` before that command. It may not be set for the commands that follow.
 -/
 #guard_msgs in
 set_option pkc.levelLiteral.allow "every level in this section"
-
-/--
-error: a level is entered as a number: this builds a quantity of the level kind `dBm.toKind` from a numeral, and nothing relates the numeral to the reference of that kind.
-Build the level with `LevelKind.ofRoot` from a reference and a quantity of the root kind (CONTRIBUTING.md, "Examples and tests are explicit about every number"), or exempt this command with `set_option pkc.levelLiteral.allow "the reason" in`.
--/
-#guard_msgs in
-example : Quantity dBm.toKind Int := ⟨30⟩
 
 end
 

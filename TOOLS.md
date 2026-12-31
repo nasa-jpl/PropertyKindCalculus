@@ -370,8 +370,8 @@ example : dBm.shift (relabel 30) cableLoss = ⟨27⟩ := rfl
 ```
 
 The reason is mandatory: a blank one is an error. The `in` is mandatory too: `set_option
-pkc.levelLiteral.allow "…"` on a line of its own, for the commands that follow, is an error and
-exempts none of them. Nothing but the linter's own tests
+pkc.levelLiteral.allow "…"` on a line of its own, for the commands that follow, is an error, so no
+build passes with one. Nothing but the linter's own tests
 (`tests/PropertyKindCalculus/Tests/Core/LevelLiteralLint.lean`) uses it.
 
 **What it cannot check.** The linter decides one thing. Review still covers the rest of the

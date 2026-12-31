@@ -193,20 +193,22 @@ def Finding.message (f : Finding) : IO MessageData := do
 
 /-- The linter: an error for each level finding (a warning in a module of `awaitingDecision`),
 a warning for each gain finding when asked. An exemption holds for one command: the option is
-honoured when `set_option … in` sets it on that command, and set for the commands that follow
-it is an error and exempts none of them. -/
+set with `set_option … in`, and a `set_option` command that sets it for the commands that
+follow is an error, so a build cannot pass with one. The options alone do not tell that case
+from an `in` around `#guard_msgs in`, whose guarded command is linted with the option already
+set, so the error is on the `set_option` command and the findings after it are not repeated. -/
 def levelLiteralLinter : Linter where
   run := fun cmd => do
     let standing := (← getOptions).contains pkc.levelLiteral.allow.name
     if standing && cmd.isOfKind ``Lean.Parser.Command.set_option
         && cmd[1].getId == pkc.levelLiteral.allow.name then
       logErrorAt cmd "`pkc.levelLiteral.allow` exempts one command: write \
-        `set_option pkc.levelLiteral.allow \"the reason\" in` before that command. Set for the \
-        commands that follow, it exempts none of them."
+        `set_option pkc.levelLiteral.allow \"the reason\" in` before that command. It may not be \
+        set for the commands that follow."
     withSetOptionIn (fun stx => do
     let opts ← getOptions
     let reason := pkc.levelLiteral.allow.get opts
-    let allowed := !standing && !reason.all Char.isWhitespace
+    let allowed := !reason.all Char.isWhitespace
     if !standing && opts.contains pkc.levelLiteral.allow.name && !allowed then
       logErrorAt stx "`pkc.levelLiteral.allow` needs a reason: an exemption without one \
         silences the level-literal lint instead of recording why the level is a number"
