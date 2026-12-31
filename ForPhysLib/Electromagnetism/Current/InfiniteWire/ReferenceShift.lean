@@ -15,8 +15,8 @@ root and chart. No conversion between charts is assumed.
 The general lemmas live beside the wire experiment because they use
 Mathlib's ordered groups, which the PKC core does not import.
 
-This file does not repair `IccQ.about`. It states the requirement a
-repair must meet and compares two proofs of it with a proof at zero only.
+The examples use `LevelKind.about` from Bounds. The three proofs below
+still compare the full requirement with the zero-only statement.
 -/
 
 module
@@ -76,14 +76,28 @@ theorem zero_only : AtShift R k k' 0 := by
   rw [endpoints c x g, endpoints c' x' g', gain_ref_free_of_shift hx hc,
     gain_ref_free_of_shift hc hx, hg]
 
+/-- The repaired constructor satisfies the all-shifts statement, including on ℝ. -/
+theorem about_ref_free [Carrier R] (add : ∀ a b : R, Carrier.add a b = a + b) (d : R)
+    (c x : Quantity k.toKind R) (g : Quantity k.gainKind R)
+    (c' x' : Quantity k'.toKind R) (g' : Quantity k'.gainKind R)
+    (hc : c'.magnitude = c.magnitude - d) (hg : g'.magnitude = g.magnitude)
+    (hx : x'.magnitude = x.magnitude - d) :
+    (k.about c g).Mem x ↔ (k'.about c' g').Mem x' := by
+  rw [LevelKind.mem_about, LevelKind.mem_about]
+  simp only [add, ← sub_eq_add_neg]
+  exact gain_halfWidth_agrees d c x g c' x' g' hc hg hx
+
 end
 
--- The defective level-as-width operation also passes the zero-shift test.
+-- The old endpoint calculation also passes the zero-shift test.
+private def oldTest (c h x : Quantity k.toKind Int) : Prop :=
+  c.magnitude - h.magnitude ≤ x.magnitude ∧ x.magnitude ≤ c.magnitude + h.magnitude
+
 example (c h x : Quantity k.toKind Int) (c' h' x' : Quantity k'.toKind Int)
     (hc : c'.magnitude = c.magnitude - 0) (hh : h'.magnitude = h.magnitude - 0)
     (hx : x'.magnitude = x.magnitude - 0) :
-    (IccQ.about c h).Mem x ↔ (IccQ.about c' h').Mem x' := by
-  simp only [IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.about_lo, IccQ.about_hi]
+    oldTest c h x ↔ oldTest c' h' x' := by
+  unfold oldTest
   omega
 
 /-! ## Instances
@@ -91,10 +105,8 @@ example (c h x : Quantity k.toKind Int) (c' h' x' : Quantity k'.toKind Int)
 The only numbers entered are quantities of the root kind. Every level is built from them with
 `LevelKind.ofRoot`. Each tolerance is a typed gain. -/
 
-/-- "`x` lies within `g` of `c`": the test `LevelKind.about` of #164 (option 2) would have. -/
-private def Within [Sub R] [Add R] [LE R] (c : Quantity k.toKind R) (g : Quantity k.gainKind R)
-    (x : Quantity k.toKind R) : Prop :=
-  c.magnitude - g.magnitude ≤ x.magnitude ∧ x.magnitude ≤ c.magnitude + g.magnitude
+private def Within [Carrier R] [Neg R] [LE R] (c : Quantity k.toKind R) (g : Quantity k.gainKind R)
+    (x : Quantity k.toKind R) : Prop := (k.about c g).Mem x
 
 /-- Changing the reference within one root and chart lowers every reading by the level of
 the new reference re the old one. -/
@@ -120,7 +132,8 @@ private theorem ofRoot_shift (root : KindOfProperty) (chart : LevelChart) (s s' 
 needs its hypothesis on the gain: the gain from `c` to itself excludes `x`. -/
 example (c x : Quantity k.toKind ℝ) (h : c.magnitude < x.magnitude) :
     ¬ (Within c (k.sub c c) x ↔ Within c (k.sub x c) x) := by
-  simp only [Within, LevelKind.sub_magnitude]
+  have add (a b : ℝ) : Carrier.add a b = a + b := rfl
+  simp only [Within, LevelKind.mem_about, add, LevelKind.sub_magnitude]
   intro hiff
   linarith [(hiff.mpr ⟨by linarith, by linarith⟩).2]
 
@@ -146,12 +159,12 @@ private noncomputable def hundredWatts : Quantity power ℝ := ⟨100000⟩
 example (g : ℝ) :
     Within (dBm.ofRoot milliwatt watt) ⟨g⟩ (dBm.ofRoot milliwatt hundredWatts) ↔
     Within (dBW.ofRoot watt watt) ⟨g⟩ (dBW.ofRoot watt hundredWatts) :=
-  gain_halfWidth_agrees (dBm.ofRoot milliwatt watt).magnitude _ _ ⟨g⟩ _ _ ⟨g⟩
+  about_ref_free (fun _ _ => rfl) (dBm.ofRoot milliwatt watt).magnitude _ _ ⟨g⟩ _ _ ⟨g⟩
     (ofRoot_shift _ _ _ _ (by simp [milliwatt]) (by simp [watt]) (by simp [watt])) rfl
     (ofRoot_shift _ _ _ _ (by simp [milliwatt]) (by simp [watt]) (by simp [hundredWatts]))
 
 /-! ### The wire: is the point at 10 m within `g` of the point at 1 m? Re 1 cm, and re 1 m.
-The same two radii as `about_depends_on_ref`. -/
+The same two radii as in the rejection probes of Issue164. -/
 
 -- Radial distances, with magnitudes in metres.
 private noncomputable def centimetre : Quantity radialDistance ℝ := ⟨1 / 100⟩
@@ -161,7 +174,7 @@ private noncomputable def tenMetres  : Quantity radialDistance ℝ := ⟨10⟩
 example (g : ℝ) :
     Within (reCentimetre.ofRoot centimetre metre) ⟨g⟩ (reCentimetre.ofRoot centimetre tenMetres) ↔
     Within (reMetre.ofRoot metre metre) ⟨g⟩ (reMetre.ofRoot metre tenMetres) :=
-  gain_halfWidth_agrees (reCentimetre.ofRoot centimetre metre).magnitude _ _ ⟨g⟩ _ _ ⟨g⟩
+  about_ref_free (fun _ _ => rfl) (reCentimetre.ofRoot centimetre metre).magnitude _ _ ⟨g⟩ _ _ ⟨g⟩
     (ofRoot_shift _ _ _ _ (by simp [centimetre]) (by simp [metre]) (by simp [metre])) rfl
     (ofRoot_shift _ _ _ _ (by simp [centimetre]) (by simp [metre]) (by simp [tenMetres]))
 

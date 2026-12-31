@@ -93,6 +93,7 @@ relative tolerance cannot express. It defaults to zero — a caller who needs on
   let halfWidth : Quantity k Float :=
     if scaled.magnitude ≥ floor.magnitude then scaled else floor
   IccQ.about reference halfWidth (OrderKind.ofScale (by rw [(hk : k.scale = .ratio)]; trivial))
+    (DifferenceKind.ofScale (by rw [(hk : k.scale = .ratio)]; trivial))
 
 /-- **Does `x` agree with `reference`, to within `rel` (and no closer than `floor`)?** Membership
 in `agreementInterval`, through the interval's own directional deciders — so the comparison is

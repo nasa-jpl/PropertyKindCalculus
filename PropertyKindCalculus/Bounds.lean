@@ -51,6 +51,7 @@ gate, uniform with `DifferenceKind` for `+`/`−` and `ProductKind` for `×`.
 module
 
 public import PropertyKindCalculus.Quantity
+public import PropertyKindCalculus.Level
 public import PropertyKindCalculus.QuantityFunction
 
 public section Interface
@@ -174,17 +175,21 @@ reach for whenever the interval *is* a value with a symmetric allowance around i
 interval, an agreement interval, a mechanical tolerance written as `±`), where spelling out two
 endpoints is an opportunity to get one of them wrong.
 
-Both arguments are `k`-quantities: an allowance on a quantity is a quantity of that same kind. -/
+Same-kind allowances require same-kind differences. For a level and a gain use
+`LevelKind.about`. -/
 def about [Add R] [Sub R] (centre halfWidth : Quantity k R)
-    (_ord : OrderKind k := by exact OrderKind.ofScale) : IccQ k R :=
+    (_ord : OrderKind k := by exact OrderKind.ofScale)
+    (_diff : DifferenceKind k := by exact DifferenceKind.ofScale) : IccQ k R :=
   ⟨⟨⟨centre.magnitude - halfWidth.magnitude⟩⟩, ⟨⟨centre.magnitude + halfWidth.magnitude⟩⟩⟩
 
-@[simp] theorem about_lo [Add R] [Sub R] (centre halfWidth : Quantity k R) (ord : OrderKind k) :
-    (IccQ.about centre halfWidth ord).lo.q.magnitude = centre.magnitude - halfWidth.magnitude := by
+@[simp] theorem about_lo [Add R] [Sub R] (centre halfWidth : Quantity k R)
+    (ord : OrderKind k) (diff : DifferenceKind k) :
+    (IccQ.about centre halfWidth ord diff).lo.q.magnitude = centre.magnitude - halfWidth.magnitude := by
   rw [IccQ.about]
 
-@[simp] theorem about_hi [Add R] [Sub R] (centre halfWidth : Quantity k R) (ord : OrderKind k) :
-    (IccQ.about centre halfWidth ord).hi.q.magnitude = centre.magnitude + halfWidth.magnitude := by
+@[simp] theorem about_hi [Add R] [Sub R] (centre halfWidth : Quantity k R)
+    (ord : OrderKind k) (diff : DifferenceKind k) :
+    (IccQ.about centre halfWidth ord diff).hi.q.magnitude = centre.magnitude + halfWidth.magnitude := by
   rw [IccQ.about]
 
 /-- **Membership** `x ∈ [lo, hi]`, as the conjunction of the two directional facts —
@@ -231,6 +236,43 @@ def castCarrier {S : Type} (f : R → S) (I : IccQ k R) : IccQ k S :=
     (IccQ.of lo hi ord).hi.q = hi := by rw [IccQ.of]
 
 end IccQ
+
+namespace LevelKind
+
+variable {R : Type} {k k' : LevelKind}
+
+/-- Reverse the direction of a gain without introducing a level reference. -/
+@[expose] def negGain [Neg R] (k : LevelKind) (g : Quantity k.gainKind R) :
+    Quantity k.gainKind R := ⟨-g.magnitude⟩
+
+/-- An interval about a level is formed by shifting it by a gain in both directions. -/
+@[expose] def about [Carrier R] [Neg R] (k : LevelKind) (c : Quantity k.toKind R)
+    (g : Quantity k.gainKind R) : IccQ k.toKind R :=
+  IccQ.of (k.shift c (k.negGain g)) (k.shift c g) (OrderKind.ofScale k.toKind_allowsOrder)
+
+/-- Both endpoints use the carrier's addition. No algebraic laws are assumed here. -/
+theorem mem_about [Carrier R] [Neg R] [LE R] (c x : Quantity k.toKind R)
+    (g : Quantity k.gainKind R) :
+    (k.about c g).Mem x ↔
+      Carrier.add c.magnitude (-g.magnitude) ≤ x.magnitude ∧
+      x.magnitude ≤ Carrier.add c.magnitude g.magnitude := by
+  simp only [about, IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.of_lo, IccQ.of_hi,
+    shift_magnitude, negGain]
+
+/-- In exact integer readings, a common change of reference preserves every membership
+decision when the gain is unchanged. No positivity assumption on the width is needed. -/
+theorem about_ref_free (d : Int)
+    (c x : Quantity k.toKind Int) (g : Quantity k.gainKind Int)
+    (c' x' : Quantity k'.toKind Int) (g' : Quantity k'.gainKind Int)
+    (hc : c'.magnitude = c.magnitude - d) (hg : g'.magnitude = g.magnitude)
+    (hx : x'.magnitude = x.magnitude - d) :
+    (k.about c g).Mem x ↔ (k'.about c' g').Mem x' := by
+  rw [mem_about, mem_about]
+  change (c.magnitude + -g.magnitude ≤ x.magnitude ∧ x.magnitude ≤ c.magnitude + g.magnitude) ↔
+    (c'.magnitude + -g'.magnitude ≤ x'.magnitude ∧ x'.magnitude ≤ c'.magnitude + g'.magnitude)
+  omega
+
+end LevelKind
 
 /-! ## Executable order deciders — the host-carrier counterparts of the Prop formers
 

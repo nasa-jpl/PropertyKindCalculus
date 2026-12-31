@@ -18,10 +18,9 @@ unit as its reference, and it puts upstream in the situation of issue #164
   (`wireProfile_eq_level`). The certified sum and the energetic sum of two such levels are
   refused; their difference is a gain and is independent of the reference
   (`gain_ref_free`).
-* **`Issue164`: the defect, reproduced.** `IccQ.about` still accepts two of these levels,
-  and its answer depends on the reference (`about_depends_on_ref`). The level-with-gain
-  interval that would be meaningful is refused.
-* **`ReferenceShift`: the requirement for a repair.** Membership with a gain half-width
+* **`Issue164`: the regression.** Both presentations reject a level half-width.
+  The interval with a gain half-width is accepted.
+* **`ReferenceShift`: the repaired constructor.** Membership with a gain half-width
   is independent of the reference. The experiment varies the proof's citation and the
   scope of the claim separately, checking both in Lean.
 -/
