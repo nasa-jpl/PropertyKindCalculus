@@ -13,6 +13,7 @@ public import PropertyKindCalculus.Tests.Uncertainty.Capstones
 public import PropertyKindCalculus.Tests.Uncertainty.QuasiExtensive
 public import PropertyKindCalculus.Tests.Uncertainty.Evidence
 public import PropertyKindCalculus.Tests.Uncertainty.Roles
+public import PropertyKindCalculus.Tests.Uncertainty.RobustConformance
 public import PropertyKindCalculus.Tests.Uncertainty.Serialization
 public import PropertyKindCalculus.Tests.Uncertainty.MeanBound
 public import PropertyKindCalculus.Tests.Uncertainty.BoundaryBudget
