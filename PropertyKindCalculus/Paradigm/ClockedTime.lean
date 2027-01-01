@@ -29,6 +29,7 @@ readings may be subtracted. It is therefore not what keeps two readings from bei
 is done by `ClockedTime`, which has no such operation, and by `timestamp_extent`: what is laid
 off from a reading is a duration, and a reading is not one (`timestamp_not_self_extent`). On a
 bare `Quantity timestamp R`, `Quantity.add` with the difference witness still type-checks.
+Issue #172 tracks that.
 
 This is the kind of property a time model (MARS's `Time` instance of a network, SysML's
 `@TimeModel`) is an instance of, at any carrier `R` — `Nat` ticks, `Rat`, `Real` seconds. -/
@@ -52,7 +53,7 @@ theorem duration_difference : DifferenceKind duration := DifferenceKind.ofScale
 
 /-- Two readings may be subtracted (interval scale). The witness does not say that the result is
 a reading: it is a duration (`ClockedTime.sub`). A reading is a point on an affine axis, and the
-sum of two readings has no meaning although this witness alone does not refuse it. -/
+sum of two readings has no meaning although this witness alone does not refuse it (issue #172). -/
 theorem timestamp_difference : DifferenceKind timestamp := DifferenceKind.ofScale
 
 /-- **What separates two readings is a duration.** The source is the catalogue entry of `duration`. -/
