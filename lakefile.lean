@@ -745,3 +745,9 @@ lean_lib «ForPhysLib» where
   plugins := #[levelLiteralPlugin]
   roots := #[`ForPhysLib]
   globs := #[.andSubmodules `ForPhysLib]
+
+/-- Preservation and minimum repair for the NAIF Stage 1 contracts.
+    Build both proof modules with `lake build NaifQualification`. -/
+lean_lib «NaifQualification» where
+  srcDir := "qualification"
+  roots := #[`naif.Selective, `naif.Revision]
