@@ -16,6 +16,7 @@ public import PropertyKindCalculus.Tests.Dimension.DimensionalCoverage
 public import PropertyKindCalculus.Tests.Dimension.Homogeneity
 public import PropertyKindCalculus.Tests.Dimension.ExaminationCoverage
 public import PropertyKindCalculus.Tests.Dimension.Frames
+public import PropertyKindCalculus.Tests.Dimension.Rotations
 public import PropertyKindCalculus.Tests.Dimension.AggregationLaws
 public import PropertyKindCalculus.Tests.Dimension.UnitReal
 
