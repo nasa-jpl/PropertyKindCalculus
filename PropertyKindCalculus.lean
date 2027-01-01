@@ -46,6 +46,8 @@ public import PropertyKindCalculus.Complex
 public import PropertyKindCalculus.QuantityRefinement
 public import PropertyKindCalculus.QuantityVector
 public import PropertyKindCalculus.Frame
+public import PropertyKindCalculus.RotationMatrix
+public import PropertyKindCalculus.FrameQuaternion
 public import PropertyKindCalculus.Provenance
 public import PropertyKindCalculus.Requirement
 public import PropertyKindCalculus.Influence
