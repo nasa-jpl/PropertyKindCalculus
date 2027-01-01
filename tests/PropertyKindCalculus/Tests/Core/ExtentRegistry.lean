@@ -1,8 +1,8 @@
 /-
 # `extent_pairing` — what the registration accepts and what it refuses
 
-A pairing of a point kind with its extent kind is stated on the authority of a source. One pairing
-is registered here, for a probe kind; the rest are refusals, one for each check.
+A pairing of a point kind with its extent kind is stated on the authority of a source. Two pairings
+are registered here, for probe kinds; the rest are refusals, one for each check.
 The seal of `ExtentKind` itself and the dimension check are probed in `Tests/Iso80000`, where a kind
 of another dimension is at hand.
 -/
@@ -102,6 +102,26 @@ is a level kind, so its extent kind is its gain kind (`LevelKind.gainKind_extent
 #guard_msgs (whitespace := lax) in
 extent_pairing level_second : ExtentKind hiddenLevel roadDistance := cite "this file" "section 3"
 
+/-- The same kind, rebuilt from its fields. -/
+def rebuiltLevel : KindOfProperty :=
+  { id := dBmProbe.toKind.id, scale := .ordinal, examPrinciple := dBmProbe.toKind.examPrinciple }
+example : rebuiltLevel = dBmProbe.toKind := rfl
+
+/--
+error: the point kind
+  rebuiltLevel
+is a level kind, so its extent kind is its gain kind (`LevelKind.gainKind_extent`) and it takes no other
+-/
+#guard_msgs (whitespace := lax) in
+extent_pairing level_third : ExtentKind rebuiltLevel roadDistance := cite "this file" "section 3"
+
+/-- An ordinal probe kind that is not the kind of a level. -/
+def roadGrade : KindOfProperty := { id := "probe: road grade", scale := .ordinal }
+
+-- Accepted: the points have to be ordered, and no more.
+/-- A probe pairing. -/
+extent_pairing roadGrade_extent : ExtentKind roadGrade roadDistance := cite "this file" "section 3"
+
 /-! ## 4. Refused: the scales -/
 
 /--
@@ -138,9 +158,10 @@ extent_pairing everyKind : ∀ k : KindOfProperty, ExtentKind k roadDistance := 
 #guard_msgs (whitespace := lax) in #check timestamp_second
 
 /--
-info: 3 extent pairing(s) on authority:
+info: 4 extent pairing(s) on authority:
 PropertyKindCalculus.Paradigm.Clocked.timestamp_extent: timestamp → duration [ISO 80000-3, 3-9]
 PropertyKindCalculus.Paradigm.Platform.monotonicTimestamp_extent: monotonicTimestamp → elapsedTime [ISO 80000-3, 3-9]
+PropertyKindCalculus.Tests.ExtentRegistry.roadGrade_extent: roadGrade → roadDistance [this file, section 3]
 PropertyKindCalculus.Tests.ExtentRegistry.roadMark_extent: roadMark → roadDistance [this file, section 1]
 -/
 #guard_msgs (whitespace := lax) in #extent_pairings

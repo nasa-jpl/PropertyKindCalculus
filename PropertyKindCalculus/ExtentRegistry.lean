@@ -19,7 +19,8 @@ the source has to be the one that makes the proof.
   * the point kind is ordered and the extent kind is ratio-scale;
   * the point kind has no extent kind yet. A ratio-scale kind has itself and a level kind has its
     gain kind, so neither can be a point kind here; any other kind has at most one pairing. Kinds
-    are compared up to definitional equality, so another name for the same kind is the same kind;
+    are compared up to definitional equality, so another name for the same kind is the same kind.
+    A level kind is recognized by the `id` that `LevelKind.toKind` builds, which starts with `level[`;
   * with the dimension layer, the two dimensions are equal
     (`PropertyKindCalculus.ExtentDimension`, which adds its check to `extentPairingChecks`).
 
@@ -85,13 +86,24 @@ private def scaleOf (kind : Expr) : MetaM Name := do
         so the pairing cannot be checked"
   return c
 
-/-- Does the kind unfold to the kind of a level? -/
-private partial def isLevelKind (kind : Expr) : MetaM Bool := do
-  let k ← whnfCore kind
-  if k.isAppOf ``LevelKind.toKind then return true
-  match ← unfoldDefinition? k with
-  | some k' => isLevelKind k'
-  | none => return false
+/-- The literal a closed string starts with: the leftmost operand of its concatenations. -/
+private partial def leadingLiteral? (e : Expr) : MetaM (Option String) := do
+  let e ← whnfCore e
+  if let .lit (.strVal s) := e then return some s
+  if e.isAppOfArity ``HAppend.hAppend 6 then return ← leadingLiteral? (e.getArg! 4)
+  if e.isAppOfArity ``String.append 2 then return ← leadingLiteral? (e.getArg! 0)
+  match ← unfoldDefinition? e with
+  | some e' => leadingLiteral? e'
+  | none => return none
+
+/-- Is the ordinal kind the kind of a level? It is recognized by the `id` that `LevelKind.toKind`
+builds and not by the use of that function, so a level kind rebuilt field by field is one too. -/
+private def isLevelKind (kind : Expr) : MetaM Bool := do
+  let id := mkApp (mkConst ``KindOfProperty.id) kind
+  let some s ← leadingLiteral? id
+    | throwError "the `id` of the ordinal kind{indentExpr kind}\ndoes not reduce, so it cannot be \
+        told whether it is the kind of a level"
+  return s.startsWith "level["
 
 /-- The registered pairing whose point kind is `point`, if there is one. -/
 def findExtentPairing? (point : Expr) : MetaM (Option ExtentPairing) := do
@@ -110,7 +122,7 @@ private def checkPairing (point extent : Expr) : MetaM Unit := do
   if pointScale == ``ScaleType.ratio then
     throwError "the point kind{indentExpr point}\nis ratio scale, so it is its own extent kind \
       (`ExtentKind.ofRatio`) and takes no other"
-  if ← isLevelKind point then
+  if pointScale == ``ScaleType.ordinal then if ← isLevelKind point then
     throwError "the point kind{indentExpr point}\nis a level kind, so its extent kind is its gain \
       kind (`LevelKind.gainKind_extent`) and it takes no other"
   if let some e ← findExtentPairing? point then
