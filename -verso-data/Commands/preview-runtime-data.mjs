@@ -1,0 +1,202 @@
+import { dataUrl as coreDataUrl, htmlCacheUrl as coreHtmlCacheUrl, manifestUrl as coreManifestUrl } from "../blueprint-preview-core.mjs";
+import { failureMessage, previewDebug } from "./preview-runtime-base.mjs";
+import { getBlueprintProgram } from "./blueprint-vir-client.mjs";
+
+  function createBlueprintStore(fields) {
+    return Object.assign({
+      decodedFile: null,
+      promise: null
+    }, fields || {});
+  }
+
+  function validateManifestEntrySourceLocation(entry, index) {
+    const sourceLocation = entry.sourceLocation;
+    if (!sourceLocation || typeof sourceLocation !== "object" || Array.isArray(sourceLocation)) {
+      throw new Error("Blueprint manifest entry " + index + " is missing sourceLocation");
+    }
+    if (typeof sourceLocation.ok !== "boolean") {
+      throw new Error("Blueprint manifest entry " + index + " sourceLocation.ok must be boolean");
+    }
+  }
+
+  function labelLookupOptions(options) {
+    let rawFacet = null;
+    if (typeof options === "string") {
+      rawFacet = options;
+    } else if (options && typeof options === "object" && !Array.isArray(options)) {
+      rawFacet = options.facet;
+    }
+    const explicitFacet = typeof rawFacet === "string" && rawFacet.trim().length > 0;
+    return {
+      facet: explicitFacet ? rawFacet.trim() : "statement",
+      explicitFacet: explicitFacet
+    };
+  }
+
+  export function createBlueprintDataApi(options = {}) {
+    // A site owns one provider. No pending or warm lookup can switch providers.
+    const { dataBaseUrl, fetchJson, fetchOptions } = options ?? {};
+    const dataUrl = filename => coreDataUrl(filename, dataBaseUrl);
+    async function fetchData(url, signal = undefined) {
+      if (fetchJson) return fetchJson(url, signal);
+      const options = signal ? {
+        ...fetchOptions,
+        signal: fetchOptions?.signal ? AbortSignal.any([fetchOptions.signal, signal]) : signal
+      } : fetchOptions;
+      const response = await fetch(url, options);
+      if (!response.ok) throw new Error("HTTP " + response.status + " while loading " + url);
+      return response.json();
+    }
+
+    // Manifest and fragment transport.
+
+    const manifestStore = createBlueprintStore({
+      url: coreManifestUrl(dataBaseUrl),
+      decode: decodeBlueprintManifestFile,
+      debugLabel: "manifest.loadFailed",
+      consoleLabel: "Blueprint manifest"
+    });
+
+    const htmlStore = createBlueprintStore({
+      url: coreHtmlCacheUrl(dataBaseUrl),
+      decode: data => ({previews: decodeBlueprintHtmlCache(data)}),
+      debugLabel: "htmlCache.loadFailed",
+      consoleLabel: "Blueprint HTML cache"
+    });
+
+    function readManifestTexPrelude() {
+      return manifestStore.decodedFile?.texPrelude ?? null;
+    }
+
+    // The promise owns the outcome of this attempt. A retry can start before
+    // the previous caller handles its rejection. Only cache complete files.
+    function loadStore(store) {
+      if (store.decodedFile) return Promise.resolve(store.decodedFile);
+      if (store.promise) return store.promise;
+      const {url} = store;
+      store.promise = fetchData(url).then(data => {
+        store.decodedFile = store.decode(data);
+        return store.decodedFile;
+      }).catch(error => {
+        const message = failureMessage(error);
+        previewDebug(store.debugLabel, {url, error: message});
+        console.error("[bp-preview] " + store.consoleLabel + " load failed", {url, error: message});
+        throw new Error(message, {cause: error});
+      }).finally(() => { store.promise = null; });
+      return store.promise;
+    }
+
+    async function loadEntry(store, key) {
+      const file = await loadStore(store);
+      return file.previews.get(key) ?? null;
+    }
+
+    async function resolveLabel(label, options) {
+      const normalizedLabel = typeof label === "string" ? label.trim() : "";
+      const lookup = labelLookupOptions(options);
+      if (!normalizedLabel) {
+        return {
+          ok: false, key: "", label: "", facet: lookup.facet, reason: "missing-label",
+          manifestEntry: null, href: "",
+          sourceLocation: { ok: false, location: null, error: "label missing" }
+        };
+      }
+      // Label resolution alone treats an unavailable index as empty for this attempt.
+      const file = await loadStore(manifestStore).catch(() => ({previews: new Map(), labelIndex: []}));
+      const {previews} = file;
+      const {program, entries} = await getBlueprintProgram();
+      const result = program.call(
+        entries.manifestResolveLabel, previews.get.bind(previews), file,
+        normalizedLabel, lookup.facet, lookup.explicitFacet
+      );
+      if (typeof result?.ok !== "boolean" || typeof result.key !== "string" ||
+          typeof result.reason !== "string" || typeof result.href !== "string") {
+        throw new Error("Invalid manifest resolver response");
+      }
+      // VIR selects the key. Preserve the host entry and source location by identity.
+      const {sourceLocationError, ...selection} = result;
+      const manifestEntry = result.ok ? previews.get(result.key.trim()) : null;
+      if (result.ok && !manifestEntry) throw new Error("Resolved manifest entry missing from host");
+      return {
+        ...selection, manifestEntry,
+        sourceLocation: manifestEntry?.sourceLocation ?? {ok: false, location: null, error: sourceLocationError}
+      };
+    }
+
+    const dataApi = Object.freeze({
+      manifestEntry: key => manifestStore.decodedFile?.previews.get(key),
+      dataUrl,
+      fetchJson: fetchData,
+      readManifestTexPrelude,
+      loadManifest: async () => (await loadStore(manifestStore)).previews,
+      resolveLabel,
+      loadManifestEntry: key => loadEntry(manifestStore, key),
+      loadHtmlCacheEntry: key => loadEntry(htmlStore, key)
+    });
+    return dataApi;
+  }
+
+  function decodeBlueprintKeyedEntries(data, spec) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error(spec.objectMessage);
+    }
+    const entries = data[spec.arrayField];
+    if (!Array.isArray(entries)) {
+      throw new Error(spec.missingArrayMessage);
+    }
+    const map = new Map();
+    entries.forEach(function (entry, index) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+        throw new Error(spec.entryName + " " + index + " must be an object");
+      }
+      const key = typeof entry.key === "string" ? entry.key.trim() : "";
+      if (!key) {
+        throw new Error(spec.entryName + " " + index + " is missing key");
+      }
+      if (typeof spec.validateEntry === "function") {
+        spec.validateEntry(entry, index);
+      }
+      if (map.has(key)) {
+        throw new Error(spec.duplicateMessage + key);
+      }
+      map.set(key, entry);
+    });
+    return {map, entries};
+  }
+
+  export function decodeBlueprintManifestFile(data) {
+    const {map: previews, entries} = decodeBlueprintKeyedEntries(data, {
+      arrayField: "previews",
+      objectMessage: "Blueprint manifest must be an object with a previews array",
+      missingArrayMessage: "Blueprint manifest is missing previews array",
+      entryName: "Blueprint manifest entry",
+      duplicateMessage: "Blueprint manifest contains duplicate key ",
+      validateEntry: validateManifestEntrySourceLocation
+    });
+    return {
+      previews,
+      // VIR replaces the ordered rows with completed buckets the first time
+      // a key alone cannot decide a lookup (including a non-default hit).
+      labelIndex: entries,
+      texPrelude:
+        typeof data.texPrelude === "string"
+          ? data.texPrelude
+          : ""
+    };
+  }
+
+  export function decodeBlueprintHtmlCache(data) {
+    return decodeBlueprintKeyedEntries(data, {
+      arrayField: "entries",
+      objectMessage: "Blueprint HTML cache must be an object with an entries array",
+      missingArrayMessage: "Blueprint HTML cache is missing entries array",
+      entryName: "Blueprint HTML cache entry",
+      duplicateMessage: "Blueprint HTML cache contains duplicate key ",
+      validateEntry: function (entry, index) {
+        const owner = "Blueprint HTML cache entry " + index + " (" + entry.key + ")";
+        if (typeof entry.html !== "string" || !entry.html.trim()) {
+          throw new Error(owner + " has empty html");
+        }
+      }
+    }).map;
+  }
