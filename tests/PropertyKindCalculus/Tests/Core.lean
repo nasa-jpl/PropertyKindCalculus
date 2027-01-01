@@ -24,6 +24,7 @@ public import PropertyKindCalculus.Tests.Core.SpecializationLift
 public import PropertyKindCalculus.Tests.Core.Bounds
 public import PropertyKindCalculus.Tests.Core.AboutLevel
 public import PropertyKindCalculus.Tests.Core.Axis
+public import PropertyKindCalculus.Tests.Core.QuaternionAgreement
 public import PropertyKindCalculus.Tests.Core.PartWhole
 public import PropertyKindCalculus.Tests.Core.Composite
 public import PropertyKindCalculus.Tests.Core.Decimal
