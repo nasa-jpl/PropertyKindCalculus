@@ -307,7 +307,8 @@ the baseline takes a change to the gate itself, which a reviewer sees.
 **The extent pairings.** `--gate` reads a second registry, the one of `extent_pairing`
 (`PropertyKindCalculus/ExtentRegistry.lean`), because it is the program that imports the whole
 package with its proofs. It fails on a declaration that proves a witness `ExtentKind p e` by another
-way than the three allowed (a metaprogram can build a proof term that no source text can name), and
+way than the three allowed (a metaprogram, or a file with `import all PropertyKindCalculus.Extent`,
+can build one), and
 on a pairing registered in a library module that
 `tests/PropertyKindCalculus/Tests/ExtentPairings.lean`, which pins the full list, does not import.
 

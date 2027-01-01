@@ -4,6 +4,7 @@ public import Lean
 public import Lean.Server.References
 public import PropertyKindCalculus.ApiSurface
 public import PropertyKindCalculus.ExtentRegistry
+import all PropertyKindCalculus.Extent
 
 /-!
 # `unused-audit`: the declarations of this package that nothing reaches (`TOOLS.md` §7)
@@ -230,12 +231,14 @@ def extentModule : Name := `PropertyKindCalculus.Extent
 def moduleOf? (env : Environment) (n : Name) : Option Name :=
   (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?)
 
-/-- The constants that prove the seal: every declaration of `extentModule` with the conclusion
-`ExtentKind.Authorized _ _` whose proof is not the field of a witness that exists. -/
+/-- The constants that prove the seal: `extentSeal` itself, whose second component is a proof for
+every pair, and every declaration of `extentModule` with the conclusion `ExtentKind.Authorized _ _`,
+except the field of a witness that exists. -/
 def extentGrants (env : Environment) (own : Std.HashMap Name ConstantInfo) : Array Name :=
   own.toArray.filterMap fun (n, info) =>
-    let sealed := info.type.getForallBody.isAppOf ``PropertyKindCalculus.ExtentKind.Authorized
-    if sealed && moduleOf? env n == some extentModule
+    let proves := n == ``PropertyKindCalculus.extentSeal
+      || info.type.getForallBody.isAppOf ``PropertyKindCalculus.ExtentKind.Authorized
+    if proves && moduleOf? env n == some extentModule
         && n != ``PropertyKindCalculus.ExtentKind.authorized then some n else none
 
 /-- The declarations outside `extentModule` that prove the seal and are not registered pairings. -/

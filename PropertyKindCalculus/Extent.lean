@@ -25,8 +25,9 @@ is sealed, and there are three ways to a witness:
 **What the seal is.** The third field of `ExtentKind` is `ExtentKind.Authorized p e`, an opaque
 proposition: no proof of it is found by unfolding, and the one constant that proves it has no
 name that can be written in a source file. A private constructor alone would not do, because the
-tactic `constructor` applies it. Metaprograms can still build any term; `lake exe unused-audit
---gate` reads the built library and refuses a witness that none of the three ways made.
+tactic `constructor` applies it. A metaprogram can still build any term, and a file of this package
+can open the seal with `import all PropertyKindCalculus.Extent`; `lake exe unused-audit --gate`
+reads the built library and refuses a witness that none of the three ways made.
 
 Since the seal is opaque, `ExtentKind timestamp mass` is not refuted, it is unavailable: neither
 it nor its negation has a proof.
