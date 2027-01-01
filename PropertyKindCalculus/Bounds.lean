@@ -245,7 +245,8 @@ variable {R : Type} {k k' : LevelKind}
 @[expose] def negGain [Neg R] (k : LevelKind) (g : Quantity k.gainKind R) :
     Quantity k.gainKind R := ⟨-g.magnitude⟩
 
-/-- An interval about a level is formed by shifting it by a gain in both directions. -/
+/-- An interval about a level is formed by shifting it by a gain in both directions.
+On integer readings a negative gain intentionally yields the empty interval. -/
 @[expose] def about [Carrier R] [Neg R] (k : LevelKind) (c : Quantity k.toKind R)
     (g : Quantity k.gainKind R) : IccQ k.toKind R :=
   IccQ.of (k.shift c (k.negGain g)) (k.shift c g) (OrderKind.ofScale k.toKind_allowsOrder)
@@ -258,6 +259,13 @@ theorem mem_about [Carrier R] [Neg R] [LE R] (c x : Quantity k.toKind R)
       x.magnitude ≤ Carrier.add c.magnitude g.magnitude := by
   simp only [about, IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.of_lo, IccQ.of_hi,
     shift_magnitude, negGain]
+
+/-- On integer readings a negative gain intentionally gives an empty interval. -/
+theorem not_mem_about_of_neg (c x : Quantity k.toKind Int) (g : Quantity k.gainKind Int)
+    (hg : g.magnitude < 0) : ¬ (k.about c g).Mem x := by
+  rw [mem_about]
+  change ¬ (c.magnitude + -g.magnitude ≤ x.magnitude ∧ x.magnitude ≤ c.magnitude + g.magnitude)
+  omega
 
 /-- In exact integer readings, a common change of reference preserves every membership
 decision when the gain is unchanged. No positivity assumption on the width is needed. -/

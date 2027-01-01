@@ -44,11 +44,40 @@ theorem wireLevel_tenMetres_reCentimetre :
   norm_num [centimetre, tenMetres]
 
 -- Both presentations of the former counterexample must be rejected.
-#check_failure (IccQ.about (wireLevel reMetre metre metre)
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: could not synthesize default value for parameter '_diff' using tactics
+---
+error: Tactic `assumption` failed
+⊢ reMetre.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check (IccQ.about (wireLevel reMetre metre metre)
   (wireLevel reMetre metre metre)).Mem (wireLevel reMetre metre tenMetres)
-#check_failure (IccQ.about (wireLevel reCentimetre centimetre metre)
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: could not synthesize default value for parameter '_diff' using tactics
+---
+error: Tactic `assumption` failed
+⊢ reCentimetre.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check (IccQ.about (wireLevel reCentimetre centimetre metre)
   (wireLevel reCentimetre centimetre metre)).Mem (wireLevel reCentimetre centimetre tenMetres)
-#check_failure fun (c : Quantity reMetre.toKind ℝ) => reMetre.about c c
+/--
+error: Application type mismatch: The last
+  c
+argument has type
+  Quantity reMetre.toKind ℝ
+but is expected to have type
+  Quantity reMetre.gainKind ℝ
+in the application
+  reMetre.about c c
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check fun (c : Quantity reMetre.toKind ℝ) => reMetre.about c c
 
 #check fun (g : Quantity reMetre.gainKind ℝ) =>
   reMetre.about (wireLevel reMetre metre metre) g

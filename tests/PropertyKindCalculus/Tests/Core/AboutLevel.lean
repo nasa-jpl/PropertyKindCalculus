@@ -28,10 +28,39 @@ def dBW : LevelKind := ⟨power, .power, "1 W"⟩
 /-! ## 1. What PKC rejects and accepts -/
 
 -- Rejected: the certified sum of two levels (the link budget example's check).
-#check_failure fun (x y : Quantity dBm.toKind Int) => Quantity.add DifferenceKind.ofScale x y
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: Tactic `assumption` failed
+x y : Quantity dBm.toKind Int
+⊢ dBm.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check fun (x y : Quantity dBm.toKind Int) => Quantity.add DifferenceKind.ofScale x y
 
-#check_failure fun (c h : Quantity dBm.toKind Int) => IccQ.about c h
-#check_failure fun (c h : Quantity dBm.toKind Int) => dBm.about c h
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: could not synthesize default value for parameter '_diff' using tactics
+---
+error: Tactic `assumption` failed
+c h : Quantity dBm.toKind Int
+⊢ dBm.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check fun (c h : Quantity dBm.toKind Int) => IccQ.about c h
+/--
+error: Application type mismatch: The argument
+  h
+has type
+  Quantity dBm.toKind Int
+but is expected to have type
+  Quantity dBm.gainKind Int
+in the application
+  dBm.about c h
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check fun (c h : Quantity dBm.toKind Int) => dBm.about c h
 
 /-! ## 2. The same question in two presentations
 
@@ -48,9 +77,27 @@ def hundredWatts : Quantity power Float := ⟨100000⟩
 #guard ((dBW.ofRoot watt hundredWatts).magnitude - 20.0).abs < 1e-12
 
 -- Both former calls with a level half-width must fail.
-#check_failure (IccQ.about (dBm.ofRoot milliwatt watt) (dBm.ofRoot milliwatt watt)).memb
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: could not synthesize default value for parameter '_diff' using tactics
+---
+error: Tactic `assumption` failed
+⊢ dBm.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check (IccQ.about (dBm.ofRoot milliwatt watt) (dBm.ofRoot milliwatt watt)).memb
   (dBm.ofRoot milliwatt hundredWatts)
-#check_failure (IccQ.about (dBW.ofRoot watt watt) (dBW.ofRoot watt watt)).memb
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: could not synthesize default value for parameter '_diff' using tactics
+---
+error: Tactic `assumption` failed
+⊢ dBW.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check (IccQ.about (dBW.ofRoot watt watt) (dBW.ofRoot watt watt)).memb
   (dBW.ofRoot watt hundredWatts)
 
 -- The same gain now gives the same decision in both presentations.
