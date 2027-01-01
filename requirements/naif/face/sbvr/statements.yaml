@@ -1,0 +1,16 @@
+# The statements the requirement nodes of this case are bound to, by identifier. Each is the
+# sentence of the requirement with the same identifier in ../../domains/<domain>/requirements.yaml.
+
+# rotation
+rotation-matrix-is-orthogonal: it is necessary that each rotation matrix is an orthogonal matrix
+product-of-rotation-matrices: it is necessary that each matrix, each rotation matrix1, each rotation matrix2, if the matrix is the matrix product of the rotation matrix1 and the rotation matrix2, then the matrix is a rotation matrix
+coordinate-rotation-angle-in-radians: it is necessary that each coordinate system rotation, each rotation angle, if the coordinate system rotation is by the rotation angle, then the rotation angle is measured in RADIANS
+euler-angle-has-one-axis: it is necessary that each Euler angle is about exactly one coordinate axis
+
+# quaternion
+unit-spice-quaternion-represents-one-matrix: it is necessary that each SPICE quaternion, if the SPICE quaternion has unit length, then the SPICE quaternion represents exactly one rotation matrix
+quaternion-product-represents-matrix-product: it is necessary that each SPICE quaternion1, each SPICE quaternion2, each SPICE quaternion3, each rotation matrix1, each rotation matrix2, each rotation matrix3, if the SPICE quaternion1 is the SPICE quaternion product of the SPICE quaternion2 and the SPICE quaternion3 and the SPICE quaternion2 represents the rotation matrix2 and the SPICE quaternion3 represents the rotation matrix3 and the rotation matrix1 is the matrix product of the rotation matrix2 and the rotation matrix3, then the SPICE quaternion1 represents the rotation matrix1
+
+# frame
+definition-states-one-of-three-forms: it is necessary that each frame definition states exactly one rotation matrix or states exactly one SPICE-style quaternion or states some Euler angle
+stated-quaternion-has-unit-length: it is necessary that each frame definition, each SPICE-style quaternion, if the frame definition states the SPICE-style quaternion, then the SPICE-style quaternion has unit length

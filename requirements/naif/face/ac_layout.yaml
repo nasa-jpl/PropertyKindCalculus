@@ -1,0 +1,266 @@
+nodePositions:
+  CLAIM-001:
+    x: 1920
+    y: 0
+  STRATEGY-001:
+    x: 1920
+    y: 250
+  CLAIM-002:
+    x: 480
+    y: 500
+  CLAIM-003:
+    x: 1920
+    y: 500
+  CLAIM-004:
+    x: 4160
+    y: 500
+  STRATEGY-002:
+    x: 480
+    y: 750
+  EVIDENCE-001:
+    x: 0
+    y: 1000
+  EVIDENCE-002:
+    x: 320
+    y: 1000
+  DEFEATER-001:
+    x: 640
+    y: 1000
+  DEFEATER-002:
+    x: 960
+    y: 1000
+  EVIDENCE-003:
+    x: 800
+    y: 1250
+  STRATEGY-003:
+    x: 1920
+    y: 750
+  EVIDENCE-004:
+    x: 1280
+    y: 1000
+  EVIDENCE-005:
+    x: 1600
+    y: 1000
+  ASSUMPTION-001:
+    x: 1920
+    y: 1000
+  ASSUMPTION-002:
+    x: 2240
+    y: 1000
+  DEFEATER-003:
+    x: 2560
+    y: 1000
+  EVIDENCE-006:
+    x: 2560
+    y: 1250
+  STRATEGY-004:
+    x: 4160
+    y: 750
+  REQUIREMENT-001:
+    x: 2880
+    y: 1000
+  REQUIREMENT-002:
+    x: 3200
+    y: 1000
+  REQUIREMENT-003:
+    x: 3520
+    y: 1000
+  REQUIREMENT-004:
+    x: 3840
+    y: 1000
+  REQUIREMENT-005:
+    x: 4160
+    y: 1000
+  REQUIREMENT-006:
+    x: 4480
+    y: 1000
+  REQUIREMENT-007:
+    x: 4800
+    y: 1000
+  REQUIREMENT-008:
+    x: 5120
+    y: 1000
+  DEFEATER-004:
+    x: 5440
+    y: 1000
+  EVIDENCE-007:
+    x: 5440
+    y: 1250
+nodeStyle:
+  CLAIM-001:
+    width: 260
+    height: 160
+  STRATEGY-001:
+    width: 260
+    height: 160
+  CLAIM-002:
+    width: 260
+    height: 160
+  CLAIM-003:
+    width: 260
+    height: 160
+  CLAIM-004:
+    width: 260
+    height: 160
+  STRATEGY-002:
+    width: 260
+    height: 160
+  EVIDENCE-001:
+    width: 260
+    height: 160
+  EVIDENCE-002:
+    width: 260
+    height: 160
+  DEFEATER-001:
+    width: 260
+    height: 160
+  DEFEATER-002:
+    width: 260
+    height: 160
+  EVIDENCE-003:
+    width: 260
+    height: 160
+  STRATEGY-003:
+    width: 260
+    height: 160
+  EVIDENCE-004:
+    width: 260
+    height: 160
+  EVIDENCE-005:
+    width: 260
+    height: 160
+  ASSUMPTION-001:
+    width: 260
+    height: 160
+  ASSUMPTION-002:
+    width: 260
+    height: 160
+  DEFEATER-003:
+    width: 260
+    height: 160
+  EVIDENCE-006:
+    width: 260
+    height: 160
+  STRATEGY-004:
+    width: 260
+    height: 160
+  REQUIREMENT-001:
+    width: 260
+    height: 160
+  REQUIREMENT-002:
+    width: 260
+    height: 160
+  REQUIREMENT-003:
+    width: 260
+    height: 160
+  REQUIREMENT-004:
+    width: 260
+    height: 160
+  REQUIREMENT-005:
+    width: 260
+    height: 160
+  REQUIREMENT-006:
+    width: 260
+    height: 160
+  REQUIREMENT-007:
+    width: 260
+    height: 160
+  REQUIREMENT-008:
+    width: 260
+    height: 160
+  DEFEATER-004:
+    width: 260
+    height: 160
+  EVIDENCE-007:
+    width: 260
+    height: 160
+edgeHandles:
+  E-1-mxqeqmfm:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-2-mxqeqmgf:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-3-mxqeqmha:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-4-mxqeqmi2:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-5-mxqeqmiu:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-6-mxqeqmjp:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-7-mxqeqmkj:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-8-mxqeqmlk:
+    sourceHandle: right-source
+    targetHandle: left-target
+  E-9-mxqeqmmp:
+    sourceHandle: right-source
+    targetHandle: left-target
+  E-10-mxqeqmnq:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-11-mxqeqmoi:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-12-mxqeqmpc:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-13-mxqeqmq8:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-14-mxqeqmr5:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-15-mxqeqms2:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-16-mxqeqmsz:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-17-mxqeqmtv:
+    sourceHandle: right-source
+    targetHandle: left-target
+  E-18-mxqeqmv7:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-19-mxqeqmw5:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-20-mxqeqmya:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-21-mxqeqmzr:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-22-mxqeqn0n:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-23-mxqeqn1p:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-24-mxqeqn2p:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-25-mxqeqn3o:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-26-mxqeqn4u:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-27-mxqeqn5v:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+  E-28-mxqeqn6u:
+    sourceHandle: right-source
+    targetHandle: left-target
+  E-29-mxqeqn82:
+    sourceHandle: top-source
+    targetHandle: bottom-target
+collapsed: {}
+bookmarks: []

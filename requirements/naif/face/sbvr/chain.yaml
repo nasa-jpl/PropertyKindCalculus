@@ -1,0 +1,10 @@
+# The vocabulary of this case, a chain file of SBVR.lean written by hand. It adds no term: it
+# includes the frame requirements, which include the quaternion and rotation requirements.
+imports:
+  - {file: ../../domains/frame/requirements.yaml, vocabularies: ["NAIF reference frame requirements"]}
+vocabularies:
+  - name: NAIF frame case
+    namespace: "https://naif.jpl.nasa.gov/terminology/frame/case/"
+    includes: ["NAIF reference frame requirements"]
+check:
+  - {child: NAIF frame case, parent: "NAIF reference frame requirements"}
