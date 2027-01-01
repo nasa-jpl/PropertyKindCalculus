@@ -52,6 +52,25 @@ NOT CHECKED PropertyKindCalculus.Paradigm.Clocked.timestamp_extent: no dimension
 -/
 #guard_msgs (whitespace := lax) in #extent_pairing_dimensions
 
+/-! A kind with two dimensions is refused, also when the other kind has none. -/
+
+/-- A probe kind of points without a dimension. -/
+def spot : KindOfProperty := { id := "probe: spot", scale := .interval }
+/-- A ratio-scale kind that two declarations give different dimensions. -/
+def torn : KindOfProperty := { id := "probe: torn", scale := .ratio }
+/-- One of them. -/
+def tornLength : DimensionedKind := { kind := torn, dim := Dim.length }
+/-- The other. -/
+def tornTime : DimensionedKind := { kind := torn, dim := Dim.time }
+
+/--
+error: two declarations give the kind
+  torn
+different dimensions, so the pairing cannot be checked
+-/
+#guard_msgs (whitespace := lax) in
+extent_pairing spot_extent : ExtentKind spot torn := cite "this file" "the last pairing"
+
 end PropertyKindCalculus.Tests.ExtentDimension
 
 end Blanket

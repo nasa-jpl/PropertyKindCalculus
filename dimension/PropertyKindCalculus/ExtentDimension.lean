@@ -48,13 +48,12 @@ def verdict (point extent : Expr) : MetaM Verdict := do
   let dks ← dimensionedKindDecls
   let gens ← generatorCtors
   let cache ← IO.mkRef {}
-  let mut found := #[]
-  for k in [point, extent] do
-    match ← resolveKind dks gens cache k with
-    | .ok dk => found := found.push dk
-    | .conflict => return .conflict k
-    | .missing => return .undimensioned k
-  return if ← dimsAgree gens found[0]! found[1]! then .agree else .differ
+  match ← resolveKind dks gens cache point, ← resolveKind dks gens cache extent with
+  | .conflict, _ => return .conflict point
+  | _, .conflict => return .conflict extent
+  | .missing, _ => return .undimensioned point
+  | _, .missing => return .undimensioned extent
+  | .ok a, .ok b => return if ← dimsAgree gens a b then .agree else .differ
 
 /-- The check at registration. A kind without a dimension is let through. -/
 def check (point extent : Expr) : MetaM Unit := do
