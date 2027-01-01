@@ -20,6 +20,7 @@ confirms no `sorryAx`.
 module
 
 public import PropertyKindCalculus.BoundsReal
+public import PropertyKindCalculus.Paradigm.ClockedTime
 meta import PropertyKindCalculus.BoundsReal
 public import Mathlib.Basic.Real.Basic
 meta import Mathlib.Basic.Real.Basic
@@ -58,6 +59,27 @@ example : (5 : ℝ) ∈ box.toIcc :=
 -- The seam is `Iff.rfl` — the two membership statements are the *same* proposition, so a
 -- proof of one is a proof of the other with no coercion.
 example : ((5 : ℝ) ∈ box.toIcc) = box.Mem ⟨5⟩ := rfl
+
+/-! ## The interval about a point, on Mathlib's ordered carriers -/
+
+section
+open Paradigm.Clocked
+
+-- The carrier laws hold at `ℝ` and at any ordered additive commutative group …
+example : LawfulExtentCarrier ℝ := inferInstance
+example {R : Type} [AddCommGroup R] [PartialOrder R] [IsOrderedAddMonoid R] :
+    LawfulExtentCarrier R := inferInstance
+
+-- … so the interval about a reading is independent of the epoch on real-valued clocks, …
+example {a b : Frame} (o : ClockOffset a b ℝ) (c t : ClockedTime a ℝ) (w : Duration ℝ) :
+    ((c.convert o).about w).Mem (t.convert o) ↔ (c.about w).Mem t :=
+  ClockedTime.about_epoch_free o c t w
+
+-- … and a negative duration gives the empty interval there too.
+example {a : Frame} (c t : ClockedTime a ℝ) (w : Duration ℝ) (hw : w.magnitude < 0) :
+    ¬ (c.about w).Mem t := c.not_mem_about_of_neg t w hw
+
+end
 
 /-- info: 'PropertyKindCalculus.IccQ.mem_toIcc' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in #print axioms IccQ.mem_toIcc

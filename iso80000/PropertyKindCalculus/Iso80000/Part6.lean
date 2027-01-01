@@ -72,6 +72,7 @@ module
 public import PropertyKindCalculus.Dimension
 public import PropertyKindCalculus.Iso80000.References
 public import PropertyKindCalculus.Iso80000.Catalogue
+meta import PropertyKindCalculus.ExtentDimension
 
 @[expose] public section Blanket
 
@@ -226,6 +227,12 @@ def electricPotential : DimensionedKind :=
 ratio-scale (a genuine difference of potentials). -/
 def electricPotentialDifference : DimensionedKind :=
   dimKind "electric potential difference" EDim.voltage
+/-- What separates two electric potentials is an electric potential difference: the gauge cancels.
+Voltage (6-11.3) has the same dimension and scale; item 6-11.2 is the one that names the difference
+of two potentials. -/
+extent_pairing electricPotential_extent :
+    ExtentKind electricPotential.kind electricPotentialDifference.kind :=
+  cite "IEC 80000-6" "6-11.2"
 /-- Voltage — item 6-11.3, dimension `M·L²·T⁻²·C⁻¹` (unit V), ratio-scale. -/
 def voltage : DimensionedKind := dimKind "voltage" EDim.voltage
 /-- Induced voltage — item 6-11.4, dimension `M·L²·T⁻²·C⁻¹` (unit V), ratio-scale. -/

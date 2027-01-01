@@ -9,11 +9,16 @@ over the parts they pass on; a record of a violation is a finding awaiting a mai
 decision, not a blessing of it (`METHODOLOGY_TEMPLATES.md` §5). The probe is generated —
 `scripts/gen-iso80000-coverage.lean` runs the censuses and writes it from their output, and
 `--check` shows how a catalogue change moved the records before anyone re-pins them.
+
+`AboutPoint` and `ExtentSeal` are written by hand: the two interval-scale entries cannot be
+half-widths, and a mass cannot be paired with a clock reading.
 -/
 
 module
 
+public import PropertyKindCalculus.Tests.Iso80000.AboutPoint
 public import PropertyKindCalculus.Tests.Iso80000.Coverage
+public import PropertyKindCalculus.Tests.Iso80000.ExtentSeal
 
 @[expose] public section Blanket
 

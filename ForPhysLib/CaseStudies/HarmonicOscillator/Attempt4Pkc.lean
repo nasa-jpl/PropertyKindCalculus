@@ -82,6 +82,7 @@ public import PropertyKindCalculus.KindAlgebra
 meta import PropertyKindCalculus.KindAlgebra
 public import PropertyKindCalculus.DocGenMath
 meta import PropertyKindCalculus.DocGenMath
+meta import PropertyKindCalculus.ExtentDimension
 public import Physlib.Units.WithDim.Basic
 meta import Physlib.Units.WithDim.Basic
 -- Private scope only: the checks below reduce through bodies sealed in the core
@@ -124,6 +125,12 @@ def absoluteEnergy : DimensionedKind :=
 `absoluteEnergy`, different scale type: the distinction dimensional analysis cannot carry. -/
 def energyDifference : DimensionedKind :=
   { kind := { id := "energy difference", scale := .ratio }, dim := Dim.energy }
+
+/-- What separates two absolute energies is an energy difference: the zero of the potential
+cancels. The source is this benchmark's own requirement MR5. The ISO 80000 catalogue has energies
+(5-20.1, 4-28.1 to 4-28.4) and no entry for a difference of two of them. -/
+extent_pairing absoluteEnergy_extent : ExtentKind absoluteEnergy.kind energyDifference.kind :=
+  cite "ForPhysLib/REQUIREMENTS.md" "MR5"
 
 /-- A dimensionless ratio of energy differences. -/
 def energyRatio : DimensionedKind :=

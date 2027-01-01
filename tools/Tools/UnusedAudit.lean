@@ -3,6 +3,8 @@ module
 public import Lean
 public import Lean.Server.References
 public import PropertyKindCalculus.ApiSurface
+public import PropertyKindCalculus.ExtentRegistry
+import all PropertyKindCalculus.Extent
 
 /-!
 # `unused-audit`: the declarations of this package that nothing reaches (`TOOLS.md` §7)
@@ -30,6 +32,11 @@ Only declarations written in a library module are reported: no constructor, proj
 compiler-generated auxiliary, and nothing from a dependency. `--gate` compares the findings with
 `tools/unused-audit.baseline`, both ways: a new finding fails (state its law, or register it with a
 reason), and so does a baseline line that is no longer a finding (delete the line).
+
+`--gate` also reads the registry of extent pairings (`PropertyKindCalculus/ExtentRegistry.lean`),
+because this is the program that imports the whole package with its proofs. It fails on a witness
+`ExtentKind p e` whose seal was not applied by one of the three ways, and on a pairing registered in
+a library module that the test pinning the full list does not import.
 -/
 
 public section
@@ -148,7 +155,8 @@ def categoryTypes : List String :=
   ["SortOfSystem", "Sorted",
    "KindOfProperty", "DimensionedKind", "DedicatedKind", "LevelKind", "ProductKind", "QuotientKind",
    "ReciprocalKind", "PowerKind", "RealPowerKind", "TranscendentalKind", "ReferenceKind",
-   "DifferenceKind", "OrderKind", "ExaminationPrinciple", "ExaminationMethod", "ExaminationProcedure",
+   "DifferenceKind", "OrderKind", "ExtentKind",
+   "ExaminationPrinciple", "ExaminationMethod", "ExaminationProcedure",
    "System", "Object", "Component",
    "IndividualQuantity", "IndividualProperty", "Measurand"]
 
@@ -211,6 +219,52 @@ def duplicatesOf (names : Array Name) : Array Name := Id.run do
     if seen.contains n then dup := dup.insert n else seen := seen.insert n
   return dup.toArray.qsort (·.toString < ·.toString)
 
+/-! ## The extent pairings -/
+
+/-- The test that pins the full list of extent pairings. -/
+def extentPairingList : Name := `PropertyKindCalculus.Tests.ExtentPairings
+
+/-- The module that seals `ExtentKind`: the checked and the derived witness are proved there. -/
+def extentModule : Name := `PropertyKindCalculus.Extent
+
+/-- The module a constant was declared in. -/
+def moduleOf? (env : Environment) (n : Name) : Option Name :=
+  (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?)
+
+/-- The constants that prove the seal: `extentSeal` itself, whose second component is a proof for
+every pair, and every declaration of `extentModule` with the conclusion `ExtentKind.Authorized _ _`,
+except the field of a witness that exists. -/
+def extentGrants (env : Environment) (own : Std.HashMap Name ConstantInfo) : Array Name :=
+  own.toArray.filterMap fun (n, info) =>
+    let proves := n == ``PropertyKindCalculus.extentSeal
+      || info.type.getForallBody.isAppOf ``PropertyKindCalculus.ExtentKind.Authorized
+    if proves && moduleOf? env n == some extentModule
+        && n != ``PropertyKindCalculus.ExtentKind.authorized then some n else none
+
+/-- The declarations outside `extentModule` that prove the seal and are not registered pairings. -/
+def extentBypasses (env : Environment) (own : Std.HashMap Name ConstantInfo) : Array Name :=
+  let grants := extentGrants env own
+  let registered := (PropertyKindCalculus.extentPairings env).map (·.decl)
+  (own.toArray.filterMap fun (n, info) =>
+    if moduleOf? env n != some extentModule && !registered.contains n
+        && grants.any info.getUsedConstantsAsSet.contains then some n else none).qsort
+    (·.toString < ·.toString)
+
+/-- The modules `start` imports, itself included, among the modules of the environment. -/
+def importClosure (env : Environment) (start : Name) : Std.HashSet Name := Id.run do
+  let edges : Std.HashMap Name (Array Name) :=
+    (env.header.moduleNames.zip env.header.moduleData).foldl (init := {}) fun t (m, d) =>
+      t.insert m (d.imports.map (·.module))
+  let mut seen : Std.HashSet Name := {}
+  let mut stack := #[start]
+  while !stack.isEmpty do
+    let n := stack.back!
+    stack := stack.pop
+    if seen.contains n then continue
+    seen := seen.insert n
+    stack := stack ++ edges.getD n #[]
+  return seen
+
 /-- The audit of one build. -/
 structure Report where
   modules : Nat
@@ -227,6 +281,10 @@ structure Report where
   redundant : Array Name
   /-- Declarations two registry modules register: one declaration has one entry and one reason. -/
   duplicates : Array Name
+  /-- Declarations that prove the seal of `ExtentKind` outside the three ways. -/
+  extentBypasses : Array Name
+  /-- Extent pairings of library modules that `extentPairingList` does not import. -/
+  unlistedPairings : Array PropertyKindCalculus.ExtentPairing
 
 /-- The declarations `start` reaches along `edges`. -/
 def reach (edges : Std.HashMap Name (Array Name)) (start : Array Name) : Std.HashSet Name := Id.run do
@@ -342,7 +400,11 @@ unsafe def auditUnsafe (root : System.FilePath) : IO Report := do
   let before (a b : Finding) : Bool :=
     a.path.toString < b.path.toString || (a.path == b.path && (a.line < b.line ||
       (a.line == b.line && a.decl.toString < b.decl.toString)))
+  let listed := importClosure env extentPairingList
+  let unlistedPairings := (PropertyKindCalculus.extentPairings env).filter fun e =>
+    roleOfModule[e.module]? == some .library && !listed.contains e.module
   return {
+    extentBypasses := extentBypasses env own, unlistedPairings
     modules := imports.size, programs, unbuilt, unbuiltConsumers, audited
     roots := RootClass.all.map fun c => (c, counts.getD c 0)
     findings := findings.qsort before
@@ -481,6 +543,12 @@ def main (args : List String) : IO UInt32 := do
     IO.println s!"wrote {file}: {sorted.length} lines"
     return 0
   if o.gate then
+    for n in r.extentBypasses do
+      IO.eprintln s!"unused-audit: '{n}' proves an extent pairing that is not registered: state it \
+        with `extent_pairing`, which requires the source."
+    for e in r.unlistedPairings do
+      IO.eprintln s!"unused-audit: the extent pairing '{e.decl}' ({e.module}) is not in the list \
+        {extentPairingList} pins: import its module there."
     let baseline := parseBaseline (← IO.FS.readFile file)
     let d := drift names baseline
     let g ← match o.base with
@@ -494,7 +562,7 @@ def main (args : List String) : IO UInt32 := do
         that uses it), or register it in apiregistry/ with `#api_surface {n} \"reason\"`; see AGENTS.md."
     for n in d.stale do
       IO.eprintln s!"unused-audit: '{n}' is in {baselinePath} but is no longer a finding: delete the line."
-    return if d.clean && g.isEmpty then 0 else 1
+    return if d.clean && g.isEmpty && r.extentBypasses.isEmpty && r.unlistedPairings.isEmpty then 0 else 1
   return 0
 
 end Tools.UnusedAudit

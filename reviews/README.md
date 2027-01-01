@@ -39,7 +39,7 @@ what is built on each. An item is a constant whose type is headed by one of thes
 | Category | Corner | Also counted |
 |---|---|---|
 | Kinds | `SortOfSystem` | `Sorted` instances |
-| Attributes | `KindOfProperty` | `DimensionedKind`, `DedicatedKind`, `LevelKind`; the kind-algebra edges `ProductKind`, `QuotientKind`, `ReciprocalKind`, `PowerKind`, `RealPowerKind`, `TranscendentalKind`, `ReferenceKind`, `DifferenceKind`, `OrderKind`; `ExaminationPrinciple`, `ExaminationMethod`, `ExaminationProcedure` |
+| Attributes | `KindOfProperty` | `DimensionedKind`, `DedicatedKind`, `LevelKind`; the kind-algebra edges `ProductKind`, `QuotientKind`, `ReciprocalKind`, `PowerKind`, `RealPowerKind`, `TranscendentalKind`, `ReferenceKind`, `DifferenceKind`, `OrderKind`, `ExtentKind`; `ExaminationPrinciple`, `ExaminationMethod`, `ExaminationProcedure` |
 | Substances | `System` (`Object`) | `Component` |
 | Modes | `IndividualQuantity` | `IndividualProperty`, `Measurand` |
 

@@ -64,7 +64,6 @@ PropertyKindCalculus.ModuleSheet.sheetTables
 PropertyKindCalculus.Paradigm.BatchCarrier.deviceMemBudget
 PropertyKindCalculus.Paradigm.BatchCarrier.warmup
 PropertyKindCalculus.Paradigm.Clocked.RatTime
-PropertyKindCalculus.Paradigm.Clocked.TickTime
 PropertyKindCalculus.Paradigm.CudaCarrier.CudaT.gather
 PropertyKindCalculus.Paradigm.Match.frontierAt
 PropertyKindCalculus.Paradigm.Match.kindAt

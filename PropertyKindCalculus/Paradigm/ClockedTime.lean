@@ -1,8 +1,11 @@
 module
 
 public import PropertyKindCalculus.Kind
+public import PropertyKindCalculus.Bounds
+public import PropertyKindCalculus.Extent
 public import PropertyKindCalculus.Quantity
 public import PropertyKindCalculus.Frame
+meta import PropertyKindCalculus.ExtentRegistry
 
 /-!
 # Clocked time — a time referenced to a clock
@@ -17,9 +20,16 @@ to, as a coordinate frame is for components.
 `ClockedTime clock R` is deliberately **its own structure**, indexed by the clock, and *not* an
 `InFrame` alias: `InFrame`'s generic `add` (licensed by a `DifferenceKind`) and `toFrameScalar`
 (scalars are frame-invariant, readings are not) are exactly the operations a clock reading must
-not have. No `DifferenceKind timestamp` is exposed. The licensed operations are `sub` (reading −
-reading = duration), `shift` (reading + duration = reading), and `convert` across clocks under an
-explicit `ClockOffset`.
+not have. The licensed operations are `sub` (reading − reading = duration), `shift` (reading +
+duration = reading), `about` (reading ± duration, an interval on the same clock), and `convert`
+across clocks under an explicit `ClockOffset`.
+
+`DifferenceKind timestamp` does hold (`timestamp_difference`): the scale is interval, and two
+readings may be subtracted. It is therefore not what keeps two readings from being added. That
+is done by `ClockedTime`, which has no such operation, and by `timestamp_extent`: what is laid
+off from a reading is a duration, and a reading is not one (`timestamp_not_self_extent`). On a
+bare `Quantity timestamp R`, `Quantity.add` with the difference witness still type-checks.
+Issue #172 tracks that.
 
 This is the kind of property a time model (MARS's `Time` instance of a network, SysML's
 `@TimeModel`) is an instance of, at any carrier `R` — `Nat` ticks, `Rat`, `Real` seconds. -/
@@ -38,9 +48,21 @@ open PropertyKindCalculus
 
 theorem timestamp_ne_duration : timestamp ≠ duration := by decide
 
-/-- Durations add (ratio scale licenses `+`). There is *no* such witness for `timestamp`: a
-reading is a point on an affine axis, and adding two points is meaningless. -/
+/-- Durations add and subtract, into durations. -/
 theorem duration_difference : DifferenceKind duration := DifferenceKind.ofScale
+
+/-- Two readings may be subtracted (interval scale). The witness does not say that the result is
+a reading: it is a duration (`ClockedTime.sub`). A reading is a point on an affine axis, and the
+sum of two readings has no meaning although this witness alone does not refuse it (issue #172). -/
+theorem timestamp_difference : DifferenceKind timestamp := DifferenceKind.ofScale
+
+/-- **What separates two readings is a duration.** The source is the catalogue entry of `duration`. -/
+extent_pairing timestamp_extent : ExtentKind timestamp duration := cite "ISO 80000-3" "3-9"
+
+/-- **A reading is not the extent of a reading**, so it is never the half-width of an interval
+about one. -/
+theorem timestamp_not_self_extent : ¬ ExtentKind timestamp timestamp := fun h =>
+  nomatch ExtentKind.self_iff.mp h
 
 /-- A duration, at carrier `R`. -/
 abbrev Duration (R : Type) := Quantity duration R
@@ -116,6 +138,60 @@ theorem sub_shift_nat (t : ClockedTime clock Nat) (d : Duration Nat) : (t.shift 
 theorem shift_sub_nat (t u : ClockedTime clock Nat) (h : u.value ≤ t.value) :
     u.shift (t.sub u) = t := by
   apply ext; simp; omega
+
+end ClockedTime
+
+/-- **An interval of readings of one clock.** Indexed by the clock as `ClockedTime` is, so that
+a reading of another clock cannot be tested against it without a `convert`. -/
+structure ClockedInterval (clock : Frame) (R : Type) where
+  /-- The interval on the clock's axis. -/
+  q : IccQ timestamp R
+
+/-- Membership of a reading of the *same* clock: `IccQ.Mem` on the clock's axis. -/
+@[expose] def ClockedInterval.Mem {clock : Frame} {R : Type} [LE R]
+    (I : ClockedInterval clock R) (t : ClockedTime clock R) : Prop := I.q.Mem t.q
+
+namespace ClockedTime
+
+variable {clock a b : Frame} {R : Type}
+
+/-- **The interval `center ± halfWidth` about a reading**, with a duration as half-width:
+`ExtentKind.about` at `timestamp_extent`, on the clock of the center. A negative duration gives
+the empty interval (`not_mem_about_of_neg`). -/
+@[expose] def about [Add R] [Sub R] (center : ClockedTime clock R) (halfWidth : Duration R) :
+    ClockedInterval clock R :=
+  ⟨timestamp_extent.about center.q halfWidth⟩
+
+/-- Membership, read on the carrier. No law of the carrier is assumed. -/
+theorem mem_about [Add R] [Sub R] [LE R] (c t : ClockedTime clock R) (w : Duration R) :
+    (c.about w).Mem t ↔
+      c.value - w.magnitude ≤ t.value ∧ t.value ≤ c.value + w.magnitude :=
+  timestamp_extent.mem_about c.q t.q w
+
+/-- The upper endpoint is the center shifted by the half-width. -/
+theorem about_hi_eq_shift [Add R] [Sub R] (c : ClockedTime clock R) (w : Duration R) :
+    (c.about w).q.hi.q = (c.shift w).q := by
+  apply Quantity.ext; rw [about, ExtentKind.about_hi]; rfl
+
+/-- **The interval about a reading does not depend on the epoch.** Converting the center and the
+tested reading to a clock with another epoch, and keeping the duration, changes no membership
+decision.
+
+For every `LawfulExtentCarrier`, `Int` and `Nat` ticks among them (`ℝ` through
+`PropertyKindCalculus.BoundsReal`). Nothing is assumed about the sign of the duration or of
+the offset. -/
+theorem about_epoch_free [Add R] [Sub R] [LE R] [LawfulExtentCarrier R] (o : ClockOffset a b R)
+    (c t : ClockedTime a R) (w : Duration R) :
+    ((convert o c).about w).Mem (convert o t) ↔ (c.about w).Mem t :=
+  ExtentKind.mem_about_add timestamp_extent timestamp_extent o.d.magnitude rfl rfl rfl
+
+/-- **A negative duration gives the empty interval**, on the carriers of
+`ExtentKind.not_mem_about_of_neg`. -/
+theorem not_mem_about_of_neg [Zero R] [Add R] [Sub R] [LE R] [LT R] [LawfulExtentCarrier R]
+    [Std.IsPreorder R] [Std.LawfulOrderLT R] [Std.LawfulLeftIdentity (· + · : R → R → R) 0]
+    (c t : ClockedTime clock R) (w : Duration R) (hw : w.magnitude < 0) :
+    ¬ (c.about w).Mem t :=
+  timestamp_extent.not_mem_about_of_neg c.q t.q hw
 
 end ClockedTime
 

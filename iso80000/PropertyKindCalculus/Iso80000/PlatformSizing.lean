@@ -161,6 +161,11 @@ The platform kind is role-named (what a stopwatch reads around a deployment) and
 to 9-1. -/
 def elapsedTimeDK : DimensionedKind := { kind := Platform.elapsedTime, dim := Dim.time }
 
+/-- A reading of the monotonic clock — dimension `T`, the one of the elapsed time that separates two
+readings (`Platform.monotonicTimestamp_extent`). Not a duration, so no catalogue item. -/
+def monotonicTimestampDK : DimensionedKind :=
+  { kind := Platform.monotonicTimestamp, dim := Dim.time }
+
 /-- The work rate `w` (seconds per batch element) — dimension `T`, a batch element being a
 9-1 count of dimension one. A slope, not a duration of anything, so no catalogue item —
 exactly as the byte slopes carry none. -/

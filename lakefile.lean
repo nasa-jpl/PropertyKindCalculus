@@ -300,6 +300,7 @@ lean_lib «Dimension» where
     .one `PropertyKindCalculus.Interaction,
     .one `PropertyKindCalculus.Function,
     .one `PropertyKindCalculus.DimensionalCoverage,
+    .one `PropertyKindCalculus.ExtentDimension,
     .one `PropertyKindCalculus.DimensionalHomogeneity,
     .one `PropertyKindCalculus.KindPrincipleFree,
     .one `PropertyKindCalculus.ExaminationCoverage,
