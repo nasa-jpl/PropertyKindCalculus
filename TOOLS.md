@@ -304,6 +304,13 @@ with that option refuses to write such a line. CI passes the
 target branch's file on a pull request, so `--write-baseline` cannot admit a new finding: growing
 the baseline takes a change to the gate itself, which a reviewer sees.
 
+**The extent pairings.** `--gate` reads a second registry, the one of `extent_pairing`
+(`PropertyKindCalculus/ExtentRegistry.lean`), because it is the program that imports the whole
+package with its proofs. It fails on a declaration that proves a witness `ExtentKind p e` by another
+way than the three allowed (a metaprogram can build a proof term that no source text can name), and
+on a pairing registered in a library module that
+`tests/PropertyKindCalculus/Tests/ExtentPairings.lean`, which pins the full list, does not import.
+
 **The numbers on `main` when this was introduced.** 165 findings; 41 gained a law in `ApiLaws.lean`,
 8 were registered with a reason (3 more are reached through one of them), 113 are the baseline.
 

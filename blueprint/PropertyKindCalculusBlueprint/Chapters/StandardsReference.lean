@@ -398,7 +398,8 @@ note, not as a defined term.
 - *The half-width of an interval has its own kind.* `ExtentKind` pairs a kind of points with
   the kind of what separates two of them: a level with a gain, a timestamp with a duration.
   The half-width of an interval about a point is of the second kind, and the two kinds
-  coincide at ratio scale only.
+  coincide at ratio scale only. A pairing that is neither that one nor a level with its gain
+  has to cite the document and the item it rests on.
 - *Kind edges are declared, not derived from dimensions.* `ProductKind`, `QuotientKind`
   and `ReciprocalKind` record that one kind is the product, quotient or reciprocal of
   others, and require every kind involved to be ratio-scale (Dybkær §13.3.5). In the VIM

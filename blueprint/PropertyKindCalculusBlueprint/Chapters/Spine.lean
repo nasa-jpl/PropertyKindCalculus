@@ -155,15 +155,44 @@ convention.
 
 :::definition "def_extentKind" (parent := "spine_extent") (lean := "PropertyKindCalculus.ExtentKind")
 `ExtentKind p e` records that `e` is the kind of what separates two properties of the kind `p`. The
-points must be ordered and the extent a {uses "def_isRational"}[ratio quantity]. The pairs in the
-library are a level kind with its gain kind (`LevelKind.gainKind_extent`), `timestamp` with
-`duration` (`timestamp_extent`), and `monotonicTimestamp` with `elapsedTime`
-(`monotonicTimestamp_extent`). Like a kind edge, the pairing is a claim of its author about the two
-kinds: only the scales are checked.
+points must be ordered and the extent a {uses "def_isRational"}[ratio quantity]. The scales do not
+decide the pairing: a mass is a ratio quantity, and it does not separate two clock readings. So the
+constructor is sealed, and there are three ways to a witness:
+
+  * _Checked._ A ratio-scale kind with itself (`ExtentKind.ofRatio`).
+  * _Derived._ A level kind with its gain kind (`LevelKind.gainKind_extent`), which is computed from
+    the level kind.
+  * _On authority._ Any other pair, by {uses "def_extent_pairing"}[a registration that cites its
+    source].
+
+`ExtentKind timestamp mass` is unavailable, not refuted: the seal is an opaque proposition, so
+neither the pairing nor its negation has a proof.
 :::
 
 :::proof "def_extentKind"
-A `Prop`-valued structure with two fields, `p.scale.AllowsOrder` and `e.IsRational`.
+A `Prop`-valued structure with the fields `p.scale.AllowsOrder`, `e.IsRational`, and
+`ExtentKind.Authorized p e`, the seal.
+:::
+
+:::definition "def_extent_pairing" (parent := "spine_extent") (lean := "PropertyKindCalculus.ExtentPairing")
+The command `extent_pairing name : ExtentKind p e := cite "document" "item"` declares a witness and
+records it with its source. It is an error when the source is blank, when the scales are wrong, when
+`p` already has an extent kind, or when the two kinds have different dimensions. Four pairings are
+registered: `timestamp` with `duration` and `monotonicTimestamp` with `elapsedTime` (ISO 80000-3,
+3-9), electric potential with electric potential difference (IEC 80000-6, 6-11.2), and the absolute
+energy of a Hamiltonian with an energy difference (a requirement of the PhysLib benchmark; the
+catalogue has no entry for a difference of energies). `#extent_pairings` lists them, and a test pins
+the list.
+
+_What is not checked._ The dimensions are compared for a kind that has one in the library, over the
+default base. Nothing checks that the source says what the pairing claims: a first pairing of a point
+kind with the wrong ratio-scale kind of the same dimension, under a false citation, is accepted. It
+is on the record, where a reader can find it.
+:::
+
+:::proof "def_extent_pairing"
+The entry of an environment extension: the theorem, the two kinds, the document, the item, and the
+module.
 :::
 
 :::theorem "thm_extentKind_self_iff" (parent := "spine_extent") (owner := "author_nfr") (lean := "PropertyKindCalculus.ExtentKind.self_iff") (tags := "proved")
@@ -187,8 +216,9 @@ The interval $`[c - w, c + w]` about a point $`c` of kind `p`, for a half-width 
     {uses "thm_extentKind_self_iff"}[the theorem above], and refuses two levels, two timestamps and
     two Celsius temperatures.
 
-An interval-scale kind with no declared extent kind has no interval of this form until one is
-paired with it. Celsius temperature and electric potential are in that position.
+An interval-scale kind with no extent kind has no interval of this form until one is paired with it.
+Celsius temperature is in that position: the catalogue has no kind for a difference of two of them.
+An electric potential takes an electric potential difference, by `ExtentKind.about`.
 :::
 
 :::proof "def_extent_about"

@@ -336,10 +336,6 @@ variable {R : Type} {k k' : LevelKind}
 @[expose] def negGain [Neg R] (k : LevelKind) (g : Quantity k.gainKind R) :
     Quantity k.gainKind R := ⟨-g.magnitude⟩
 
-/-- The extent of a level is a gain. -/
-theorem gainKind_extent (k : LevelKind) : ExtentKind k.toKind k.gainKind :=
-  ⟨k.toKind_allowsOrder, by rw [KindOfProperty.IsRational, gainKind]⟩
-
 /-- **The interval about a level**, with a gain as half-width: `ExtentKind.about` at
 `gainKind_extent`. A negative gain gives the empty interval (`not_mem_about_of_neg`). -/
 @[expose] def about [Add R] [Sub R] (k : LevelKind) (c : Quantity k.toKind R)

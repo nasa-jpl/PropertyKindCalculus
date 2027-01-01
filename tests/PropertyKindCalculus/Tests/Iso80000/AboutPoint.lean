@@ -2,9 +2,11 @@
 # Validation probes — the interval-scale entries of the catalogue as half-widths (#164)
 
 Two entries of the catalogue are interval-scale: Celsius temperature (5-2), whose zero is the
-ice point, and electric potential (6-11.1), whose zero is a gauge choice. Neither is paired
-with an extent kind, so no interval about one of them can be built with `about`: the same-kind
-constructor refuses both. Their ratio-scale neighbors of the same dimension are accepted.
+ice point, and electric potential (6-11.1), whose zero is a gauge choice. The same-kind
+constructor refuses both. An electric potential is paired with an electric potential difference
+(6-11.2), so it has an interval with that half-width. Celsius temperature is not paired: the
+catalogue has no kind for a difference of two of them, so it has no interval of this form. The
+ratio-scale neighbors of the same dimension are accepted.
 -/
 
 module
@@ -39,6 +41,12 @@ v : Quantity (Part6.electricPotential.kind LTMCTDimensionBase) ℤ
 -/
 #guard_msgs (error, drop info, whitespace := lax) in
 #check fun (v : Quantity Part6.electricPotential.kind Int) => IccQ.about v v
+
+-- The half-width about a potential is a potential difference.
+#guard_msgs (error) in
+#check fun (v : Quantity Part6.electricPotential.kind Int)
+    (d : Quantity Part6.electricPotentialDifference.kind Int) =>
+  Part6.electricPotential_extent.about v d
 
 -- The refusals are about the scale, not a body that cannot be unfolded.
 example : Part5.celsiusTemperature.kind.scale = .interval := rfl

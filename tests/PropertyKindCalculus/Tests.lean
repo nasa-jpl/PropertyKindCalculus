@@ -27,7 +27,9 @@ Organized by dependency tier, matching the layering of the requirement catalogue
     pinned;
   * `Tests.Interchange` — the SysML v2 interchange: the harvested catalogue and tutorial read
     back from their JSON unchanged, their citations honoured, and the element-form reader's
-    conventions exercised on a hand-built element list.
+    conventions exercised on a hand-built element list;
+  * `Tests.ExtentPairings` — the full list of extent pairings with their sources, over the
+    whole library.
 
 Every probe file is imported by its tier index and, through the `Tests` library's `.andSubmodules`
 glob, also built directly by `lake build Tests` — an *unindexed* probe would still be built here, so
@@ -43,3 +45,4 @@ import PropertyKindCalculus.Tests.Graph
 import PropertyKindCalculus.Tests.Uncertainty
 import PropertyKindCalculus.Tests.Torch
 import PropertyKindCalculus.Tests.Interchange
+import PropertyKindCalculus.Tests.ExtentPairings

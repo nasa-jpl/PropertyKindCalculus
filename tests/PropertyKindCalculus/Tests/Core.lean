@@ -24,6 +24,8 @@ public import PropertyKindCalculus.Tests.Core.SpecializationLift
 public import PropertyKindCalculus.Tests.Core.Bounds
 public import PropertyKindCalculus.Tests.Core.AboutLevel
 public import PropertyKindCalculus.Tests.Core.AboutPoint
+public import PropertyKindCalculus.Tests.Core.ExtentRegistry
+public import PropertyKindCalculus.Tests.Core.ExtentPairingConflict
 public import PropertyKindCalculus.Tests.Core.Axis
 public import PropertyKindCalculus.Tests.Core.PartWhole
 public import PropertyKindCalculus.Tests.Core.Composite

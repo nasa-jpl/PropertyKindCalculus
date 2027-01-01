@@ -10,21 +10,35 @@ the points, and it has a true zero.
 `ExtentKind p e` records that pairing. Whatever is laid off from a point, the half-width of
 an interval about it in particular, is of the kind `e`.
 
-  * For a level kind, `e` is its gain kind (`LevelKind.gainKind_extent`).
-  * For a clock reading, `e` is the duration (`Paradigm.Clocked.timestamp_extent`).
-  * At ratio scale the zero is not a convention, so a kind is its own extent kind
-    (`ExtentKind.ofRatio`), and only there (`ExtentKind.self_iff`).
+**Who may state a pairing.** A dimension or a scale does not decide which kind separates two
+points: `mass` is ratio-scale, and it does not separate two clock readings. So the constructor
+is sealed, and there are three ways to a witness:
+
+  * *checked*: a ratio-scale kind with itself (`ExtentKind.ofRatio`), because its zero is not a
+    convention. At no other scale is a kind its own extent kind (`ExtentKind.self_iff`);
+  * *derived*: a level kind with its own gain kind (`LevelKind.gainKind_extent`), which is
+    computed from the level kind;
+  * *on authority*: any other pair, by the command `extent_pairing`
+    (`PropertyKindCalculus.ExtentRegistry`), which requires the document and the item that say
+    so, checks what can be checked, and puts the pairing in a list.
+
+**What the seal is.** The third field of `ExtentKind` is `ExtentKind.Authorized p e`, an opaque
+proposition: no proof of it is found by unfolding, and the one constant that proves it has no
+name that can be written in a source file. A private constructor alone would not do, because the
+tactic `constructor` applies it. Metaprograms can still build any term; `lake exe unused-audit
+--gate` reads the built library and refuses a witness that none of the three ways made.
+
+Since the seal is opaque, `ExtentKind timestamp mass` is not refuted, it is unavailable: neither
+it nor its negation has a proof.
 
 `DifferenceKind` does not draw this line: it holds at interval scale, where two readings may
 be subtracted, and does not say that the result is of another kind.
-
-Like `ProductKind`, the witness checks scales and records a claim about the two kinds. That
-`duration` is what separates two timestamps, and `mass` is not, is the claim its author makes.
 -/
 
 module
 
-public import PropertyKindCalculus.Kind
+public import PropertyKindCalculus.Level
+meta import Lean.Elab.Command
 
 public section Interface
 
@@ -36,24 +50,44 @@ proof rewritable. -/
 theorem KindOfProperty.IsRational.ofScale {k : KindOfProperty} (h : k.scale = .ratio := by rfl) :
     k.IsRational := h
 
+/-- The seal: a predicate that holds of every pair, with the proof, neither of which unfolds. -/
+private opaque extentSeal :
+    { P : KindOfProperty → KindOfProperty → Prop // ∀ p e, P p e } :=
+  ⟨fun _ _ => True, fun _ _ => trivial⟩
+
+/-- **The pairing was made by one of the three ways** (see the module documentation). It has no
+content beyond that: it is opaque, so that nothing outside this library proves it. -/
+def ExtentKind.Authorized (point extent : KindOfProperty) : Prop := extentSeal.1 point extent
+
+private theorem ExtentKind.grant (p e : KindOfProperty) : Authorized p e := extentSeal.2 p e
+
+-- The proof the command `extent_pairing` uses in other modules. A numeric name component cannot
+-- be written in a source file, and the underscore keeps `exact?` from suggesting it.
+open Lean Elab Command in
+run_cmd liftCoreM do
+  let grant ← getConstInfo ``ExtentKind.grant
+  addDecl <| .thmDecl {
+    name := .num (``ExtentKind.Authorized ++ `_grant) 0, levelParams := [], type := grant.type
+    value := mkConst ``ExtentKind.grant }
+
 /-- **A kind-level extent law.** `extent` is the kind of what separates two properties of the
 kind `point`. The points must be ordered, or nothing lies between two of them. The extent must
-be ratio-scale: its zero is "no separation", which no convention moves. -/
+be ratio-scale: its zero is "no separation", which no convention moves. The pairing itself must
+be checked, derived or cited (see the module documentation), so the constructor is sealed. -/
 structure ExtentKind (point extent : KindOfProperty) : Prop where
+  private mk ::
   /-- The points are ordered (ordinal, interval or ratio scale). -/
   pointOrdered : point.scale.AllowsOrder
   /-- The extent has a true zero. -/
   extentRational : extent.IsRational
+  /-- The pairing was made by one of the three ways. -/
+  authorized : ExtentKind.Authorized point extent
 
 namespace ExtentKind
 
-/-- **Smart constructor**, both scales read off concrete kinds. -/
-theorem ofScale {p e : KindOfProperty} (hp : p.scale.AllowsOrder := by trivial)
-    (he : e.IsRational := by exact KindOfProperty.IsRational.ofScale) : ExtentKind p e := ⟨hp, he⟩
-
 /-- A ratio-scale kind is its own extent kind: its zero is not a convention. -/
 theorem ofRatio {k : KindOfProperty} (hk : k.IsRational) : ExtentKind k k :=
-  ⟨by rw [(hk : k.scale = .ratio)]; trivial, hk⟩
+  ⟨by rw [(hk : k.scale = .ratio)]; trivial, hk, grant k k⟩
 
 /-- **A kind is its own extent kind exactly at ratio scale.** So neither a level kind
 (ordinal) nor a timestamp (interval) can be paired with itself. -/
@@ -61,6 +95,11 @@ theorem self_iff {k : KindOfProperty} : ExtentKind k k ↔ k.IsRational :=
   ⟨fun h => h.extentRational, ofRatio⟩
 
 end ExtentKind
+
+/-- The extent of a level is a gain: the gain kind is computed from the level kind, so nothing
+is claimed. -/
+theorem LevelKind.gainKind_extent (k : LevelKind) : ExtentKind k.toKind k.gainKind :=
+  ⟨k.toKind_allowsOrder, k.gainKind_isRational, ExtentKind.grant _ _⟩
 
 /-- **The laws a carrier needs for an extent to be laid off from a point.** Addition commutes
 past a second addend and preserves order both ways, and `a - b` is the lower bound it is meant

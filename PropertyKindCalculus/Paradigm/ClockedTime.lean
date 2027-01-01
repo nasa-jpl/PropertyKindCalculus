@@ -5,6 +5,7 @@ public import PropertyKindCalculus.Bounds
 public import PropertyKindCalculus.Extent
 public import PropertyKindCalculus.Quantity
 public import PropertyKindCalculus.Frame
+meta import PropertyKindCalculus.ExtentRegistry
 
 /-!
 # Clocked time — a time referenced to a clock
@@ -54,8 +55,8 @@ a reading: it is a duration (`ClockedTime.sub`). A reading is a point on an affi
 sum of two readings has no meaning although this witness alone does not refuse it. -/
 theorem timestamp_difference : DifferenceKind timestamp := DifferenceKind.ofScale
 
-/-- **What separates two readings is a duration.** -/
-theorem timestamp_extent : ExtentKind timestamp duration := ExtentKind.ofScale
+/-- **What separates two readings is a duration.** The source is the catalogue entry of `duration`. -/
+extent_pairing timestamp_extent : ExtentKind timestamp duration := cite "ISO 80000-3" "3-9"
 
 /-- **A reading is not the extent of a reading**, so it is never the half-width of an interval
 about one. -/
