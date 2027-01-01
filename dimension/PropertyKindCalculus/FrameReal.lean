@@ -128,6 +128,54 @@ theorem toFrameVector_comp (c₂ : FrameChange n ℝ g h) (c₁ : FrameChange n 
   simp only [InFrame.toFrameVector, InFrame.components, InFrame.mk.injEq, Quantity.mk.injEq]
   exact mulVec_comp c₂ c₁ m
 
+/-! ## When does the transpose undo a change of frame? -/
+
+/-- A basis reading recovers one column of a frame change. -/
+theorem mulVec_basis (c : FrameChange n ℝ f g) (i j : Fin n) :
+    c.mulVec (fun l => if l = j then 1 else 0) i = c.entry i j := by
+  rw [mulVec_eq_sum]
+  simp
+
+/-- Testing the transpose round trip on the basis suffices. Like orthonormality,
+this test admits reflections and cannot establish handedness. -/
+theorem isOrthonormal_iff_basis_roundtrip (c : FrameChange n ℝ f g) :
+    c.IsOrthonormal ↔ ∀ j : Fin n,
+      c.transpose.mulVec (c.mulVec (fun l => if l = j then 1 else 0)) =
+        (fun l => if l = j then 1 else 0) := by
+  rw [isOrthonormal_iff]
+  constructor
+  · intro hc j
+    funext i
+    rw [mulVec_eq_sum]
+    simpa only [FrameChange.transpose, mulVec_basis] using hc i j
+  · intro ht i j
+    have hij := congrFun (ht j) i
+    rw [mulVec_eq_sum] at hij
+    simpa only [FrameChange.transpose, mulVec_basis] using hij
+
+/-- The transpose recovers every vector exactly when the columns are orthonormal. -/
+theorem isOrthonormal_iff_roundtrip (c : FrameChange n ℝ f g) :
+    c.IsOrthonormal ↔ ∀ v, c.transpose.mulVec (c.mulVec v) = v := by
+  constructor
+  · intro hc v
+    rw [← mulVec_comp]
+    funext i
+    rw [mulVec_eq_sum]
+    have cols := (isOrthonormal_iff c).mp hc
+    simp only [FrameChange.comp, FrameChange.transpose, sumFin_eq_sum, cols]
+    simp
+  · intro ht
+    exact (isOrthonormal_iff_basis_roundtrip c).mpr fun _ => ht _
+
+/-- Changing frame and returning by the transpose recovers the entire reading,
+with its original frame and kind. -/
+theorem toFrameVector_roundtrip {c : FrameChange n ℝ f g} (hc : c.IsOrthonormal)
+    (x : InFrame f .vector k (Fin n → ℝ)) :
+    InFrame.toFrameVector c.transpose (InFrame.toFrameVector c x) = x := by
+  cases x with | mk q => cases q with | mk m =>
+  simp only [InFrame.toFrameVector, InFrame.components, InFrame.mk.injEq, Quantity.mk.injEq]
+  exact (isOrthonormal_iff_roundtrip c).mp hc m
+
 /-! ## The invariance result -/
 
 /-- **The scalar product is invariant under an orthonormal change of frame.**
