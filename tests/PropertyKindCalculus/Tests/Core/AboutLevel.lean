@@ -4,9 +4,7 @@
 Adapted from Nicolas Rouquette's `AboutLevel.lean` attachment to #164,
 reproducing the defect reported by Heath Sanchez (MathGraph).
 
-The two different verdicts below record the current defect. When a level
-half-width is rejected, replace that construction with a rejection probe
-and check the gain-based operation against `Within`.
+Keep the old calculation in this test as a negative control. The public API takes a gain.
 -/
 
 module
@@ -30,16 +28,41 @@ def dBW : LevelKind := ⟨power, .power, "1 W"⟩
 /-! ## 1. What PKC rejects and accepts -/
 
 -- Rejected: the certified sum of two levels (the link budget example's check).
-#check_failure fun (x y : Quantity dBm.toKind Int) => Quantity.add DifferenceKind.ofScale x y
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: Tactic `assumption` failed
+x y : Quantity dBm.toKind Int
+⊢ dBm.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check fun (x y : Quantity dBm.toKind Int) => Quantity.add DifferenceKind.ofScale x y
 
--- The same sum is accepted as the upper endpoint of `about`.
-example (c h : Quantity dBm.toKind Int) :
-    (IccQ.about c h).hi.q.magnitude = c.magnitude + h.magnitude := by simp
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: could not synthesize default value for parameter '_diff' using tactics
+---
+error: Tactic `assumption` failed
+c h : Quantity dBm.toKind Int
+⊢ dBm.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check fun (c h : Quantity dBm.toKind Int) => IccQ.about c h
+/--
+error: Application type mismatch: The argument
+  h
+has type
+  Quantity dBm.toKind Int
+but is expected to have type
+  Quantity dBm.gainKind Int
+in the application
+  dBm.about c h
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check fun (c h : Quantity dBm.toKind Int) => dBm.about c h
 
--- The meaningful level and gain combination is rejected.
-#check_failure fun (c : Quantity dBm.toKind Int) (g : Quantity dBm.gainKind Int) => IccQ.about c g
-
-/-! ## 2. One physical question, two answers
+/-! ## 2. The same question in two presentations
 
 Powers in milliwatts. PKC's own chart `ofRoot` turns each power into a level. -/
 
@@ -53,14 +76,41 @@ def hundredWatts : Quantity power Float := ⟨100000⟩
 #guard (dBW.ofRoot watt watt).magnitude.abs < 1e-12
 #guard ((dBW.ofRoot watt hundredWatts).magnitude - 20.0).abs < 1e-12
 
-/-- "Is the test signal in the interval about the source, with the source's own level as
-half-width?" -/
-def question (lk : LevelKind) (ref : Quantity lk.root Float)
-    (source test : Quantity lk.root Float) : Bool :=
-  (IccQ.about (lk.ofRoot ref source) (lk.ofRoot ref source)).memb (lk.ofRoot ref test)
+-- Both former calls with a level half-width must fail.
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: could not synthesize default value for parameter '_diff' using tactics
+---
+error: Tactic `assumption` failed
+⊢ dBm.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check (IccQ.about (dBm.ofRoot milliwatt watt) (dBm.ofRoot milliwatt watt)).memb
+  (dBm.ofRoot milliwatt hundredWatts)
+/--
+error: could not synthesize default value for parameter 'h' using tactics
+---
+error: could not synthesize default value for parameter '_diff' using tactics
+---
+error: Tactic `assumption` failed
+⊢ dBW.toKind.scale.AllowsDifference
+-/
+#guard_msgs (error, drop info, whitespace := lax) in
+#check (IccQ.about (dBW.ofRoot watt watt) (dBW.ofRoot watt watt)).memb
+  (dBW.ofRoot watt hundredWatts)
 
-#guard question dBm milliwatt watt hundredWatts == true
-#guard question dBW watt watt hundredWatts == false
+-- The same gain now gives the same decision in both presentations.
+def inside (k : LevelKind) (ref source test : Quantity k.root Float)
+    (g : Quantity k.gainKind Float) : Bool :=
+  (k.about (k.ofRoot ref source) g).memb (k.ofRoot ref test)
+
+def narrow : Quantity dBm.gainKind Float := ⟨10⟩
+def wide : Quantity dBm.gainKind Float := ⟨25⟩
+#guard !(inside dBm milliwatt watt hundredWatts narrow)
+#guard !(inside dBW watt watt hundredWatts narrow)
+#guard inside dBm milliwatt watt hundredWatts wide
+#guard inside dBW watt watt hundredWatts wide
 
 /-! ## 3. Exactly when a change of reference preserves the interval
 
@@ -68,15 +118,19 @@ Two presentations of the same levels whose readings differ by a common shift `d`
 
 variable {lk₁ lk₂ : LevelKind}
 
+/-- Historical membership condition, kept to state the exact boundary of the defect. -/
+def oldTest (c h x : Quantity lk₁.toKind Int) : Prop :=
+  c.magnitude - h.magnitude ≤ x.magnitude ∧ x.magnitude ≤ c.magnitude + h.magnitude
+
 /-- With a level as half-width, the interval read in the second presentation is the first
 one shrunk by `d` at each end. -/
 theorem about_level_halfWidth (d : Int)
     (c h x : Quantity lk₁.toKind Int) (c' h' x' : Quantity lk₂.toKind Int)
     (hc : c'.magnitude = c.magnitude - d) (hh : h'.magnitude = h.magnitude - d)
     (hx : x'.magnitude = x.magnitude - d) :
-    (IccQ.about c' h').Mem x' ↔
+    oldTest c' h' x' ↔
       c.magnitude - h.magnitude + d ≤ x.magnitude ∧ x.magnitude ≤ c.magnitude + h.magnitude - d := by
-  simp only [IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.about_lo, IccQ.about_hi]
+  unfold oldTest
   omega
 
 /-- For a nonnegative initial half-width, including zero, all membership
@@ -86,24 +140,28 @@ theorem about_level_halfWidth_agrees_iff (d : Int)
     (hc : c'.magnitude = c.magnitude - d) (hh : h'.magnitude = h.magnitude - d)
     (hpos : 0 ≤ h.magnitude) :
     (∀ (x : Quantity lk₁.toKind Int) (x' : Quantity lk₂.toKind Int),
-        x'.magnitude = x.magnitude - d → ((IccQ.about c h).Mem x ↔ (IccQ.about c' h').Mem x'))
+        x'.magnitude = x.magnitude - d → (oldTest c h x ↔ oldTest c' h' x'))
       ↔ d = 0 := by
   constructor
   · intro all
     have lo := all ⟨c.magnitude - h.magnitude⟩ ⟨c.magnitude - h.magnitude - d⟩ rfl
     have hi := all ⟨c.magnitude + h.magnitude⟩ ⟨c.magnitude + h.magnitude - d⟩ rfl
     have out := all ⟨c.magnitude + h.magnitude + 1⟩ ⟨c.magnitude + h.magnitude + 1 - d⟩ rfl
-    simp only [IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.about_lo, IccQ.about_hi] at lo hi out
+    simp only [oldTest] at lo hi out
     omega
   · intro hd x x' hx
-    simp only [IccQ.Mem, LowerBound.le, UpperBound.ge, IccQ.about_lo, IccQ.about_hi]
+    unfold oldTest
     omega
 
 /-- Membership for a level centre and a gain half-width (issue #164, option 2). -/
-def Within (c : Quantity lk₁.toKind Int) (g : Quantity lk₁.gainKind Int)
-    (x : Quantity lk₁.toKind Int) : Prop :=
+def Within {R : Type} [Carrier R] [Neg R] [LE R] (c : Quantity lk₁.toKind R)
+    (g : Quantity lk₁.gainKind R) (x : Quantity lk₁.toKind R) : Prop :=
   (IccQ.of (lk₁.shift c ⟨-g.magnitude⟩) (lk₁.shift c g)
     (OrderKind.ofScale lk₁.toKind_allowsOrder)).Mem x
+
+example {R : Type} [Carrier R] [Neg R] [LE R]
+    (c x : Quantity lk₁.toKind R) (g : Quantity lk₁.gainKind R) :
+    (lk₁.about c g).Mem x ↔ Within c g x := Iff.rfl
 
 /-- With a gain as half-width (the reference cancels in a gain, so its reading is the same
 in both presentations), the interval is the same for every `d`. -/
@@ -112,10 +170,8 @@ theorem gain_halfWidth_agrees (d : Int)
     (c' x' : Quantity lk₂.toKind Int) (g' : Quantity lk₂.gainKind Int)
     (hc : c'.magnitude = c.magnitude - d) (hg : g'.magnitude = g.magnitude)
     (hx : x'.magnitude = x.magnitude - d) :
-    Within c g x ↔ Within c' g' x' := by
-  change (c.magnitude + -g.magnitude ≤ x.magnitude ∧ x.magnitude ≤ c.magnitude + g.magnitude) ↔
-    (c'.magnitude + -g'.magnitude ≤ x'.magnitude ∧ x'.magnitude ≤ c'.magnitude + g'.magnitude)
-  omega
+    (lk₁.about c g).Mem x ↔ (lk₂.about c' g').Mem x' :=
+  LevelKind.about_ref_free d c x g c' x' g' hc hg hx
 
 /--
 info: 'PropertyKindCalculus.Tests.AboutLevel.about_level_halfWidth_agrees_iff' depends on axioms:
