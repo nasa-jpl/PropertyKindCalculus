@@ -32,6 +32,7 @@ public import PropertyKindCalculus.Aggregation
 public import PropertyKindCalculus.QuantityClassification
 public import PropertyKindCalculus.OperatorTable
 public import PropertyKindCalculus.SpecializationLift
+public import PropertyKindCalculus.Extent
 public import PropertyKindCalculus.Bounds
 public import PropertyKindCalculus.Level
 public import PropertyKindCalculus.Axis

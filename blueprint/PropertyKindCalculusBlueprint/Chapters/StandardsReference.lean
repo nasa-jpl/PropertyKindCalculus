@@ -395,6 +395,10 @@ note, not as a defined term.
   in the role of an endpoint. Neither ISO 80000-1:2022 nor either VIM edition defines
   a bound or an interval of quantity values as a term. They rest on the order that the
   ordinal level provides.
+- *The half-width of an interval has its own kind.* `ExtentKind` pairs a kind of points with
+  the kind of what separates two of them: a level with a gain, a timestamp with a duration.
+  The half-width of an interval about a point is of the second kind, and the two kinds
+  coincide at ratio scale only.
 - *Kind edges are declared, not derived from dimensions.* `ProductKind`, `QuotientKind`
   and `ReciprocalKind` record that one kind is the product, quotient or reciprocal of
   others, and require every kind involved to be ratio-scale (Dybkær §13.3.5). In the VIM

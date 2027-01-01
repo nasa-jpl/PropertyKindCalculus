@@ -148,7 +148,8 @@ def categoryTypes : List String :=
   ["SortOfSystem", "Sorted",
    "KindOfProperty", "DimensionedKind", "DedicatedKind", "LevelKind", "ProductKind", "QuotientKind",
    "ReciprocalKind", "PowerKind", "RealPowerKind", "TranscendentalKind", "ReferenceKind",
-   "DifferenceKind", "OrderKind", "ExaminationPrinciple", "ExaminationMethod", "ExaminationProcedure",
+   "DifferenceKind", "OrderKind", "ExtentKind",
+   "ExaminationPrinciple", "ExaminationMethod", "ExaminationProcedure",
    "System", "Object", "Component",
    "IndividualQuantity", "IndividualProperty", "Measurand"]
 

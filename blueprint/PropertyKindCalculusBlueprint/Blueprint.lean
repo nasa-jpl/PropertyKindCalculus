@@ -1150,7 +1150,9 @@ decibel role or a plain logarithm) carried as kind identity (dBm and dBW are dis
 level kind ordinal-as-a-kind so the certified addition is unprovable at it (`L₁ + L₂`,
 the classic domain error, is a type error), differences landing in a provably
 reference-free *gain* kind that composes by ordinary certified addition, and the
-role-independent energetic combination as the licensed way two sources meet. The kelvin
+role-independent energetic combination as the licensed way two sources meet. An interval about
+a level takes a gain as its half-width, and membership in it does not depend on the reference
+(`LevelKind.about_ref_free`). The kelvin
 is the linear member of R13's category; the decibel is its chart-bearing one, and it
 lives beside the kind — deliberately not in a unit system of pure rescalings, which
 cannot express even the affine °C, let alone a logarithm with a reference.

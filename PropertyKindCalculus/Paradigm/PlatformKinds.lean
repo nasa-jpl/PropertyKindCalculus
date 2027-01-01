@@ -38,6 +38,7 @@ usable as the template wherever two same-signature ratios must not interchange.
 
 module
 
+public import PropertyKindCalculus.Extent
 public import PropertyKindCalculus.Kind
 public import PropertyKindCalculus.Quantity
 public import PropertyKindCalculus.QuantityClassification
@@ -132,6 +133,10 @@ span; nothing multiplies them). -/
   { id := "monotonic-clock timestamp", scale := .interval }
 
 theorem monotonicTimestamp_ne_elapsedTime : monotonicTimestamp ≠ elapsedTime := by decide
+
+/-- What separates two readings of the monotonic clock is an elapsed time, so the half-width of
+an interval about a reading is an `elapsedTime` (`ExtentKind.about`). -/
+theorem monotonicTimestamp_extent : ExtentKind monotonicTimestamp elapsedTime := ExtentKind.ofScale
 
 /-- The marginal wall-clock cost per batch element (`w`, seconds/element) — the *work* rate. The
 term that divides by the shard count, because it is work the shards share out. -/

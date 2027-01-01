@@ -39,13 +39,11 @@ x y : Quantity dBm.toKind Int
 #check fun (x y : Quantity dBm.toKind Int) => Quantity.add DifferenceKind.ofScale x y
 
 /--
-error: could not synthesize default value for parameter 'h' using tactics
+error: could not synthesize default value for parameter 'ratioScale' using tactics
 ---
-error: could not synthesize default value for parameter '_diff' using tactics
----
-error: Tactic `assumption` failed
+error: the kind of the center is not known to be ratio scale. Below ratio scale the zero is a convention, so a quantity of that kind is a point, not an extent, and cannot be the half-width. Give the half-width at the extent kind (`LevelKind.about`, `ClockedTime.about`, `ExtentKind.about`)
 c h : Quantity dBm.toKind Int
-⊢ dBm.toKind.scale.AllowsDifference
+⊢ dBm.toKind.IsRational
 -/
 #guard_msgs (error, drop info, whitespace := lax) in
 #check fun (c h : Quantity dBm.toKind Int) => IccQ.about c h
@@ -78,23 +76,19 @@ def hundredWatts : Quantity power Float := ⟨100000⟩
 
 -- Both former calls with a level half-width must fail.
 /--
-error: could not synthesize default value for parameter 'h' using tactics
+error: could not synthesize default value for parameter 'ratioScale' using tactics
 ---
-error: could not synthesize default value for parameter '_diff' using tactics
----
-error: Tactic `assumption` failed
-⊢ dBm.toKind.scale.AllowsDifference
+error: the kind of the center is not known to be ratio scale. Below ratio scale the zero is a convention, so a quantity of that kind is a point, not an extent, and cannot be the half-width. Give the half-width at the extent kind (`LevelKind.about`, `ClockedTime.about`, `ExtentKind.about`)
+⊢ dBm.toKind.IsRational
 -/
 #guard_msgs (error, drop info, whitespace := lax) in
 #check (IccQ.about (dBm.ofRoot milliwatt watt) (dBm.ofRoot milliwatt watt)).memb
   (dBm.ofRoot milliwatt hundredWatts)
 /--
-error: could not synthesize default value for parameter 'h' using tactics
+error: could not synthesize default value for parameter 'ratioScale' using tactics
 ---
-error: could not synthesize default value for parameter '_diff' using tactics
----
-error: Tactic `assumption` failed
-⊢ dBW.toKind.scale.AllowsDifference
+error: the kind of the center is not known to be ratio scale. Below ratio scale the zero is a convention, so a quantity of that kind is a point, not an extent, and cannot be the half-width. Give the half-width at the extent kind (`LevelKind.about`, `ClockedTime.about`, `ExtentKind.about`)
+⊢ dBW.toKind.IsRational
 -/
 #guard_msgs (error, drop info, whitespace := lax) in
 #check (IccQ.about (dBW.ofRoot watt watt) (dBW.ofRoot watt watt)).memb
@@ -159,9 +153,12 @@ def Within {R : Type} [Carrier R] [Neg R] [LE R] (c : Quantity lk₁.toKind R)
   (IccQ.of (lk₁.shift c ⟨-g.magnitude⟩) (lk₁.shift c g)
     (OrderKind.ofScale lk₁.toKind_allowsOrder)).Mem x
 
-example {R : Type} [Carrier R] [Neg R] [LE R]
+-- It is the interval `about` builds, on any carrier whose two additions and two subtractions agree.
+example {R : Type} [Carrier R] [Add R] [Sub R] [Neg R] [LE R]
+    (add : ∀ a b : R, Carrier.add a b = a + b) (sub_eq : ∀ a b : R, a - b = a + -b)
     (c x : Quantity lk₁.toKind R) (g : Quantity lk₁.gainKind R) :
-    (lk₁.about c g).Mem x ↔ Within c g x := Iff.rfl
+    (lk₁.about c g).Mem x ↔ Within c g x := by
+  rw [LevelKind.about_eq_shift add sub_eq]; rfl
 
 /-- With a gain as half-width (the reference cancels in a gain, so its reading is the same
 in both presentations), the interval is the same for every `d`. -/
@@ -171,7 +168,11 @@ theorem gain_halfWidth_agrees (d : Int)
     (hc : c'.magnitude = c.magnitude - d) (hg : g'.magnitude = g.magnitude)
     (hx : x'.magnitude = x.magnitude - d) :
     (lk₁.about c g).Mem x ↔ (lk₂.about c' g').Mem x' :=
-  LevelKind.about_ref_free d c x g c' x' g' hc hg hx
+  LevelKind.about_ref_free d c x g c' x' g' (by omega) hg (by omega)
+
+-- A negative gain excludes every level, the center included.
+example (c x : Quantity lk₁.toKind Int) (g : Quantity lk₁.gainKind Int) (hg : g.magnitude < 0) :
+    ¬ (lk₁.about c g).Mem x := LevelKind.not_mem_about_of_neg c x g hg
 
 /--
 info: 'PropertyKindCalculus.Tests.AboutLevel.about_level_halfWidth_agrees_iff' depends on axioms:

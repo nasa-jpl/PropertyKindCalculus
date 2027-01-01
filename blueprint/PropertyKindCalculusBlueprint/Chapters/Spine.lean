@@ -141,6 +141,87 @@ the order $`<, >` is defined, with neither differences nor ratios.
 `IsOrdinal k := k.scale = .ordinal`.
 :::
 
+# Points and extents — the half-width of an interval
+
+:::group "spine_extent"
+A clock reading and a level are _points_: their zero (an epoch, a reference) is a convention.
+What separates two points is an _extent_ (a duration, a gain), in which the convention cancels.
+An extent is of another kind than the points, and has a true zero. An interval about a point is
+formed with an extent as half-width. This is the repair of
+[issue #164](https://github.com/nasa-jpl/PropertyKindCalculus/issues/164), found by Heath Sanchez:
+with a second point as half-width, whether a third point is inside the interval depends on the
+convention.
+:::
+
+:::definition "def_extentKind" (parent := "spine_extent") (lean := "PropertyKindCalculus.ExtentKind")
+`ExtentKind p e` records that `e` is the kind of what separates two properties of the kind `p`. The
+points must be ordered and the extent a {uses "def_isRational"}[ratio quantity]. The pairs in the
+library are a level kind with its gain kind (`LevelKind.gainKind_extent`), `timestamp` with
+`duration` (`timestamp_extent`), and `monotonicTimestamp` with `elapsedTime`
+(`monotonicTimestamp_extent`). Like a kind edge, the pairing is a claim of its author about the two
+kinds: only the scales are checked.
+:::
+
+:::proof "def_extentKind"
+A `Prop`-valued structure with two fields, `p.scale.AllowsOrder` and `e.IsRational`.
+:::
+
+:::theorem "thm_extentKind_self_iff" (parent := "spine_extent") (owner := "author_nfr") (lean := "PropertyKindCalculus.ExtentKind.self_iff") (tags := "proved")
+A kind is its own extent kind exactly at ratio scale. Neither a level kind (ordinal) nor a timestamp
+(interval) is. A difference witness does not draw this line: `DifferenceKind` holds at every
+interval-scale kind. Uses {uses "def_extentKind"}[the extent law].
+:::
+
+:::proof "thm_extentKind_self_iff"
+The extent field at `e = p` is `p.IsRational`; conversely a ratio scale allows order.
+:::
+
+:::definition "def_extent_about" (parent := "spine_extent") (lean := "PropertyKindCalculus.ExtentKind.about")
+The interval $`[c - w, c + w]` about a point $`c` of kind `p`, for a half-width $`w` of kind `e` and
+{uses "def_extentKind"}[a witness] `ExtentKind p e`. Three constructors are instances of it:
+
+  * `LevelKind.about`, a level and a gain.
+  * `ClockedTime.about`, a clock reading and a duration. The result is indexed by the clock, so a
+    reading of another clock cannot be tested against it without a conversion.
+  * `IccQ.about`, two quantities of one kind. It requires a ratio-scale kind, by
+    {uses "thm_extentKind_self_iff"}[the theorem above], and refuses two levels, two timestamps and
+    two Celsius temperatures.
+
+An interval-scale kind with no declared extent kind has no interval of this form until one is
+paired with it. Celsius temperature and electric potential are in that position.
+:::
+
+:::proof "def_extent_about"
+`IccQ.of` at the two endpoints, with the order field of the witness as its gate.
+:::
+
+:::theorem "thm_extent_mem_about_add" (parent := "spine_extent") (owner := "author_nfr") (lean := "PropertyKindCalculus.ExtentKind.mem_about_add") (tags := "proved")
+_Independence from the convention._ If a change of convention raises the center and the tested point
+by the same amount and leaves the half-width alone, membership in
+{uses "def_extent_about"}[the interval] does not change. `LevelKind.about_ref_free` (a change of
+reference) and `ClockedTime.about_epoch_free` (a change of epoch) are its instances.
+
+It holds on every `LawfulExtentCarrier`: a carrier whose addition commutes past a second addend and
+preserves order both ways, and whose subtraction satisfies $`a - b \le c \iff a \le c + b`. `Int` and
+`Nat` are such carriers, and so is every ordered additive commutative group, `ℝ` included
+(`PropertyKindCalculus.BoundsReal`). `Float` is not, because its addition rounds.
+:::
+
+:::proof "thm_extent_mem_about_add"
+Each endpoint inequality is rewritten so that the common amount is the last addend on both sides,
+where it cancels.
+:::
+
+:::theorem "thm_extent_not_mem_about_of_neg" (parent := "spine_extent") (owner := "author_nfr") (lean := "PropertyKindCalculus.ExtentKind.not_mem_about_of_neg") (tags := "proved")
+_A negative half-width gives the empty interval_, not the interval of its absolute value. The carrier
+is a `LawfulExtentCarrier` with a zero that is a left unit and a preorder whose `<` is the strict part
+of `≤`. Uses {uses "def_extent_about"}[the interval about a point].
+:::
+
+:::proof "thm_extent_not_mem_about_of_neg"
+A point $`x` inside gives $`c \le x + w \le x \le c + w`, hence $`0 \le w`.
+:::
+
 # Specialization and mutual comparability (OML / Dybkær §6)
 
 :::group "spine_specialization"

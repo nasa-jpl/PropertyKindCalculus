@@ -17,11 +17,19 @@ membership bridge `mem_toIcc` is `Iff.rfl`: `IccQ.Mem` is by construction the co
 of the two directional facts `lo ≤ x` and `x ≤ hi`, which is exactly `Set.Icc`'s membership,
 so a downstream corollary keyed to a kinded box delegates to a Mathlib lemma with no
 rewriting across the seam.
+
+The module also supplies the carrier laws of the interval about a point
+(`LawfulExtentCarrier`) from Mathlib's order classes, so that `ExtentKind.mem_about_add`,
+`LevelKind.about_ref_free` and `ClockedTime.about_epoch_free` hold at `ℝ` and at every other
+ordered additive commutative group.
 -/
 
 module
 
 public import PropertyKindCalculus.Bounds
+public import Mathlib.Algebra.Order.Monoid.Defs
+public import Mathlib.Algebra.Order.Group.Basic
+public import Mathlib.Algebra.Order.Sub.Defs
 public import Mathlib.Order.Interval.Set.Basic
 -- Private scope only: the checks below reduce through bodies sealed in the core
 -- library; `import all` gives this file the reduction without exposing them.
@@ -49,5 +57,18 @@ theorem mem_toIcc [Preorder R] (I : IccQ k R) (x : Quantity k R) :
     x.magnitude ∈ I.toIcc ↔ I.Mem x := Iff.rfl
 
 end PropertyKindCalculus.IccQ
+
+namespace PropertyKindCalculus
+
+/-- **The carrier laws of an extent, from Mathlib's.** Every cancellative ordered additive
+commutative monoid with an `OrderedSub` subtraction: each ordered additive commutative group
+(`ℤ`, `ℚ`, `ℝ`), and `ℕ` and `ℝ≥0` with their truncated subtraction. -/
+instance {R : Type} [AddCommMonoid R] [PartialOrder R] [IsOrderedCancelAddMonoid R] [Sub R]
+    [OrderedSub R] : LawfulExtentCarrier R where
+  add_right_comm := _root_.add_right_comm
+  add_le_add_iff _ _ c := add_le_add_iff_right c
+  sub_le_iff _ _ _ := tsub_le_iff_right
+
+end PropertyKindCalculus
 
 end Blanket

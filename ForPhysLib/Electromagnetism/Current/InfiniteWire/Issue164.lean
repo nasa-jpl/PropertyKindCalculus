@@ -45,23 +45,19 @@ theorem wireLevel_tenMetres_reCentimetre :
 
 -- Both presentations of the former counterexample must be rejected.
 /--
-error: could not synthesize default value for parameter 'h' using tactics
+error: could not synthesize default value for parameter 'ratioScale' using tactics
 ---
-error: could not synthesize default value for parameter '_diff' using tactics
----
-error: Tactic `assumption` failed
-⊢ reMetre.toKind.scale.AllowsDifference
+error: the kind of the center is not known to be ratio scale. Below ratio scale the zero is a convention, so a quantity of that kind is a point, not an extent, and cannot be the half-width. Give the half-width at the extent kind (`LevelKind.about`, `ClockedTime.about`, `ExtentKind.about`)
+⊢ reMetre.toKind.IsRational
 -/
 #guard_msgs (error, drop info, whitespace := lax) in
 #check (IccQ.about (wireLevel reMetre metre metre)
   (wireLevel reMetre metre metre)).Mem (wireLevel reMetre metre tenMetres)
 /--
-error: could not synthesize default value for parameter 'h' using tactics
+error: could not synthesize default value for parameter 'ratioScale' using tactics
 ---
-error: could not synthesize default value for parameter '_diff' using tactics
----
-error: Tactic `assumption` failed
-⊢ reCentimetre.toKind.scale.AllowsDifference
+error: the kind of the center is not known to be ratio scale. Below ratio scale the zero is a convention, so a quantity of that kind is a point, not an extent, and cannot be the half-width. Give the half-width at the extent kind (`LevelKind.about`, `ClockedTime.about`, `ExtentKind.about`)
+⊢ reCentimetre.toKind.IsRational
 -/
 #guard_msgs (error, drop info, whitespace := lax) in
 #check (IccQ.about (wireLevel reCentimetre centimetre metre)

@@ -177,7 +177,7 @@ def categoryTypes : List (String × List String) := [
   ("Kinds", ["SortOfSystem", "Sorted"]),
   ("Attributes", ["KindOfProperty", "DimensionedKind", "DedicatedKind", "LevelKind",
     "ProductKind", "QuotientKind", "ReciprocalKind", "PowerKind", "RealPowerKind", "TranscendentalKind",
-    "ReferenceKind", "DifferenceKind", "OrderKind",
+    "ReferenceKind", "DifferenceKind", "OrderKind", "ExtentKind",
     "ExaminationPrinciple", "ExaminationMethod", "ExaminationProcedure"]),
   ("Substances", ["System", "Object", "Component"]),
   ("Modes", ["IndividualQuantity", "IndividualProperty", "Measurand"])]
