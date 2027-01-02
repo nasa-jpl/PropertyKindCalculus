@@ -197,7 +197,7 @@ def ofDecimalLit? (s : String) : Option Float :=
   | _ => none
 
 /-- `x` with exactly `places` digits after the point, moved in the given direction, or `none`
-where scaling would leave the range in which the digits can be recovered as an integer.
+where scaling exceeds the integer range or the literal would read back on the wrong side.
 
 The scaling is done on `|x|`, so the caller's direction is reflected for a negative magnitude:
 `down` means toward `-∞` on the number line, which is *away* from zero on the magnitude. -/
@@ -217,7 +217,12 @@ def toFixedDecimal? (x : Float) (places : Nat) (dir : RoundingDirection) : Optio
   let body := if places == 0 then padded
     else String.ofList (cs.take (cs.length - places)) ++ "."
          ++ String.ofList (cs.drop (cs.length - places))
-  some (if x < 0.0 then "-" ++ body else body)
+  let text := if x < 0.0 then "-" ++ body else body
+  -- Scaling can round to an integer before floor or ceil sees the fractional part.
+  match dir with
+  | .nearest => some text
+  | .down => (ofDecimalLit? text).bind fun y => if y ≤ x then some text else none
+  | .up => (ofDecimalLit? text).bind fun y => if x ≤ y then some text else none
 
 end Float
 
@@ -259,6 +264,10 @@ instance : DecimalCarrier Float where
 #guard !DecimalCarrier.readsBack "0.3" (0.1 + 0.2 : Float)
 -- A value not equal to itself is recoverable by no text, and is refused rather than approximated.
 #guard (DecimalCarrier.showExact? (0.0 / 0.0 : Float)).isNone
+-- Raw binary64 probes. The predecessor of 0.9 scales to exactly 9 at one place.
+#guard (DecimalCarrier.roundTo? (Float.ofBits 0x3feccccccccccccc) 1 .down).isNone
+#guard (DecimalCarrier.roundTo? (-(Float.ofBits 0x3feccccccccccccc)) 1 .up).isNone
+
 -- Rounding is the round trip taken deliberately short, and the direction is the argument.
 #guard DecimalCarrier.roundTo? (4.262e-05 : Float) 6 .nearest == some 4.3e-05
 #guard DecimalCarrier.roundTo? (1754.0339 : Float) 2 .nearest == some 1754.03
